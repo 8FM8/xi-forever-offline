@@ -174,7 +174,7 @@ S("fast_travel", "rules", "Travel", SWITCH, "Fast travel", keys=("main.HOMEPOINT
   command="set_fast_travel",
   tip="Home Point and Survival Guide teleports (touch one once, then teleport to it for a fee). "
       "Off = classic travel: walk, chocobos, airships and Teleport spells.")
-S("map.BASE_SPEED", "rules", "Travel", NUMBER, "Run speed", step=5, tip="50 = retail.")
+S("map.BASE_SPEED", "rules", "Travel", NUMBER, "Run speed", step=5, tip="40 = the era (Aht Urhgan), as on Phoenix. 50 = today's retail.")
 S("map.MOUNT_SPEED", "rules", "Travel", NUMBER, "Mount speed", step=5, tip="Chocobos and other mounts. 80 = retail.")
 S("main.SNEAK_INVIS_DURATION_MULTIPLIER", "rules", "Travel", RATE, "Sneak and Invisible duration",
   tip="How long Sneak, Invisible and Deodorize last. 1x = the era's (a random 30 seconds to 5 minutes), "

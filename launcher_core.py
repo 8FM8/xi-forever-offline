@@ -910,7 +910,7 @@ RATE_FIELDS = [
     ("main.DARK_POWER",                 "main.lua", "DARK_POWER",                  "Dark magic damage",                  1.0, 0.25, 3.0,  "float"),
     ("main.HOMEPOINT_TELEPORT",         "main.lua", "HOMEPOINT_TELEPORT",          "Home Point teleports (1 = on, 0 = classic)", 1, 0, 1, "int"),
     ("main.ENABLE_SURVIVAL_GUIDE",      "main.lua", "ENABLE_SURVIVAL_GUIDE",       "Survival Guide teleports (1 = on, 0 = classic)", 1, 0, 1, "int"),
-    ("map.BASE_SPEED",                  "map.lua",  "BASE_SPEED",                  "Run speed (50 = retail)",               50,  40,  120,   "int"),
+    ("map.BASE_SPEED",                  "map.lua",  "BASE_SPEED",                  "Run speed (40 = the era, 50 = retail)", 40,  40,  120,   "int"),
     ("map.MOUNT_SPEED",                 "map.lua",  "MOUNT_SPEED",                 "Chocobo and mount speed (80 = retail)", 80,  50,  150,   "int"),
 ]
 RATE_DEFAULTS = {f[0]: f[4] for f in RATE_FIELDS}
@@ -918,7 +918,7 @@ RATE_DEFAULTS = {f[0]: f[4] for f in RATE_FIELDS}
 # (pages exp 0.128, caskets 15%, era fishing, guild shops stocked, AH from anywhere, Ancestry Moogles, seals 3 min), the AH
 # simulator on, training dummies off and bots 300 / 180. An existing rates.json keeps what it says (load_rates).
 RATE_DEFAULTS.update({"all_crafts": True, "ah_sim": True, "era_exp": True, "conquest_sim": True, "claim_shield": False,
-                      "defaults_version": 3})
+                      "defaults_version": 4})
 RATE_DEFAULTS.update({"crowds": True, "crowds_per_zone": 15})   # ambient crowds (modules/custom/lua/crowds.lua)
 RATE_DEFAULTS.update({"crowds_chat": True, "crowds_chat_amount": "normal", "crowds_chat_ai": True})   # crowd chat (crowds_chat.lua)
 RATE_DEFAULTS.update({"crowds_field": True, "crowds_field_parties": 1})   # field parties (crowds_field.lua)
@@ -1220,6 +1220,8 @@ def load_rates(here):
             rates["ah_sim"] = False     # (an older rates.json without the key had it off: the v3 default is for new installs)
         if int(saved.get("defaults_version", 1) or 1) < 3 and "main.ANCESTRY_MOOGLES" not in saved:
             rates["main.ANCESTRY_MOOGLES"] = 0   # (new in v0.3.5: on for a new install, off for one that was already there)
+        if int(saved.get("defaults_version", 1) or 1) < 4 and rates.get("map.BASE_SPEED") == 50:
+            rates["map.BASE_SPEED"] = 40   # (2026-11-28, the user: run speed 40, the Aht Urhgan era, as Phoenix) the old default moves once
         if int(saved.get("defaults_version", 1) or 1) < 2:
             # launcher 1.3.1: era exp tables and the conquest simulator are on by default; switch them on once for older settings
             rates["era_exp"], rates["conquest_sim"] = True, True
