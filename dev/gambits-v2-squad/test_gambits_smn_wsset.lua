@@ -162,6 +162,13 @@ local back = S.unpackSettings(packed)
 check(not back.engage and back.rage == 2 and back.ward == 1 and back.between == 2 and back.idle and not back.ruleSwitch and back.stored,
     'settings round trip')
 check(S.packSettings({ rage = 3 }) == nil, 'an out of range mode is refused')
+-- (2026-11-28, Ruri) "Rules may switch" has three steps: Off, Buffs only (the default), All pacts (bit 10)
+check(def.switchAll == false, 'the default is Buffs only (switchAll off)')
+local all = S.unpackSettings(S.packSettings({ ruleSwitch = true, switchAll = true }))
+check(all.ruleSwitch and all.switchAll, 'All pacts is stored and read back')
+local offAll = S.unpackSettings(S.packSettings({ ruleSwitch = false, switchAll = true }))
+check(not offAll.ruleSwitch and not offAll.switchAll, 'Off with the All bit asked for: stays Off (no All bit stored)')
+check(S.unpackSettings(packed).switchAll == false, 'a value saved before the change reads as Buffs only / Off, as it was')
 local hv = S.encodeRule(S.decodeRule(S.encodeRule({ on = true, pact = 'HASTEGA', target = 'MASTER', cond = 'NOT_STATUS', arg = 'HASTE', when = 'ANY', protect = true })))
 local hr = S.decodeRule(hv)
 check(hr.pact == 'HASTEGA' and hr.target == 'MASTER' and hr.cond == 'NOT_STATUS' and hr.arg == 'HASTE' and hr.argId == 33 and hr.when == 'ANY' and hr.protect,
@@ -367,6 +374,33 @@ do
     for t = 1, 3 do S.combatTick(mira, master, enemy, clock + S.FIXED_HOLD + t, nil, nil) end
     check(petName(mira) == 'SHIVA' and (mira.released or 0) == 0, 'a fixed Shiva: the Claw rule (a Garuda Rage pact) never borrows Garuda')
     S.deleteRule(master, 101, 1)
+
+    -- (2026-11-28, Ruri) Rules may switch: All pacts. The fixed Shiva still comes first; then the Claw rule may borrow Garuda,
+    -- and Shiva is back as soon as Claw is done
+    reset(mira)
+    master.cv = {}
+    choose(IX.SHIVA)
+    S.setSettings(master, 101, { ruleSwitch = true, switchAll = true })
+    check(S.getSettings(master, 101).switchAll == true, 'All pacts is saved for the mate')
+    S.setRule(master, 101, 1, { pact = 'CLAW', target = 'ENEMY', cond = 'MY_MPP_GTE', arg = '50', when = 'COMBAT' })
+    mira.mp = 600
+    clock = clock + 100
+    S.combatTick(mira, master, enemy, clock, nil, defaultGaruda)
+    check(petName(mira) == 'SHIVA', 'All pacts, no avatar out: the fixed Shiva is still summoned first')
+    local borrowedAt = nil
+    for t = 1, 4 do
+        S.combatTick(mira, master, enemy, clock + S.FIXED_HOLD + t, nil, nil)
+        if petName(mira) == 'GARUDA' and borrowedAt == nil then borrowedAt = clock + S.FIXED_HOLD + t end
+    end
+    check(borrowedAt ~= nil and mira:getLocalVar('SMN_BORROWED') == 1, 'after the short hold the Claw rule borrows Garuda (All pacts)')
+    local clawSent = false
+    for _, u in ipairs(mira.pet and mira.pet.used or {}) do clawSent = clawSent or u.id == xi.jobAbility.CLAW end
+    check(clawSent, 'and Claw is sent')
+    pactGoesOff(mira)
+    S.combatTick(mira, master, enemy, (borrowedAt or clock) + 3, nil, nil)
+    check(petName(mira) == 'SHIVA' and mira:getLocalVar('SMN_BORROWED') == 0, 'Claw done (its timer runs): back to Shiva at once')
+    S.deleteRule(master, 101, 1)
+    S.setSettings(master, 101, { ruleSwitch = true })
 
     -- a missing buff of another avatar (Hastega) at the start of a fight: that avatar first, then the fixed one at once
     -- (Garuda > Shiva, not Shiva > Garuda > Shiva)
@@ -750,6 +784,28 @@ its = items(lines)
 d = Ed.parse_smn(its)
 check(d and d.avatar == 5 and d.ward == 2 and d.between == 1 and d.idle, 'sms: settings saved and read back')
 check(smnOut.pet and smnOut.pet.petId == 13, 'a called mate takes the Gambits avatar setting at once (paid)')
+-- (2026-11-28, Ruri) Rules may switch: Off / Buffs only / All pacts (cap smn3: rswitch 2, the smn line's 19th field)
+check((caps[8] or ''):find('smn3') ~= nil, 'hello carries the capability smn3')
+check(d and d.ruleSwitch and d.switchAll == false, 'rswitch 1: Buffs only (switchAll off)')
+d = Ed.parse_smn((items(run('sms 3 1 5 1 0 2 1 1 2'))))
+check(d and d.ruleSwitch and d.switchAll == true, 'rswitch 2: All pacts saved and read back')
+d = Ed.parse_smn((items(run('sms 3 1 5 1 0 2 1 1 0'))))
+check(d and not d.ruleSwitch and not d.switchAll, 'rswitch 0: Off')
+local oldLine = fields(run('smg 3 1')[1])
+oldLine[19] = nil
+check(Ed.parse_smn({ oldLine }).switchAll == false, 'an older server (no 19th field): the editor reads Buffs only / Off')
+Ed._S.server = { version = 10, caps = { smn = true } }
+check(Ed.smn_switch_word({ ruleSwitch = true, switchAll = true }) == '1', 'to a server without smn3 All pacts is sent as 1 (On), never 2')
+Ed._S.server = { version = 10, caps = { smn = true, smn3 = true } }
+check(Ed.smn_switch_word({ ruleSwitch = true, switchAll = true }) == '2' and Ed.smn_switch_word({ ruleSwitch = true }) == '1'
+    and Ed.smn_switch_word({ ruleSwitch = false, switchAll = true }) == '0', 'with smn3: 2 All pacts, 1 Buffs only, 0 Off')
+local e3 = { ruleSwitch = true }
+Ed.smn_set_switch(e3, 2)
+check(e3.ruleSwitch and e3.switchAll and Ed.smn_switch_value(e3) == 2, 'the menu value 2 is All pacts')
+Ed.smn_set_switch(e3, 0)
+check(not e3.ruleSwitch and not e3.switchAll and Ed.smn_switch_value(e3) == 0, 'the menu value 0 is Off')
+Ed._S.server = nil
+run('sms 3 1 5 1 0 2 1 1 1') -- (back to Buffs only for the cases below)
 lines = run('smr 4 1 1 1 HASTEGA MASTER NOT_STATUS HASTE ANY 1')
 its = items(lines)
 d = Ed.parse_smn(its)
