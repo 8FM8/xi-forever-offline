@@ -14,7 +14,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Chocobo Companion: your raised chocobo follows you around; talk to it to ride. Idea and follow code by Dallan. Rules also has a Chocobo raising pace setting.
 • Experience bands work as on HorizonXI (charges, recasts and descriptions in the game files), and the Emperor Band is back in the overseer's list.
 • The tutorial (Alaune, Gulldago and Selele) is ours: squad mates instead of Trust, no Records of Eminence, the Forever Ring at the end, and the voucher buys a band.
-• Two Forever weapons, Stringcutter and Carbuncle's Crescent, can turn up in Ventures spoils (1.5% an hour, one at most).
+• Two Forever weapons, Stringcutter and Carbuncle's Crescent: every squad has both to wear as a free preview, and your own can turn up in Ventures spoils (1.5% an hour, one at most).
 • VanaSync 0.3.0 "Melodies of Forever" by JØ and NOX: riding a chocobo or mount plays "Plume de Chocobo (Les Ailes de l'Envol)" (or the shorter "Plume de Chocobo", or the game's own music: your choice in the player), "Just One More Cast" while you fish and "Beyond the Next Hill" on Ventures, and the player shows why each song is playing.
 • A weather add-on with Biscuit the newsdog, off by default: /weather shows the live weather, forecasts and a Weather Hunt. Summoners rejoice.
 • New in Rules:
