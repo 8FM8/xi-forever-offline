@@ -45,6 +45,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 ### Fixes
 • Gear traded to a squad mate you're romancing went to them as a gift (an Onyx Earring counted as a gemstone, Linen Slacks as cloth). Anything the squad can wear now always goes to the squad. Thanks mark devlin and Altair.
 • Gobbiebag Parts VI to X answer Steel and Silver characters again; Bluffnix only repeated himself. Thanks Trinity.
+• Randomized: brown (locked) treasure caskets hold weapons and armour again, as for everyone else; only blue caskets swap their items for the area's. Thanks Hasuko.
 • Luto Mewrilah counts for Lure of the Wildcat (Jeuno) again: she gives the quest scene before her Tetra Master cards. Thanks Jaymz and Meribela.
 • HD texture packs no longer cover the Forever gifts' looks. Thanks Hasuko, Frost and FalconX51.
 • Bot players online no longer drain away after half an hour with a big population. Thanks Meli, krazy and Zerikferil.
