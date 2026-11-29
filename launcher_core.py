@@ -761,12 +761,13 @@ def save_draw(here, values):
         json.dump({k: float(values.get(k, 0) or 0) for k in ("world", "entity")}, handle, indent=2)
 
 
-def draw_block(values):
-    """The start script lines for these distances ([] = leave the game's own)."""
+def draw_block(values, loaded=False):
+    """The start script lines for these distances ([] = leave the game's own). loaded: the script already loads the
+    addon (the Addons tab), so it is not loaded twice ("already loaded" in game; 2026-11-29, Dugahst)."""
     world, entity = float(values.get("world", 0) or 0), float(values.get("entity", 0) or 0)
     if world <= 0 and entity <= 0:
         return []
-    lines = [DRAW_BEGIN, "/addon load drawdistance", "/wait 10"]
+    lines = [DRAW_BEGIN] + ([] if loaded else ["/addon load drawdistance"]) + ["/wait 10"]
     if world > 0:
         lines.append(f"/drawdistance setworld {world:g}")
     if entity > 0:
@@ -793,7 +794,8 @@ def apply_draw(script_path, values):
         kept.append(line)
     while kept and not kept[-1].strip():
         kept.pop()
-    kept += draw_block(values)
+    loaded = any(" ".join(line.lower().split()) == "/addon load drawdistance" for line in kept)
+    kept += draw_block(values, loaded)
     with open(script_path, "w", encoding="utf-8", newline="\r\n") as handle:
         handle.write("\n".join(kept).rstrip("\n") + "\n")
     return True
@@ -892,6 +894,7 @@ RATE_FIELDS = [
     ("main.SQUAD_UNLIMITED_JUICE",      "main.lua", "SQUAD_UNLIMITED_JUICE",       "Squad mates: unlimited juice (1 = on)", 0, 0, 1, "int"),
     # (2026-11-23, Meli; the user: mates can be raised) server: trust_entity.cpp Die, squad.lua xi.squad.onRaised
     ("main.SQUAD_MATES_RAISABLE",       "main.lua", "SQUAD_MATES_RAISABLE",        "Fallen squad mates can be Raised (1 = on)", 1, 0, 1, "int"),
+    ("main.MOUNTS",                     "main.lua", "MOUNTS",                      "Mounts: earned in classic content, ridden with /mount (1 = on)", 1, 0, 1, "int"),
     # (2026-11-22, suggestions: Hexblood, VRTRA, Poptart, Gilder) out of era, so the era's value by default. All but the
     # chain time are the server's own settings (LandSandBoat), which had no line here; the chain time is ours
     # (scripts/globals/experience_points.lua). The server reads the HP and MP multipliers from 0.1 to 2.
