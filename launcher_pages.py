@@ -122,8 +122,12 @@ def make_control(parent, entry, tab):
 
 
 def fill_card(card, entries, tab, wrap=300):
-    """Puts the settings into a card, one line each. Returns {key: control}."""
+    """Puts the settings into a card, one line each. Returns {key: control}.
+    (2026-11-29, the user: "make the switches all uniform and below the tick rates") the rates, numbers and choices come
+    first, then every on / off switch, in their table order, so a card's switches sit together in one column at the foot."""
     made = {}
+    switches = (st.FLAG, st.SWITCH)
+    entries = [e for e in entries if e["kind"] not in switches] + [e for e in entries if e["kind"] in switches]
     for entry in entries:
         if entry["key"] == "bots_head_start" and getattr(tab, "head_start_done", False):
             continue        # used once per world, then gone for good

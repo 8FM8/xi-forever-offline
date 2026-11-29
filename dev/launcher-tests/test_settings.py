@@ -120,9 +120,9 @@ book = rules.controls["main.BOOK_EXP_RATE"]
 book.nudge(1)
 ok(tab.collect()["main.BOOK_EXP_RATE"] == 0.25, "FoV/GoV pages: 0.125 steps up to 0.25")
 casket = rules.controls["main.CASKET_DROP_RATE"]
-ok(casket.shown.get() == "10", f"casket chance shows as a percentage ({casket.shown.get()})")
+ok(casket.shown.get() == "15", f"casket chance shows as a percentage ({casket.shown.get()})")   # the era's 15% since 2026-11-23
 casket.nudge(1)
-ok(tab.collect()["main.CASKET_DROP_RATE"] == 0.15, "casket chance +5%")
+ok(abs(tab.collect()["main.CASKET_DROP_RATE"] - 0.20) < 1e-9, "casket chance +5%")
 casket.shown.set("12.5"); casket.typed()
 ok(tab.collect()["main.CASKET_DROP_RATE"] == 0.125, "casket chance typed as 12.5")
 nm = rules.controls["main.NM_LOTTERY_CHANCE"]
@@ -135,7 +135,7 @@ nm.nudge(1)
 ok(tab.collect()["main.NM_LOTTERY_CHANCE"] == 0, "NM chance: up from 'always' is 0")
 speed = rules.controls["map.BASE_SPEED"]
 speed.nudge(1)
-ok(tab.collect()["map.BASE_SPEED"] == 55 and isinstance(tab.collect()["map.BASE_SPEED"], int), "run speed +5, a whole number")
+ok(tab.collect()["map.BASE_SPEED"] == 45 and isinstance(tab.collect()["map.BASE_SPEED"], int), "run speed +5, a whole number")   # 40 = the era since 2026-11-28
 cop = rules.controls["main.ENABLE_COP"]
 cop.toggle()
 ok(tab.collect()["main.ENABLE_COP"] == 0, "Chains of Promathia off")
@@ -176,8 +176,9 @@ world.controls["events"].pick("Always on")
 ok(tab.collect()["events"] == "on", "seasonal events: always on")
 world.controls["events"].pick("Off")
 ok(tab.collect()["events"] == "off", "seasonal events: off")
+before_online = tab.collect()["bots_online"]
 world.controls["bots_online"].nudge(1)
-ok(tab.collect()["bots_online"] == 60, "bots online +10")
+ok(tab.collect()["bots_online"] == before_online + 10, "bots online +10")
 world.controls["crowds_per_zone"].shown.set("99"); world.controls["crowds_per_zone"].typed()
 ok(tab.collect()["crowds_per_zone"] == 40, "crowd size stays inside 0-40")
 era.controls["main.ENABLE_WOTG"].toggle()
