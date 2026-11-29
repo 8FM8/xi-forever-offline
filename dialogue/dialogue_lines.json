@@ -8541,6 +8541,160 @@
    "conds": [],
    "casual": "thanks for the party everyone. safe travels!",
    "polite": "Thank you for the party, everyone. Safe travels!"
+  },
+  {
+   "id": "fo_jo2_ls_lfp",
+   "src": [],
+   "cat": "forever_offline",
+   "tags": [
+    "ls"
+   ],
+   "conds": [
+    "town"
+   ],
+   "casual": "lfp for an hour. is my flag broken?",
+   "polite": "I have been looking for a party for an hour. Is my flag broken?"
+  },
+  {
+   "id": "fo_jo2_ls_spells",
+   "src": [],
+   "cat": "forever_offline",
+   "tags": [
+    "ls"
+   ],
+   "conds": [
+    "mage"
+   ],
+   "casual": "just spent all my gil on spells again",
+   "polite": "I just spent all my gil on spells again."
+  },
+  {
+   "id": "fo_jo2_ls_farm",
+   "src": [],
+   "cat": "forever_offline",
+   "tags": [
+    "ls"
+   ],
+   "conds": [],
+   "casual": "farming gil to buy gear to farm gil faster",
+   "polite": "Farming gil to buy gear to farm gil faster."
+  },
+  {
+   "id": "fo_jo2_ls_dunes",
+   "src": [],
+   "cat": "forever_offline",
+   "tags": [
+    "ls"
+   ],
+   "conds": [
+    "hunt",
+    "lowlevel"
+   ],
+   "casual": "dunes again. send help.",
+   "polite": "The Dunes again. Send help."
+  },
+  {
+   "id": "fo_jo2_ls_subjob",
+   "src": [],
+   "cat": "forever_offline",
+   "tags": [
+    "ls"
+   ],
+   "conds": [
+    "night"
+   ],
+   "casual": "anyone else leveling a subjob tonight?",
+   "polite": "Is anyone else leveling a support job tonight?"
+  },
+  {
+   "id": "fo_jo2_ls_levelback",
+   "src": [],
+   "cat": "forever_offline",
+   "tags": [
+    "ls"
+   ],
+   "conds": [
+    "hunt"
+   ],
+   "casual": "got my level back. nobody breathe near me.",
+   "polite": "I got my level back. Nobody breathe near me."
+  },
+  {
+   "id": "fo_jo2_gear_af",
+   "src": [],
+   "cat": "forever_offline",
+   "tags": [
+    "e.gear"
+   ],
+   "conds": [],
+   "casual": "finally got my AF boots!",
+   "polite": "I finally got my artifact boots!"
+  },
+  {
+   "id": "fo_jo2_pt_mp",
+   "src": [],
+   "cat": "forever_offline",
+   "tags": [
+    "party"
+   ],
+   "conds": [],
+   "casual": "mp check?",
+   "polite": "How is everyone's MP?"
+  },
+  {
+   "id": "fo_jo2_pt_food",
+   "src": [],
+   "cat": "forever_offline",
+   "tags": [
+    "party"
+   ],
+   "conds": [],
+   "casual": "there goes my last mithkabob",
+   "polite": "There goes my last mithkabob."
+  },
+  {
+   "id": "fo_jo2_back",
+   "src": [],
+   "cat": "forever_offline",
+   "tags": [
+    "r.back"
+   ],
+   "conds": [],
+   "casual": "back, sorry!",
+   "polite": "I am back, sorry!"
+  },
+  {
+   "id": "fo_jo2_ty",
+   "src": [],
+   "cat": "forever_offline",
+   "tags": [
+    "r.congrats"
+   ],
+   "conds": [],
+   "casual": "ty ^^",
+   "polite": "Thank you!"
+  },
+  {
+   "id": "fo_jo2_win",
+   "src": [],
+   "cat": "forever_offline",
+   "tags": [
+    "e.win_react"
+   ],
+   "conds": [],
+   "casual": "nice chain!",
+   "polite": "Nice chain!"
+  },
+  {
+   "id": "fo_jo2_ptend",
+   "src": [],
+   "cat": "forever_offline",
+   "tags": [
+    "e.party_end"
+   ],
+   "conds": [],
+   "casual": "great pt everyone, thanks!",
+   "polite": "Great party, everyone. Thank you!"
   }
  ],
  "scenes": [
@@ -17199,6 +17353,291 @@
     ],
     "text": "Keep your eyes open. Quiet does not mean safe.",
     "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_b_pull",
+    "tags": [
+     "s.battle"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "bold"
+    ],
+    "text": "We are not breaking this chain.",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_b_chain",
+    "tags": [
+     "s.after"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "bold"
+    ],
+    "text": "Let us see how far we can take this.",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_b_lowhp",
+    "tags": [
+     "s.lowhp"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "bold"
+    ],
+    "text": "Do not count me out just yet.",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_b_wipe",
+    "tags": [
+     "s.wipe"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "bold"
+    ],
+    "text": "We will get it next time.",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_c_pull",
+    "tags": [
+     "s.battle"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "calm"
+    ],
+    "text": "That one looks manageable.",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_c_chain",
+    "tags": [
+     "s.after"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "calm"
+    ],
+    "text": "We are finding a good rhythm.",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_c_lowhp",
+    "tags": [
+     "s.lowhp"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "calm"
+    ],
+    "text": "I could use some attention.",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_c_mp",
+    "tags": [
+     "s.lowmp"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "calm"
+    ],
+    "text": "A moment of patience saves a long walk.",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_c_wipe",
+    "tags": [
+     "s.wipe"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "calm"
+    ],
+    "text": "Let us work out what went wrong.",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_h_pull",
+    "tags": [
+     "s.battle"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "cheerful"
+    ],
+    "text": "Another volunteer for our experience points!",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_h_chain",
+    "tags": [
+     "s.after"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "cheerful"
+    ],
+    "text": "Look at us! We are getting good!",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_h_lowhp",
+    "tags": [
+     "s.lowhp"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "cheerful"
+    ],
+    "text": "I would like to keep my experience, please!",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_h_mp",
+    "tags": [
+     "s.lowmp"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "cheerful"
+    ],
+    "text": "Snack break!",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_h_wipe",
+    "tags": [
+     "s.wipe"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "cheerful"
+    ],
+    "text": "At least we are all together!",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_g_pull",
+    "tags": [
+     "s.battle"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "gruff"
+    ],
+    "text": "Incoming. Pay attention.",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_g_chain",
+    "tags": [
+     "s.after"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "gruff"
+    ],
+    "text": "Less celebrating. More killing.",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_g_lowhp",
+    "tags": [
+     "s.lowhp"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "gruff"
+    ],
+    "text": "Cure. Preferably today.",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_g_mp",
+    "tags": [
+     "s.idle_field"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "gruff"
+    ],
+    "text": "Wake me when the mages are ready.",
+    "pack_text": ""
+   },
+   {
+    "id": "fo_sq_jo2_g_wipe",
+    "tags": [
+     "s.wipe"
+    ],
+    "roles": [],
+    "races": [],
+    "genders": [],
+    "fam": [],
+    "voices": [
+     "gruff"
+    ],
+    "text": "Well. That was embarrassing.",
+    "pack_text": ""
    }
   ],
   "scenes": [
@@ -17588,6 +18027,107 @@
      {
       "role": "damage",
       "text": "So we will have stories when we return."
+     }
+    ]
+   },
+   {
+    "id": "fo_sqs_jo2_the_chain",
+    "tags": [
+     "s.scene_rest"
+    ],
+    "cooldown": 90,
+    "roles": [
+     "damage",
+     "healer",
+     "support",
+     "tank"
+    ],
+    "lines": [
+     {
+      "role": "damage",
+      "text": "That is five. Let us make it six!"
+     },
+     {
+      "role": "healer",
+      "text": "I have twelve MP."
+     },
+     {
+      "role": "support",
+      "text": "Twelve is better than eleven!"
+     },
+     {
+      "role": "tank",
+      "text": "Sit down."
+     }
+    ]
+   },
+   {
+    "id": "fo_sqs_jo2_the_camp",
+    "tags": [
+     "s.scene_rest"
+    ],
+    "cooldown": 90,
+    "roles": [
+     "damage",
+     "healer",
+     "support",
+     "tank"
+    ],
+    "lines": [
+     {
+      "role": "support",
+      "text": "What are you saving your gil for?"
+     },
+     {
+      "role": "damage",
+      "text": "A new sword."
+     },
+     {
+      "role": "healer",
+      "text": "New spells."
+     },
+     {
+      "role": "tank",
+      "text": "Retirement."
+     }
+    ]
+   },
+   {
+    "id": "fo_sqs_jo2_one_last_pull",
+    "tags": [
+     "s.scene_rest"
+    ],
+    "cooldown": 90,
+    "roles": [
+     "damage",
+     "healer",
+     "support",
+     "tank"
+    ],
+    "lines": [
+     {
+      "role": "healer",
+      "text": "I should be heading home."
+     },
+     {
+      "role": "damage",
+      "text": "One last pull?"
+     },
+     {
+      "role": "tank",
+      "text": "That is what you said an hour ago."
+     },
+     {
+      "role": "support",
+      "text": "But we are so close to leveling!"
+     },
+     {
+      "role": "healer",
+      "text": "Fine. One more."
+     },
+     {
+      "role": "tank",
+      "text": "And so it begins again."
      }
     ]
    }

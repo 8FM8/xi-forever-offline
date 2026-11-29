@@ -363,3 +363,47 @@ healer|Do you ever miss home?
 damage|Sometimes.
 support|Then why do we keep traveling?
 damage|So we will have stories when we return.
+
+# ---- Living Vana'diel, Writing Contribution #002 "The Grind", by J-NULL (JO), 2026-11-25 ----
+# (contractions written out. "High chain" lines go after a fight, "waiting for MP" with the healer's low MP or idle in
+# the field. Not used yet, no event for them: accidental link, skillchain, level up, long grind (crabs).)
++jo2_b_pull|s.battle|voice=bold|We are not breaking this chain.
++jo2_b_chain|s.after|voice=bold|Let us see how far we can take this.
++jo2_b_lowhp|s.lowhp|voice=bold|Do not count me out just yet.
++jo2_b_wipe|s.wipe|voice=bold|We will get it next time.
++jo2_c_pull|s.battle|voice=calm|That one looks manageable.
++jo2_c_chain|s.after|voice=calm|We are finding a good rhythm.
++jo2_c_lowhp|s.lowhp|voice=calm|I could use some attention.
++jo2_c_mp|s.lowmp|voice=calm|A moment of patience saves a long walk.
++jo2_c_wipe|s.wipe|voice=calm|Let us work out what went wrong.
++jo2_h_pull|s.battle|voice=cheerful|Another volunteer for our experience points!
++jo2_h_chain|s.after|voice=cheerful|Look at us! We are getting good!
++jo2_h_lowhp|s.lowhp|voice=cheerful|I would like to keep my experience, please!
++jo2_h_mp|s.lowmp|voice=cheerful|Snack break!
++jo2_h_wipe|s.wipe|voice=cheerful|At least we are all together!
++jo2_g_pull|s.battle|voice=gruff|Incoming. Pay attention.
++jo2_g_chain|s.after|voice=gruff|Less celebrating. More killing.
++jo2_g_lowhp|s.lowhp|voice=gruff|Cure. Preferably today.
++jo2_g_mp|s.idle_field|voice=gruff|Wake me when the mages are ready.
++jo2_g_wipe|s.wipe|voice=gruff|Well. That was embarrassing.
+# Short Scene 004 - The Chain (resting with you)
++scene:jo2_the_chain|s.scene_rest|90
+damage|That is five. Let us make it six!
+healer|I have twelve MP.
+support|Twelve is better than eleven!
+tank|Sit down.
+# Short Scene 007 - The Camp (resting with you; the last two lines named a level, which is not always true)
++scene:jo2_the_camp|s.scene_rest|90
+support|What are you saving your gil for?
+damage|A new sword.
+healer|New spells.
+tank|Retirement.
+# Short Scene 008 - One Last Pull (resting with you)
++scene:jo2_one_last_pull|s.scene_rest|90
+healer|I should be heading home.
+damage|One last pull?
+tank|That is what you said an hour ago.
+support|But we are so close to leveling!
+healer|Fine. One more.
+tank|And so it begins again.
+# (Scene 005 The Wrong Pull waits for an accidental-link event; Scene 006 The Level Down for a raise-with-level-lost one.)

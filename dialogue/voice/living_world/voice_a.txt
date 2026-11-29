@@ -72,7 +72,7 @@
 068|e.wipe,r.sympathy|well at least we know where not to stand now
 069|e.wipe|nice recovery all, could've been way worse
 070|e.death|taking a sec to catch my breath|I am taking a moment to catch my breath.
-071|ls|inventory full AGAIN. some things never change
+071|ls|bags stuffed AGAIN. some things never change
 072|ls|went out for one item, came back with a full bag somehow
 073|ls|vana'diel is great at turning a 5 min errand into an hour
 074|ls,@night|was gonna log off 10 min ago. that was an hour ago

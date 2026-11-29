@@ -183,3 +183,20 @@
 # (kept for when the server has these events; nothing sends e.loot_react or e.party_end yet)
 +jo1_loot|e.loot_react|wait, it actually dropped?!|Wait, it actually dropped?
 +jo1_ptend|e.party_end|thanks for the party everyone. safe travels!|Thank you for the party, everyone. Safe travels!
+
+# ---- Living Vana'diel, Writing Contribution #002 "The Grind", by J-NULL (JO), 2026-11-25 ----
+# (not used yet, no event or zone condition for them: the situational party calls (chain, skillchain, magic burst,
+# missed weapon skill, low HP, sleep add) and the location lines (Valkurm Dunes, Qufim, Yuhtunga ...))
++jo2_ls_lfp|ls,@town|lfp for an hour. is my flag broken?|I have been looking for a party for an hour. Is my flag broken?
++jo2_ls_spells|ls,@mage|just spent all my gil on spells again|I just spent all my gil on spells again.
++jo2_ls_farm|ls|farming gil to buy gear to farm gil faster|Farming gil to buy gear to farm gil faster.
++jo2_ls_dunes|ls,@hunt,@lowlevel|dunes again. send help.|The Dunes again. Send help.
++jo2_ls_subjob|ls,@night|anyone else leveling a subjob tonight?|Is anyone else leveling a support job tonight?
++jo2_ls_levelback|ls,@hunt|got my level back. nobody breathe near me.|I got my level back. Nobody breathe near me.
++jo2_gear_af|e.gear|finally got my AF boots!|I finally got my artifact boots!
++jo2_pt_mp|party|mp check?|How is everyone's MP?
++jo2_pt_food|party|there goes my last mithkabob|There goes my last mithkabob.
++jo2_back|r.back|back, sorry!|I am back, sorry!
++jo2_ty|r.congrats|ty ^^|Thank you!
++jo2_win|e.win_react|nice chain!|Nice chain!
++jo2_ptend|e.party_end|great pt everyone, thanks!|Great party, everyone. Thank you!
