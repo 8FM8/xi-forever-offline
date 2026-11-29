@@ -129,6 +129,44 @@ files(None, None)
 items = ah_sim.eligible_items(conn, settings, market)
 check(items[16640].fair == 2000 and items[16640].cap is None and items[17440].source != "famous", "no files: Horizon and the estimate, no cap")
 
+
+print("== make_npc_prices.py: era vendor modules, guild shops on a full shelf, the bots' Lua table (2026-11-28)")
+sys.path.insert(0, os.path.join(KIT, "dev", "ah"))
+import make_npc_prices  # noqa: E402
+
+srv = os.path.join(tmp, "server")
+for d in ("scripts/enum", "scripts/zones/Bastok_Mines/npcs", "scripts/globals", "scripts/data",
+          "modules/era/lua/zones/bastok_mines/npcs", "modules/custom/tests", "sql"):
+    os.makedirs(os.path.join(srv, d), exist_ok=True)
+
+
+def put(rel, text):
+    with open(os.path.join(srv, rel), "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+put("scripts/enum/item.lua", "xi.item =\n{\n    AXE = 16640,\n    DATE = 5567,\n    LURE = 17404,\n    TEST_ONLY = 9,\n    CHEAP = 7,\n}\n")
+put("scripts/zones/Bastok_Mines/npcs/Vendor.lua", "xi.shop.general(player, { { xi.item.AXE, 400 } })\n")
+put("scripts/globals/shop.lua", "-- outposts\n")
+put("modules/era/lua/zones/bastok_mines/npcs/vendors.lua",
+    "xi.shop.general(player, { { xi.item.AXE, 316 }, { xi.item.DATE, 200 }, { xi.item.CHEAP, 5 } })\n")
+put("modules/custom/tests/test_shop.lua", "xi.shop.general(player, { { xi.item.TEST_ONLY, 1 } })\n")
+put("scripts/data/guild_shops.lua",
+    "{ id = xi.item.LURE, initial = 10, maxStock = 20, targetStock = 15, buyMax = 3600, restockRate = 3 },\n")
+put("sql/item_basic.sql", "INSERT INTO `item_basic` VALUES (7,0,'cheap','cheap','x',1,1,0,0,10);\n"
+                         "INSERT INTO `item_basic` VALUES (16640,0,'axe','axe','x',1,1,0,0,50);\n")
+caps, _unknown, _files = make_npc_prices.collect(srv)
+check(caps.get(16640) == 316, "an era vendor module's lower price wins over the zone script's")
+check(caps.get(5567) == 200, "an item only an era vendor module sells gets a cap")
+check(9 not in caps, "shops in test folders are left out")
+want = make_npc_prices.full_shelf_price(3600, 15, 20, 15)
+check(caps.get(17404) == want and want < 3600, f"a guild item: the full-shelf price ({want}), not buyMax 3600")
+lua = os.path.join(tmp, "bots_npc_prices.lua")
+make_npc_prices.write_lua(srv, caps, lua)
+text = open(lua, encoding="utf-8").read()
+check("[16640] = 316," in text and "[5567] = 200," in text, "the bots' Lua table has the caps")
+check("[7] =" not in text, "a shop price at or below what an NPC pays (5 vs 10) is left out, as ah_sim.py does")
+
 print("== a new set of rules restocks")
 check(ah_sim.PRICE_RULES in ah_sim.price_stamp({"source": "x", "fetched": 1}), "the price stamp carries the rules' version")
 
