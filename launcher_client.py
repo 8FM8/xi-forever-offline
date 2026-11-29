@@ -555,9 +555,47 @@ def restore_mode_marks(kit, game):
     return done
 
 
-def apply_all(kit, game, server, log=print):
+def forever_files(kit, game):
+    """The game files our Forever items are drawn from (their models for every race, and the item file), as
+    "ROM/334/92.DAT" paths."""
+    out = set()
+    fbs = _kit_module(kit, "forever_beta_shirt")
+    sets = [lambda: fbs.model_files(game, fbs.NEW_MODEL),
+            lambda: _kit_module(kit, "forever_patch").model_files(game),
+            lambda: _kit_module(kit, "forever_jeans").model_files(game, _kit_module(kit, "forever_jeans").NEW_MODEL),
+            lambda: _kit_module(kit, "forever_gloves").model_files(game)]
+    for get in sets:
+        try:
+            out.update(rel if rel.upper().endswith(".DAT") else rel + ".DAT" for rel in get().values())
+        except Exception:
+            pass
+    out.add(fbs.ITEM_FILE if fbs.ITEM_FILE.upper().endswith(".DAT") else fbs.ITEM_FILE + ".DAT")
+    return out
+
+
+def hide_forever_in_packs(kit, game, ashita, log=print):
+    """(2026-11-28, Sunie, Hasuko) a texture pack (XIPivot) with its own copy of one of those files showed the game's
+    other model in place of the Forever item: such copies are moved out of the packs (launcher_hd.hide_files)."""
+    if not ashita or not game:
+        return None
+    hd = _kit_module(kit, "launcher_hd")
+    moved = hd.hide_files(ashita, forever_files(kit, game), kit, log=log)
+    if not moved:
+        return None
+    return ("Forever items: %d file(s) in your texture packs covered their look; moved to backups\\hd-hidden." % moved)
+
+
+def apply_all(kit, game, server, log=print, ashita=None):
     """Runs the eight steps; returns the messages. Never raises."""
     messages = []
+    if ashita:
+        try:
+            note = hide_forever_in_packs(kit, game, ashita, log=log)
+            if note:
+                messages.append(note)
+                log(note)
+        except Exception as problem:
+            log(f"Forever items: texture packs not checked ({problem}).")
     for name, step in (("Home Points", lambda: homepoints(kit, game, server, log)),
                        ("Crystal Boy", lambda: crystalboy(kit, game, log)),
                        ("Chariot Band", lambda: chariot_band(kit, game, log)),

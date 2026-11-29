@@ -5134,7 +5134,7 @@ class App(tk.Tk):
             except Exception as e:
                 self.say(f"Could not check the era game files ({e}) - starting anyway.")
             import launcher_client            # our game-file changes, again if an update or the era pack replaced them
-            launcher_client.apply_all(HERE, cfg.get("ffxi_client_dir", ""), cfg["server_dir"], log=self.say)
+            launcher_client.apply_all(HERE, cfg.get("ffxi_client_dir", ""), cfg["server_dir"], log=self.say, ashita=cfg.get("ashita_dir"))
             try:
                 launcher_setup.record_era_state(HERE, cfg.get("ffxi_client_dir", ""))
             except Exception:
@@ -5276,7 +5276,7 @@ class App(tk.Tk):
         if self.cfg.get("mariadb_dir"):        # (2026-11-22) a player install: our game-file changes before a visit as well
             try:                               # (spells you can aim at a squad mate, item entries), in case an update
                 import launcher_client         # came in since the last PLAY in your own world. Never stops the visit.
-                launcher_client.apply_all(HERE, self.cfg.get("ffxi_client_dir", ""), self.cfg.get("server_dir", ""), log=self.say)
+                launcher_client.apply_all(HERE, self.cfg.get("ffxi_client_dir", ""), self.cfg.get("server_dir", ""), log=self.say, ashita=self.cfg.get("ashita_dir"))
             except Exception:
                 pass
         self.launch_boot = co.write_visit_boot(self.ashita, self.cfg.get("ashita_boot", core.DEFAULT_BOOT), host)

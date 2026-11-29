@@ -319,6 +319,39 @@ def tree_size(folder):
     return total, files
 
 
+def hide_files(ashita, rels, kit=None, log=print):
+    """(2026-11-28, Sunie, Hasuko: the Forever beta set showed the game's other models) XIPivot hands a pack's copy of a
+    game file to the game instead of the one in the game folder, so a texture pack that carries one of the files our own
+    items are drawn from (the Forever shirt, patch, jeans and gloves) hides them. Moves such copies out of every pack in
+    polplugins/DATs into <kit>/backups/hd-hidden/<pack>/ (put back by hand if ever wanted). rels: "ROM/334/92.DAT" style
+    paths. Returns how many files were moved."""
+    want = {r.upper().replace("\\", "/") for r in rels}
+    if not ashita or not want:
+        return 0
+    root = dats_dir(ashita)
+    try:
+        packs = [n for n in os.listdir(root) if os.path.isdir(os.path.join(root, n))]
+    except OSError:
+        return 0
+    moved = 0
+    for pack in packs:
+        base = os.path.join(root, pack)
+        for folder, _dirs, names in os.walk(base):
+            for n in names:
+                full = os.path.join(folder, n)
+                rel = os.path.relpath(full, base).replace("\\", "/")
+                if rel.upper() not in want:
+                    continue
+                keep = os.path.join(kit or ashita, "backups", "hd-hidden", pack, *rel.split("/"))
+                try:
+                    os.makedirs(os.path.dirname(keep), exist_ok=True)
+                    shutil.move(full, keep)          # (the kit and Ashita can be on different drives)
+                    moved += 1
+                except OSError as problem:
+                    log(f"Texture pack {pack}: could not move {rel} aside ({problem}).")
+    return moved
+
+
 def installed(ashita):
     """Every pack folder in polplugins/DATs: [{name, on, order, bytes, files, source}], the ones XIPivot loads first, in
     their order (the first wins), then the rest by name. Folders the player put there himself are listed too."""
