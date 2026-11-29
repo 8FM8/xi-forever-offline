@@ -7230,6 +7230,14 @@ M.SMN_HELP = {
     idle = 'Out-of-combat support: rules set to Out of combat or Both may call an avatar and use its pact between fights.',
     switch = 'Whether a pact rule may switch to the avatar it needs (only when the summon, the pact and the upkeep while it '
         .. 'waits are affordable).',
+    -- (2026-11-28, Ruri; server cap smn3) the three steps of "Rules may switch"
+    switch3 = 'Off: pact rules never switch the avatar.\n'
+        .. 'Buffs only: with a chosen avatar, only buff (Ward) rules may call another avatar; it goes back to the chosen one as '
+        .. 'soon as the buff is done. Rage rules use the chosen avatar\'s own pacts.\n'
+        .. 'All pacts: any pact rule may call the avatar it needs (Claw calls Garuda), and the chosen avatar comes back as soon '
+        .. 'as that pact is done.\n'
+        .. 'With Auto or Keep current, Buffs only and All pacts are the same. A switch is made only when the summon, the pact '
+        .. 'and the upkeep while it waits are affordable.',
     protect = 'Protected: the mate keeps this pact\'s MP for it; the default Rage is not used when it would dip below.',
 }
 
@@ -7243,6 +7251,7 @@ function M.parse_smn(items)
                 ward = tonumber(f[9]) or 0, between = tonumber(f[10]) or 0, idle = f[11] == '1', ruleSwitch = f[12] == '1',
                 out = f[13] == '1', current = f[14] ~= '-' and f[14] or nil, intent = f[15] ~= '-' and f[15] or nil,
                 mp = tonumber(f[16]), maxmp = tonumber(f[17]), engine = f[18] == '1', rules = {} }
+    d.switchAll = d.ruleSwitch and f[19] == '1' -- (server cap smn3: "Rules may switch: All pacts"; older servers send no 19th field)
     for i = 2, #items do
         local r = items[i]
         if r[3] ~= 'smr' or #r < 11 then
@@ -7301,7 +7310,7 @@ local function smn_request(words, slot, done, failWhat)
         S.smn = S.smn and S.smn.slot == slot and S.smn or { slot = slot }
         S.smn.data, S.smn.loading, S.smn.error = d, false, nil
         S.smn.edit = { avatar = d.avatar, engage = d.engage, rage = d.rage, ward = d.ward, between = d.between, idle = d.idle,
-                       ruleSwitch = d.ruleSwitch }
+                       ruleSwitch = d.ruleSwitch, switchAll = d.switchAll }
         if done then
             done(d)
         end
@@ -7338,6 +7347,25 @@ function M.smn_load(slot)
     end, function() end)
 end
 
+-- "Rules may switch" on the wire: 0 off, 1 buffs only, 2 all pacts (2 only to a server with cap smn3)
+function M.smn_switch_word(e)
+    if not e.ruleSwitch then
+        return '0'
+    end
+
+    return (e.switchAll and M.cap('smn3')) and '2' or '1'
+end
+
+-- the three steps as one value for the menu (0 off, 1 buffs only, 2 all pacts), and back
+M.SMN_SWITCH_NAMES = { [0] = 'Off', 'Buffs only', 'All pacts' }
+function M.smn_switch_value(e)
+    return not e.ruleSwitch and 0 or (e.switchAll and 2 or 1)
+end
+
+function M.smn_set_switch(e, v)
+    e.ruleSwitch, e.switchAll = v ~= 0, v == 2
+end
+
 function M.smn_save_settings(slot, e)
     if M.busy() then
         return busy_say()
@@ -7345,7 +7373,7 @@ function M.smn_save_settings(slot, e)
 
     S.progress = 'Saving the Summoner settings...'
     smn_request({ 'sms', tostring(slot), tostring(e.avatar), e.engage and '1' or '0', tostring(e.rage), tostring(e.ward),
-        tostring(e.between), e.idle and '1' or '0', e.ruleSwitch and '1' or '0' }, slot, function(d)
+        tostring(e.between), e.idle and '1' or '0', M.smn_switch_word(e) }, slot, function(d)
         S.progress = nil
         say('Summoner settings saved (server confirmed).' .. (d.out and ' In use now.' or ' They apply when the mate is called.'))
     end, 'Summoner settings NOT saved')
@@ -7459,7 +7487,7 @@ function M.smn_starter_requests(slot, starter, mateAvatar)
     end
     local out = { { 'smb', tostring(slot) },
                   { 'smbs', tostring(slot), tostring(avatar), e.engage and '1' or '0', tostring(e.rage), tostring(e.ward),
-                    tostring(e.between), e.idle and '1' or '0', e.ruleSwitch and '1' or '0' } }
+                    tostring(e.between), e.idle and '1' or '0', M.smn_switch_word(e) } }
     for i, r in ipairs(starter.rules) do
         out[#out + 1] = { 'smbr', tostring(slot), tostring(i), r.on == false and '0' or '1', r.pact, r.target, r.cond,
                           r.cond == 'ALWAYS' and '0' or tostring(r.arg or ''), r.when, r.protect and '1' or '0' }
@@ -7523,7 +7551,29 @@ function M.smn_dirty()
 
     local d, e = m.data, m.edit
     return d.avatar ~= e.avatar or d.engage ~= e.engage or d.rage ~= e.rage or d.ward ~= e.ward or d.between ~= e.between
-        or d.idle ~= e.idle or d.ruleSwitch ~= e.ruleSwitch
+        or d.idle ~= e.idle or d.ruleSwitch ~= e.ruleSwitch or (d.switchAll == true) ~= (e.switchAll == true)
+end
+
+-- (2026-11-28) the Summoner section's label column: as wide as its longest label at the current text size ("Support out of
+-- combat" was cut at 150), never narrower than before
+local function smn_label_w(g)
+    local ok, w = pcall(g.CalcTextSize, 'Support out of combat')
+    if ok and type(w) == 'number' and w > 0 then
+        return math.max(s(150), w + s(14))
+    end
+
+    return s(185)
+end
+-- "Rules may switch": Off / Buffs only / All pacts on a server with cap smn3, else On / Off as before
+local function smn_switch_field(id, e, onoffFn)
+    if M.cap('smn3') then
+        width(s(140))
+        M.smn_set_switch(e, combo(id, M.smn_switch_value(e), { 0, 1, 2 }, function(v) return M.SMN_SWITCH_NAMES[v] end))
+        tooltip(M.SMN_HELP.switch3)
+    else
+        width(s(90))
+        e.ruleSwitch = onoffFn(id, e.ruleSwitch, M.SMN_HELP.switch)
+    end
 end
 
 local function onoff(id, value, help)
@@ -7587,7 +7637,7 @@ function M.smn_starter_panel(mate, m)
     heading('Starter: ' .. st.name .. ' (not saved yet)')
     wrapped(M.theme.secondary, st.about)
     local e = st.settings
-    local labelW = s(150)
+    local labelW = smn_label_w(g)
     local function label(text)
         label_text(text)
         g.SameLine(labelW)
@@ -7629,8 +7679,7 @@ function M.smn_starter_panel(mate, m)
     width(s(90))
     e.idle = onoffS('##gsq-smst-idle', e.idle, M.SMN_HELP.idle)
     label('Rules may switch')
-    width(s(90))
-    e.ruleSwitch = onoffS('##gsq-smst-sw', e.ruleSwitch, M.SMN_HELP.switch)
+    smn_switch_field('##gsq-smst-sw', e, onoffS)
 
     g.Separator()
     heading('Starter pact rules (in order)')
@@ -7710,7 +7759,7 @@ local function smn_panel(mate)
         wrapped(M.theme.secondary, mate.name .. ' is not summoned: the settings and rules apply when called.')
     end
 
-    local labelW = s(150)
+    local labelW = smn_label_w(g)
     local function label(text)
         label_text(text)
         g.SameLine(labelW)
@@ -7739,8 +7788,7 @@ local function smn_panel(mate)
     width(s(90))
     e.idle = onoff('##gsq-smn-idle', e.idle, M.SMN_HELP.idle)
     label('Rules may switch')
-    width(s(90))
-    e.ruleSwitch = onoff('##gsq-smn-sw', e.ruleSwitch, M.SMN_HELP.switch)
+    smn_switch_field('##gsq-smn-sw', e, onoff)
 
     local dirty = M.smn_dirty()
     with_colors({ { 'ImGuiCol_Button', M.theme.goGold }, { 'ImGuiCol_ButtonHovered', times(M.theme.goGold, 1.15) },
