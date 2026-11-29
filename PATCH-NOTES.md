@@ -33,7 +33,7 @@ Newest first. The launcher shows this file on SYSTEM > Patch notes; the same not
 • Auctioneer by loonsies is in OPTIONS > Addons downloads.
 • Bot players, by K-Andy: they share combat spots, follow in a staggered formation and stand up before they move.
 • Bot and squad dialogue: JØ's Writing Contribution #002, "The Grind".
-• Randomized: turning the random squad on fills every free squad slot with a new level 1 mate whose name fits its race, and the squad editor shows each mate's rolled race and face.
+• Randomized: choose "random squad" when you make the character and your first login fills every free squad slot with a new level 1 mate (9 in all), each on a different job and with a name that fits its race; !squad random on does the same later. The squad editor shows each mate's rolled race and face.
 • Steel and Silver earn their bags (the Gobbiebag quests grow them); squads back up after every game; Fate's jobs show on the Squad tab; squad jobs can be set from the XIFO app.
 • The auction house follows the era's vendor prices and has no merit-spell scrolls, and bot players never pay more than an NPC shop asks.
 • XIFO app 1.7.4:
