@@ -8,6 +8,8 @@
      (client-patches\\exp_bands.json; it replaces the older Chariot-only chariot_band.json), and the Forever Ring
      (Kupofried's Ring renamed, +67% / 24 hrs / 8000, 3 charges, a purple icon with a blue crystal; client-patches\\forever_ring.json),
      and the tutorial NPCs' lines (Alaune, Gulldago, Selele) in the three towns' English text files (client-patches\\tutorial_text.json).
+  3b. Forever weapons: Stringcutter (item 23030) and Carbuncle's Crescent (23031), their own items, icons and looks:
+     21 model files in ROM\\508, the file tables, and the English and Japanese item entries (weapons\\client_items.py).
   4. Item stacks: today's stack sizes or the era's, to match the server (the "Modern item stacks" switch; stack_mode.py).
   5. Forever Beta Shirt (item 25725): its look (body model 399) and its item entry in ROM\\286\\73.DAT (forever_beta_shirt.py).
   6. Spells on squad mates: the party-only spells (Regen, Refresh, Erase, Curaga, Phalanx II, the Etudes, Wild Carrot,
@@ -231,6 +233,25 @@ def tutorial_text(kit, game, log=print):
     if skipped:
         text += " %d town text file(s) were not the expected ones and were left as they are." % skipped
     return text
+
+
+def forever_weapons(kit, game, log=print):
+    """(2026-11-29) Stringcutter and Carbuncle's Crescent (made in another chat, brought into the kit). The kit's
+    weapons/client_items.py checks every file and entry first and writes nothing when one is taken by something else."""
+    from pathlib import Path
+    folder = os.path.join(kit, "weapons")
+    if not os.path.exists(os.path.join(folder, "client_items.py")):
+        return None
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    import client_items
+    try:
+        if not client_items.plan(Path(game)):
+            return None
+        client_items.run(Path(game), "install")
+    except (OSError, ValueError) as problem:
+        return "Forever weapons: not added to the game files (%s)." % problem
+    return "Forever weapons: Stringcutter and Carbuncle's Crescent are in the game files."
 
 
 # ----- 4. Item stacks -----
@@ -729,6 +750,7 @@ def apply_all(kit, game, server, log=print, ashita=None):
                        ("Experience bands", lambda: exp_bands(kit, game, log)),
                        ("Forever Ring", lambda: forever_ring(kit, game, log)),
                        ("Tutorial", lambda: tutorial_text(kit, game, log)),
+                       ("Forever weapons", lambda: forever_weapons(kit, game, log)),
                        ("Item stacks", lambda: item_stacks(kit, game, server, log)),
                        ("Forever Beta Shirt", lambda: forever_beta_shirt(kit, game, log)),
                        ("Forever Patch", lambda: forever_patch(kit, game, log)),

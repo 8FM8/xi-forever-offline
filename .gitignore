@@ -87,6 +87,8 @@
 !/README-LINUX.md
 !/.github/
 !/client-patches/
+# (2026-11-29) Stringcutter and Carbuncle's Crescent: their game files and installer (launcher_client.py forever_weapons)
+!/weapons/
 !/thirdparty.json
 # launcher_classic.pyw and "Classic launcher.bat" (the old look) stay on the dev PC only
 !/launcher.bat
@@ -269,3 +271,7 @@ drawdistance.json
 
 # (2026-11-29) a copy of a Square Enix game file, used only to make the Forever crab texture
 /art-src/forever-crab/*.DAT.original
+
+# (2026-11-29) the two Forever weapons ship their own model files
+!/weapons/payload/models/*.DAT
+!/weapons/payload/models/*.dat
