@@ -5153,6 +5153,14 @@ class App(tk.Tk):
                          "Run the launcher as administrator once (right-click > Run as administrator).")
             except Exception as e:
                 self.say(f"Could not check the era game files ({e}) - starting anyway.")
+            try:                              # (2026-11-28) the era event files get the November NPC numbers (five areas); after the era check, so the
+                                              # renumbered files are what record_era_state keeps
+                import launcher_era_shift
+                for folder in (os.path.join(HERE, "Era-DATs"), cfg.get("ffxi_client_dir", "")):
+                    if folder and os.path.isdir(folder):
+                        launcher_era_shift.fix_folder(folder, log=self.say)
+            except Exception as e:
+                self.say(f"Could not match the era NPC numbers ({e}) - starting anyway.")
             import launcher_client            # our game-file changes, again if an update or the era pack replaced them
             launcher_client.apply_all(HERE, cfg.get("ffxi_client_dir", ""), cfg["server_dir"], log=self.say, ashita=cfg.get("ashita_dir"))
             try:
