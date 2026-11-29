@@ -210,7 +210,8 @@ S("main.GUILD_ALL_CONTRACTS", "rules", "Skills and crafting", FLAG, "Guild point
       "rule: one contract, and only that guild takes items. (shamwow_guy)")
 S("full_bags", "rules", "Comforts", SWITCH, "Full bags from the start",
   tip="Inventory, Mog Safe, Mog Satchel, Mog Sack, Mog Case and every Mog Wardrobe open at 80. Off = the classic way: "
-      "30 slots, and the Gobbiebag quests (and Phoenix's wardrobe rewards) add space. Bags never shrink.")
+      "30 slots, and the Gobbiebag quests (and Phoenix's wardrobe rewards) add space. Bags never shrink. Steel and Silver "
+      "characters always earn their bags the classic way.")
 S("modern_stacks", "rules", "Comforts", SWITCH, "Modern item stacks",
   tip="Items stack as in today's game (sheepskin, goblin helms and the like to 12, and some to 99). "
       "Off = the era: most of those don't stack at all.",

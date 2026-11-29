@@ -220,8 +220,18 @@ def load_id_prices(name, here=HERE):
         return {}
 
 
-def spell_in_era(jobs, tag, era):
+# (2026-11-28, Rysan; the user: "remove the tier 2 rdm spells and any out of era spells") In the era these were merit
+# spells: learned by spending merit points, never from a scroll (the scrolls came after the level cap rose). Their
+# scrolls are not stocked. The list is Phoenix's modules/era/data/merits.yaml.
+MERIT_SPELLS = {"protectra_v", "shellra_v", "flare_ii", "freeze_ii", "tornado_ii", "quake_ii", "burst_ii", "flood_ii",
+                "dia_iii", "slow_ii", "paralyze_ii", "phalanx_ii", "bio_iii", "blind_ii", "foe_sirvente",
+                "adventurers_dirge", "katon_san", "hyoton_san", "huton_san", "doton_san", "raiton_san", "suiton_san"}
+
+
+def spell_in_era(jobs, tag, era, name=None):
     """jobs: spell_list.jobs, one byte per job (byte 0 = WAR); 0 = that job never learns it."""
+    if name is not None and str(name) in set(era.get("merit_spells", MERIT_SPELLS)):
+        return False
     if (tag or "") not in era.get("spell_tags", ["", "ROTZ", "COP", "TOAU"]):
         return False
     levels = bytes(jobs or b"")[:era.get("spell_max_job", 18)]
@@ -251,7 +261,7 @@ def out_of_era_scrolls(conn, era):
         spell = spells_by_id.get(subid)
         if spell is None or spell[0] != wanted:              # a few scrolls have an odd sub id: go by the spell's name
             spell = spells_by_name.get(wanted, spell)
-        if spell is None or not spell_in_era(spell[1], spell[2], era):
+        if spell is None or not spell_in_era(spell[1], spell[2], era, spell[0]):
             out[itemid] = int(ah or 0)
     return out
 

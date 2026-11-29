@@ -4641,6 +4641,20 @@ class App(tk.Tk):
                     self.log.insert("end", time.strftime("%H:%M:%S  ") + val + "\n")
                     self.log.see("end")
                     self.log.configure(state="disabled")
+                    # (2026-11-28) players have no LOGS button: the same lines go to logs\launcher.log too, so SYSTEM >
+                    # About > Open logs folder shows what the launcher did (kept under 1 MB: the older half is dropped)
+                    try:
+                        path = os.path.join(LOGS, "launcher.log")
+                        if os.path.exists(path) and os.path.getsize(path) > 1_000_000:
+                            with open(path, "rb") as old:
+                                old.seek(-500_000, os.SEEK_END)
+                                keep = old.read()
+                            with open(path, "wb") as new:
+                                new.write(keep[keep.find(b"\n") + 1:])
+                        with open(path, "a", encoding="utf-8") as f:
+                            f.write(time.strftime("%Y-%m-%d %H:%M:%S  ") + str(val) + "\n")
+                    except OSError:
+                        pass
                 elif kind == "error":
                     messagebox.showerror("Launcher", val)
                 elif kind == "done":

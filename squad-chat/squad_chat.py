@@ -1295,6 +1295,9 @@ def wiki_block(page: tuple[str, str]) -> str:
     )
 
 
+STALE_EVENT_SECONDS = 20
+
+
 def respond(
     mate_name: str,
     speaker: str,
@@ -1311,6 +1314,7 @@ def respond(
     if PAUSED:
         return None
 
+    started = time.time()          # (2026-11-28, Jaymz) see STALE_EVENT_SECONDS
     reload_if_changed(mate_name)
     profile = PROFILES.get(mate_name)
     if not profile:
@@ -1359,6 +1363,15 @@ def respond(
         return None
 
     wait_for_slot(priority=priority or (not event and not reacting))
+    # (2026-11-28, Jaymz: "low on MP" said at 95% MP, and a pile of lines right after zoning or Call all) on a slow
+    # model a line about a moment (a fight callout, a greeting) can come back long after the moment: the mate had
+    # rested meanwhile, or several waited and landed together. Such a line is dropped; answers to you are kept.
+    if event and time.time() - started > STALE_EVENT_SECONDS:
+        log(f"{mate_name}: dropped a line that came {time.time() - started:.0f}s late ({event[:40]})")
+        return None
+    if event and mate_name not in active_profiles():
+        log(f"{mate_name}: dropped a line, no longer in the party")
+        return None
     write_out("SAY", mate_name, reply)
     if event:
         if record_event:
