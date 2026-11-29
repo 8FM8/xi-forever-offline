@@ -2,7 +2,7 @@
 
 Newest first. The launcher shows this file on SYSTEM > Patch notes; the same notes go to #patch-notes on Discord.
 
-## v0.3.15 · 29 November 2026
+## v0.4.0 · 29 November 2026
 
 ### New
 • A new standard look for the launcher: Plume de Chocobo. Saddle leather with cream stitching and brass rivets, a round brass stall window on every button with one of Vana'diel's mounts looking out (the chocobo on PLAY, the Red Raptor, the Wivre, the Golden Bomb and more), lettering stamped in chocobo yellow and a sky-blue launcher. Five banners: the song's title card, the stables, the mounts of Vana'diel, a chocobo ride and a Chocobo License. Its song is "Plume de Chocobo (Les Ailes de l'Envol)" by JØ and Nox. If you picked a theme on the Theme page you keep it; Vows of Vana'diel is still there to pick, and the Aero theme has been retired.
