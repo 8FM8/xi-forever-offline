@@ -812,6 +812,11 @@ RATE_FIELDS = [
     ("map.MOB_GIL_MULTIPLIER",          "map.lua",  "MOB_GIL_MULTIPLIER",          "Gil dropped by monsters",               1.0, 0.0, 100.0, "float"),
     ("main.GIL_RATE",                   "main.lua", "GIL_RATE",                    "Gil from quests",                       1.0, 0.0, 100.0, "float"),
     ("main.AH_PRICE_RATE",              "main.lua", "AH_PRICE_RATE",               "Auction house prices (1 = as they are)", 1.0, 0.1, 10.0, "float"),
+    # (2026-11-28) Tailspin33: what NPC shops pay; Field Support (RoflPidgey, off = the era); the Dynamis wait (Art-Machine,
+    # on = Phoenix's 72 hours). Keys of our own in the server's settings/default/main.lua (an older server skips them).
+    ("main.NPC_SELL_RATE",              "main.lua", "NPC_SELL_RATE",               "NPC sell prices (1 = retail)",          1.0, 0.1, 20.0, "float"),
+    ("main.ENABLE_FIELD_SUPPORT",       "main.lua", "ENABLE_FIELD_SUPPORT",        "Field Support from the Field Manuals (1 = on)", 0, 0, 1, "int"),
+    ("main.DYNAMIS_LOCKOUT",            "main.lua", "DYNAMIS_LOCKOUT",             "Dynamis 72-hour wait (1 = on)",          1, 0, 1, "int"),
     # (2026-11-26, Ziegh) off = the AH simulator stocks only the era's items (ah_sim.py reads it from rates.json)
     ("main.AH_OUT_OF_ERA",              "main.lua", "AH_OUT_OF_ERA",               "Out of era items on the auction house (1 = on)", 0, 0, 1, "int"),
     ("main.FAME_RATE",                  "main.lua", "FAME_RATE",                   "Fame from quests (1 = retail)",         1.0, 0.1, 20.0, "float"),

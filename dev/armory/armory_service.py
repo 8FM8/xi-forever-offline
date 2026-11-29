@@ -884,7 +884,13 @@ def make_handler(arm, static):
                     if not owner:
                         return self.reply(403, {"error": "no key"})
                     return self.reply(200, arm.ventures.roster(owner, body) if what == "roster"
-                                      else arm.ventures.applied(owner, body.get("ids")))
+                                      else arm.ventures.applied(owner, body.get("ids"), body.get("jobs")))
+                if what == "setjob":                                  # (2026-11-28) a mate's jobs, from the app
+                    phone = self.phone()
+                    owner = phone and arm.owner_of_phone(phone)
+                    if not owner:
+                        return self.reply(403, {"error": "This phone is not paired."})
+                    return self.reply(200, arm.ventures.setjob(owner, body))
                 if what in ("start", "recall", "seen", "game/start", "game/recall", "game/seen"):
                     if what.startswith("game/"):                      # (2026-11-26) sent in game: the launcher's key
                         what = what[5:]

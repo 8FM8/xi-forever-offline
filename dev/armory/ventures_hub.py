@@ -7,6 +7,8 @@
   POST /armory/api/ventures/start    (phone key)    {"id", "char", "slots": [..], "camp", "hours"}
   POST /armory/api/ventures/recall   (phone key)    {"id"}
   POST /armory/api/ventures/seen     (phone key)    {"id"}
+  POST /armory/api/ventures/setjob   (phone key)    {"char", "slot", "job", "sjob"}  (2026-11-28, Watts) a mate's jobs,
+       put in by the launcher at its next look (GET .../launcher lists them as "jobs"; POST .../applied {"jobs": [keys]})
   GET  /armory/api/ventures/game     (launcher key) -> the same as the phone's GET     } (2026-11-26) for the in-game
   POST /armory/api/ventures/game/start | recall | seen   (launcher key), as the phone's } window, through the launcher
 
@@ -47,11 +49,12 @@ class Ventures:
         self.folder = os.path.join(folder, "ventures")
         os.makedirs(os.path.join(self.folder, "plans"), exist_ok=True)
         self.lock, self.now = lock, now
-        self.state = {"roster": {}, "list": {}}
+        self.state = {"roster": {}, "list": {}, "jobs": {}}
         path = os.path.join(self.folder, "state.json")
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
                 self.state.update(json.load(f))
+        self.state.setdefault("jobs", {})
 
     # ---------------------------------------------------------------- storage
     def _write(self, path, data):
@@ -102,14 +105,22 @@ class Ventures:
                 mname = str((m or {}).get("name", ""))[:20]
                 if not mname:
                     continue
-                mates.append({"slot": _num(m.get("slot"), 0, 31), "name": mname, "race": _num(m.get("race"), 1, 8, 1),
-                              "face": _num(m.get("face"), 0, 15), "weapon": _num(m.get("weapon"), 0, 60),
-                              "job": _num(m.get("job"), 1, 22, 1),
-                              "sjob": _num(m.get("sjob"), 0, 22), "level": _num(m.get("level"), 1, 99, 1),
-                              "exp": _num(m.get("exp"), 0, 100000)})
+                mate = {"slot": _num(m.get("slot"), 0, 31), "name": mname, "race": _num(m.get("race"), 1, 8, 1),
+                        "face": _num(m.get("face"), 0, 15), "weapon": _num(m.get("weapon"), 0, 60),
+                        "job": _num(m.get("job"), 1, 22, 1),
+                        "sjob": _num(m.get("sjob"), 0, 22), "level": _num(m.get("level"), 1, 99, 1),
+                        "exp": _num(m.get("exp"), 0, 100000)}
+                # (2026-11-28) for changing jobs in the app: each job's level, and the jobs Fate allows (Randomized)
+                if isinstance(m.get("levels"), dict):
+                    mate["levels"] = {str(_num(j, 1, 22, 1)): _num(lv, 1, 99, 1) for j, lv in list(m["levels"].items())[:22]}
+                if isinstance(m.get("allowed"), list):
+                    mate["allowed"] = sorted({_num(j, 1, 22, 1) for j in m["allowed"][:22]})
+                mates.append(mate)
             bots = [{"name": b["name"], "race": _num(b.get("race"), 1, 8, 1)} for b in (ch.get("bots") or [])[:30]
                     if isinstance(b, dict) and _clean_name(b.get("name"))]
             out[name.lower()] = {"name": name, "mates": mates, "bots": bots, "at": int(self.now())}
+            if isinstance(ch.get("unlocked"), list):
+                out[name.lower()]["unlocked"] = sorted({_num(j, 1, 22, 1) for j in ch["unlocked"][:22]})
         with self.lock:
             self.state["roster"][owner] = out
             self.save()
@@ -134,11 +145,15 @@ class Ventures:
                              "mates": [{"slot": m["slot"], "name": m["name"], "exp": res["exp"][i],
                                         "level": res["levels"][i]} for i, m in enumerate(plan["mates"])],
                              "gil": res["gil"], "items": [[iid, c] for iid, c, _ in res["items"]]})
-            return {"away": away, "done": done, "now": int(now)}
+            jobs = [dict(j, key=k) for k, j in (self.state["jobs"].get(owner) or {}).items()]
+            return {"away": away, "done": done, "now": int(now), "jobs": jobs}
 
-    def applied(self, owner, ids):
+    def applied(self, owner, ids, jobs=None):
         ids = {str(i) for i in (ids or [])[:200]}
         with self.lock:
+            pending = self.state["jobs"].get(owner) or {}
+            for key in (jobs or [])[:100]:
+                pending.pop(str(key), None)
             for v in self.state["list"].get(owner, []):
                 if v["id"] in ids and not v.get("applied"):
                     v["applied"], v["appliedAt"] = True, int(self.now())
@@ -162,10 +177,23 @@ class Ventures:
             out["story"] = V.story(plan, cut if v.get("recalled") else None)
         return out
 
+    def _with_jobs(self, owner, ch, mates):
+        """(2026-11-28) a job change asked for in the app shows at once (the launcher puts it in at its next look)."""
+        pending = self.state["jobs"].get(owner) or {}
+        for m in mates:
+            j = pending.get(f"{ch['name'].lower()}|{m['slot']}")
+            if j:
+                m["job"], m["sjob"], m["pending"] = j["job"], j["sjob"], True
+                lv = (m.get("levels") or {}).get(str(j["job"]))
+                if lv:
+                    m["level"], m["exp"] = lv, 0
+        return mates
+
     def phone(self, owner, camps=False):
         now = self.now()
         with self.lock:
-            roster = [dict(ch, mates=self._effective(owner, ch, now)) for ch in (self.state["roster"].get(owner) or {}).values()]
+            roster = [dict(ch, mates=self._with_jobs(owner, ch, self._effective(owner, ch, now)))
+                      for ch in (self.state["roster"].get(owner) or {}).values()]
             vs = [self._public(v, now) for v in self.state["list"].get(owner, [])]
         out = {"now": int(now), "roster": roster, "ventures": [v for v in vs if v], "hours": list(V.HOURS),
                "expPerHour": V.EXP_PER_HOUR, "partyFrom": V.PARTY_FROM}
@@ -244,3 +272,37 @@ class Ventures:
                     self.save()
                     return {"ok": True}
         return {"error": "No such venture."}
+
+    def setjob(self, owner, body):
+        """(2026-11-28, Watts: "switch our squads jobs and sub job on the app") Queues a mate's main and support job; the
+        launcher puts it in the world at its next look (the game uses it the next time the mate is called)."""
+        now = self.now()
+        with self.lock:
+            ch = (self.state["roster"].get(owner) or {}).get(str(body.get("char", "")).lower())
+            if not ch:
+                return {"error": "That character's squad isn't known yet. Press PLAY (or SYNC NOW) in the launcher once."}
+            slot = _num(body.get("slot"), 0, 31, -1)
+            mate = next((m for m in ch.get("mates", []) if m["slot"] == slot), None)
+            if not mate:
+                return {"error": "No such squad mate."}
+            job, sjob = _num(body.get("job"), 1, 22, 0), _num(body.get("sjob"), 0, 22, 0)
+            if not job:
+                return {"error": "Pick a main job."}
+            if sjob == job:
+                sjob = 0
+            allowed = set(mate.get("allowed") or ch.get("unlocked") or range(1, 7)) | {mate["job"], mate["sjob"]}
+            bad = [j for j in (job, sjob) if j and j not in allowed]
+            if bad:
+                return {"error": "That job isn't open to " + mate["name"] + " yet."}
+            out_now = {s for v in self.state["list"].get(owner, []) if v["char"].lower() == ch["name"].lower()
+                       and now < v["end"] for s in v["slots"]}
+            if slot in out_now:
+                return {"error": f"{mate['name']} is out on a venture: change jobs once they're back."}
+            key = f"{ch['name'].lower()}|{slot}"
+            pending = self.state["jobs"].setdefault(owner, {})
+            if job == mate["job"] and sjob == mate["sjob"]:
+                pending.pop(key, None)
+            else:
+                pending[key] = {"char": ch["name"], "slot": slot, "job": job, "sjob": sjob, "at": int(now)}
+            self.save()
+            return {"ok": True}

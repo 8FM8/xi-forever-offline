@@ -261,10 +261,28 @@ def build_roster(conn):
                     look = int(rs.get(f"[HC]RSLook{mid}", 0) or 0) if random_squad else 0
                     if 1000 <= look < 9000:
                         race, face = look // 1000, (look // 10) % 100
-                    mates.append({"slot": int(slot), "name": str(mname), "race": int(race or 1), "face": int(face or 0),
-                                  "weapon": weapon, "job": int(mjob or 1), "sjob": int(sjob or 0), "level": int((row or [1, 0])[0] or 1),
-                                  "exp": int((row or [1, 0])[1] or 0)})
-            chars.append({"name": name, "mates": mates})
+                    mate = {"slot": int(slot), "name": str(mname), "race": int(race or 1), "face": int(face or 0),
+                            "weapon": weapon, "job": int(mjob or 1), "sjob": int(sjob or 0), "level": int((row or [1, 0])[0] or 1),
+                            "exp": int((row or [1, 0])[1] or 0)}
+                    # (2026-11-28, Watts) for changing jobs in the app: each job's level, and Fate's jobs (Randomized)
+                    try:
+                        mate["levels"] = {str(int(j)): int(lv or 1) for j, lv in
+                                          A._all(cur, "SELECT job, level FROM squad_job WHERE squad_id = ?", (mid,))}
+                    except Exception:
+                        pass
+                    if random_squad:
+                        mask = int(rs.get(f"[HC]RSJobs{mid}", 0) or 0)
+                        rolled = [j for j in range(1, 23) if mask & (1 << j)]
+                        if rolled:
+                            mate["allowed"] = rolled
+                    mates.append(mate)
+            entry = {"name": name, "mates": mates}
+            try:
+                import launcher_squad as sq
+                entry["unlocked"] = sorted(sq.unlocked_jobs(conn, charid))
+            except Exception:
+                pass
+            chars.append(entry)
         bots = []
         try:
             rows = A._all(cur, "SELECT c.charname, l.race FROM chars c JOIN char_look l ON l.charid = c.charid "
@@ -281,10 +299,59 @@ def build_roster(conn):
         conn.rollback()
 
 
+def apply_jobs(conn, jobs, log=print):
+    """(2026-11-28, Watts: "switch our squads jobs and sub job on the app") Job changes asked for in the app (the hub's
+    "jobs" list): each goes into the world as the launcher's Squad tab would do it (the game uses it the next time the
+    mate is called). Returns the keys that are done with (put in, or refused: told in the log), for the hub."""
+    import launcher_squad as sq
+    done = []
+    homes = {str(n).lower(): cid for cid, n in A.home_characters(conn)}
+    for j in jobs or []:
+        key = str(j.get("key", ""))
+        try:
+            charid = homes.get(str(j.get("char", "")).lower())
+            row = A._all(conn.cursor(), "SELECT id, name FROM squad_mate WHERE charid = ? AND slot = ?",
+                         (charid, int(j.get("slot", -1)))) if charid else []
+            if not row:
+                done.append(key)
+                continue
+            mate_id, name = int(row[0][0]), str(row[0][1])
+            job, sjob = int(j.get("job") or 1), int(j.get("sjob") or 0)
+            rolled = sq.random_jobs(conn, charid, mate_id)
+            if rolled and (job not in rolled or (sjob and sjob not in rolled)):
+                raise ValueError(f"{name} can only be the jobs Fate gave them.")
+            sq.set_jobs(conn, charid, mate_id, job, sjob)
+            conn.commit()
+            log(f"Ventures app: {name} is now {sq.JOBS[job - 1]}" + (f"/{sq.JOBS[sjob - 1]}" if sjob else "") +
+                " (call them again in game if they're out).")
+            done.append(key)
+        except ValueError as e:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            log(f"Ventures app: job change not made ({e}).")
+            done.append(key)
+        except Exception as e:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            log(f"Ventures app: job change not made yet ({e}).")
+    return done
+
+
 def send_roster(cfg, kit=HERE):
     data = A.load(kit)
     conn = A.connect(cfg)
     try:
+        try:                                   # (2026-11-28) job changes made in the app since the last time
+            look = A.call(data, "/armory/api/ventures/launcher")
+            keys = apply_jobs(conn, look.get("jobs") or [], log=lambda m: None) if isinstance(look, dict) else []
+            if keys:
+                A.call(data, "/armory/api/ventures/applied", {"ids": [], "jobs": keys})
+        except Exception:
+            pass
         body = build_roster(conn)
     finally:
         conn.close()
@@ -496,6 +563,18 @@ class Relay:
             return {"away": self._hub_away(now), "done": []}
         if out.get("now"):
             self.hub_skew = int(out["now"]) - int(now)
+        if out.get("jobs"):                    # (2026-11-28) job changes made in the app: in now, then the hub is told
+            try:
+                conn = self.connect()
+                try:
+                    keys = apply_jobs(conn, out["jobs"], log=self.log or print)
+                finally:
+                    conn.close()
+                if keys:
+                    self._hub("/armory/api/ventures/applied", {"ids": [], "jobs": keys})
+                    self.refresh_rosters(force=True)
+            except Exception as e:
+                self.trouble(f"Ventures: could not change a mate's jobs ({e}).")
         mark = (sorted((a.get("id", ""), a["char"], a["slot"], a["end"]) for a in out.get("away") or []),
                 sorted(v["id"] for v in out.get("done") or []))
         self.hub_bare = out.get("away") or []

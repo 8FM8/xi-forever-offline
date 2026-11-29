@@ -168,8 +168,16 @@ S("main.AH_OUT_OF_ERA", "rules", "Loot and gil", FLAG, "Out of era items",
   tip="Off = the auction house simulator stocks only items of the era (through Treasures of Aht Urhgan), so newer food "
       "like Altana's Repast and newer gear never show up for sale. On = every item the auction house menus can show. "
       "A change restocks the auction house at your next PLAY.")
+S("main.NPC_SELL_RATE", "rules", "Loot and gil", RATE, "NPC sell prices",
+  tip="The gil NPC shops pay for your items. 1x = retail, 2x = twice as much. Iron, Steel and Silver characters always "
+      "sell at 1x. (Tailspin33)")
 S("main.CASKET_DROP_RATE", "rules", "Loot and gil", PERCENT, "Treasure casket chance", step=0.05)
 S("main.TABS_RATE", "rules", "Loot and gil", RATE, "Tabs from Fields of Valor")
+S("main.ENABLE_FIELD_SUPPORT", "rules", "Comforts", FLAG, "Field Support",
+  tip="On = the Field Manuals sell Field Support for tabs again: Regen, Refresh, Protect, Shell, Reraise, Sneak and "
+      "Invisible, and food. Off = the era feel (the default). (RoflPidgey)")
+S("main.DYNAMIS_LOCKOUT", "rules", "Comforts", FLAG, "Dynamis wait",
+  tip="On = 72 hours between Dynamis runs after you register an hourglass, as on Phoenix (the default). Off = no wait.")
 S("fast_travel", "rules", "Travel", SWITCH, "Fast travel", keys=("main.HOMEPOINT_TELEPORT", "main.ENABLE_SURVIVAL_GUIDE"),
   command="set_fast_travel",
   tip="Home Point and Survival Guide teleports (touch one once, then teleport to it for a fee). "

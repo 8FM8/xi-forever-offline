@@ -173,3 +173,55 @@ def restore(conn, kit, charid, data, greeting_user=None):
 
 def default_name(character):
     return f"{character}-squad-{time.strftime('%Y%m%d-%H%M%S')}{SUFFIX}"
+
+
+AUTO_KEEP = 10
+
+
+def auto_backup(conn, kit, greeting_user=None, keep=AUTO_KEEP, log=None):
+    """(2026-11-28, AerynGunn lost his squads; the user: "yeah we should have a squad backup") After every game, while the
+    database is still up: every character with squad mates gets a backup in backups/squads/auto/<name>/, only when the
+    squad changed since its newest one. The newest `keep` stay per character. Returns how many files were written."""
+    cur = conn.cursor()
+    try:
+        charids = [int(r[0]) for r in _rows(cur, "SELECT DISTINCT charid FROM squad_mate")]
+    except Exception:
+        return 0
+    finally:
+        cur.close()
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+    written = 0
+    for charid in charids:
+        try:
+            data = backup(conn, kit, charid, greeting_user)
+        except Exception:
+            continue
+        if not data.get("summary"):
+            continue
+        folder = os.path.join(kit, "backups", "squads", "auto", re.sub(r"[^A-Za-z0-9_-]", "_", data["character"]))
+        os.makedirs(folder, exist_ok=True)
+        old = sorted(f for f in os.listdir(folder) if f.lower().endswith(SUFFIX))
+        same = False
+        if old:
+            try:
+                last = load(os.path.join(folder, old[-1]))
+                same = all(last.get(k) == json.loads(json.dumps(data.get(k), ensure_ascii=False))
+                           for k in ("squad", "vars", "personalities", "greetings"))
+            except Exception:
+                same = False
+        if same:
+            continue
+        save(os.path.join(folder, default_name(data["character"])), data)
+        written += 1
+        old = sorted(f for f in os.listdir(folder) if f.lower().endswith(SUFFIX))
+        for name in old[:-keep] if keep > 0 else []:
+            try:
+                os.remove(os.path.join(folder, name))
+            except OSError:
+                pass
+        if log:
+            log(f"Squad backup for {data['character']}: {describe(data)}")
+    return written

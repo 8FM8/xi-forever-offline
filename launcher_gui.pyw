@@ -1420,6 +1420,10 @@ class SquadTab(tk.Frame):
                                      "Pick carefully: a look can be set only once.")
         # Only offer jobs this character has unlocked (plus whatever the mate already has set)
         self.choices = sorted((self.unlocked | {m["mjob"], m["sjob"]}) - {0})
+        # (2026-11-28, Hasuko, Billy) a Randomized character's random squad: the mate can only be the jobs Fate rolled
+        rolled = sq.random_jobs(self.conn, self.charid(), m["id"]) if self.player else None
+        if rolled:
+            self.choices = sorted((set(rolled) | {m["mjob"], m["sjob"]}) - {0})
         names = [sq.JOBS[j - 1] for j in self.choices]
         self.mjob_box.configure(values=names)
         self.sjob_box.configure(values=["None"] + names)
@@ -1429,6 +1433,8 @@ class SquadTab(tk.Frame):
         text = f"{sq.JOBS[m['mjob'] - 1]} {main}"
         if sub:
             text += f"  /  {sq.JOBS[sub - 1]} {sub_level}"
+        if rolled:
+            text += "\nFate's jobs: " + ", ".join(sq.JOBS[j - 1] for j in rolled)
         self.summary.configure(text=text)
         # (2026-11-22, krazy: "Cor not gaining EXP": his Corsair levelled in game and this tab kept showing 1) the list
         # stopped at Summoner: Blue Mage, Corsair and Puppetmaster (16-18) never got their level and exp filled in
@@ -5910,6 +5916,18 @@ class App(tk.Tk):
             try:                                                     # and places while the database is still up
                 import launcher_charcards_gui
                 launcher_charcards_gui.refresh_after_game(self)
+            except Exception:
+                pass
+            try:                                                     # (2026-11-28, AerynGunn) every squad, kept after
+                import launcher_squad_backup as sb                   # each game (backups\\squads\\auto, the newest 10)
+                import launcher_passport as pp_sb
+                conn_sb = pp_sb.connect(self.cfg)
+                try:
+                    greet = os.path.join(HERE, "squad-data", "squad_greetings_user.json")
+                    if sb.auto_backup(conn_sb, HERE, greet if os.path.exists(greet) else None):
+                        self.say("Squads backed up (backups\\squads\\auto).")
+                finally:
+                    conn_sb.close()
             except Exception:
                 pass
         relay = getattr(self, "venture_relay", None)                # (2026-11-25) Ventures: the relay stops with the game
