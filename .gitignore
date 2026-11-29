@@ -263,3 +263,6 @@ drawdistance.json
 !/launcher_vanasync.py
 /vanasync/**/__pycache__/
 /vanasync/.pytest_cache/
+
+# (2026-11-29) a copy of a Square Enix game file, used only to make the Forever crab texture
+/art-src/forever-crab/*.DAT.original

@@ -560,6 +560,69 @@ def restore_mode_marks(kit, game):
     return done
 
 
+# (2026-11-29) The Forever crab: the Bubble Crab mount's body texture ("tim kani", 128x256 DXT3 in ROM\384\109.DAT,
+# the mount's own file, so the plain Crab and Red Crab keep their looks) repainted purple, with a crystal on the claw
+# and a crystal star on the back. client-patches\forever_crab.json is made by art-src\scripts\forever_crab_art.py.
+CRAB_FILE = ("ROM", "384", "109.DAT")
+
+
+def _crab_texture(data, name=b"tim     kani    "):
+    at = 0
+    while at + 16 <= len(data):
+        packed = int.from_bytes(data[at + 4:at + 8], "little")
+        block = ((packed >> 7) & 0x7FFFF) * 16
+        if block <= 0 or at + block > len(data):
+            return None
+        if packed & 0x7F == 0x20 and bytes(data[at + 17:at + 33]) == name:
+            width, height = struct.unpack_from("<ii", data, at + 37)
+            if data[at + 16] == 0xA1 and bytes(data[at + 73:at + 77]) == b"3TXD" and at + 85 + width * height <= at + block:
+                return at + 85, width, height
+            return None
+        at += block
+    return None
+
+
+def forever_crab(kit, game, log=print):
+    with open(os.path.join(kit, "client-patches", "forever_crab.json"), encoding="utf-8") as handle:
+        patch = json.load(handle)
+    path = os.path.join(game, *CRAB_FILE)
+    if not os.path.exists(path):
+        return None                                 # an older game without the Bubble Crab: nothing to paint
+    with open(path, "rb") as handle:
+        data = bytearray(handle.read())
+    found = _crab_texture(data)
+    blocks = bytes.fromhex(patch["dxt3"])
+    if found is None or [found[1], found[2]] != list(patch["size"]) or len(blocks) != found[1] * found[2]:
+        return "Forever Crab: the game's crab file is not laid out as expected; the crab keeps its retail look."
+    start = found[0]
+    if bytes(data[start:start + len(blocks)]) == blocks:
+        return None
+    keep = os.path.join(kit, "backups", "forever-crab", "-".join(CRAB_FILE) + ".original")
+    if not os.path.exists(keep):
+        os.makedirs(os.path.dirname(keep), exist_ok=True)
+        with open(keep, "wb") as handle:
+            handle.write(data)
+    data[start:start + len(blocks)] = blocks
+    tmp = path + ".fc-tmp"
+    with open(tmp, "wb") as handle:
+        handle.write(data)
+    os.replace(tmp, path)
+    with open(path, "rb") as handle:
+        back = handle.read()
+    if back[start:start + len(blocks)] != blocks:
+        return "Forever Crab: the game file did not read back as written; restore it from %s" % keep
+    return "Forever Crab: the Bubble Crab mount is XI: Forever Offline's purple beta crab now."
+
+
+def restore_forever_crab(kit, game):
+    import shutil
+    keep = os.path.join(kit, "backups", "forever-crab", "-".join(CRAB_FILE) + ".original")
+    if os.path.exists(keep):
+        shutil.copy2(keep, os.path.join(game, *CRAB_FILE))
+        return True
+    return False
+
+
 def forever_files(kit, game):
     """The game files our Forever items are drawn from (their models for every race, and the item file), as
     "ROM/334/92.DAT" paths."""
@@ -575,6 +638,7 @@ def forever_files(kit, game):
         except Exception:
             pass
     out.add(fbs.ITEM_FILE if fbs.ITEM_FILE.upper().endswith(".DAT") else fbs.ITEM_FILE + ".DAT")
+    out.add("/".join(CRAB_FILE))                  # (2026-11-29) the Forever crab
     return out
 
 
@@ -611,7 +675,8 @@ def apply_all(kit, game, server, log=print, ashita=None):
                        ("Forever Gloves", lambda: forever_gloves(kit, game, log)),
                        ("Spells on squad mates", lambda: spell_targets(kit, game, log)),
                        ("Mode titles", lambda: mode_titles(kit, game, log)),
-                       ("Mode marks", lambda: mode_marks(kit, game, log))):
+                       ("Mode marks", lambda: mode_marks(kit, game, log)),
+                       ("Forever Crab", lambda: forever_crab(kit, game, log))):
         try:
             message = step()
         except PermissionError:
