@@ -2,6 +2,99 @@
 
 Newest first. The launcher shows this file on SYSTEM > Patch notes; the same notes go to #patch-notes on Discord.
 
+## v0.3.15 · 29 November 2026
+
+### New
+• A new standard look for the launcher: Plume de Chocobo. Saddle leather with cream stitching and brass rivets, a round brass stall window on every button with one of Vana'diel's mounts looking out (the chocobo on PLAY, the Red Raptor, the Wivre, the Golden Bomb and more), lettering stamped in chocobo yellow and a sky-blue launcher. Five banners: the song's title card, the stables, the mounts of Vana'diel, a chocobo ride and a Chocobo License. Its song is "Plume de Chocobo (Les Ailes de l'Envol)" by JØ and Nox. If you picked a theme on the Theme page you keep it; Vows of Vana'diel is still there to pick, and the Aero theme has been retired.
+• Vows of Vana'diel gets its real song: "From This Day, Together" by JØ, our Head of Music.
+• PLAY is always the character card screen now: your characters as cards, Hardcore, Randomized and second-window characters included, and CREATE A CHARACTER walks you through the modes. The separate HARDCORE and DUALBOX buttons are folded into it.
+• The World and Rules pages: in every card the numbers come first and the on/off switches sit together below them.
+• Mounts, the retail /mount, earned through classic content: drops, NMs, battlefields, milestones, Garrison and the Doll Festival. You need the Chocobo License; the Chocobo Whistle carries charges (one a ride, 500 gil a charge). Your squad keeps up while you ride, Hardcore characters can roll an out-of-era mount, 20 online Tetra Master matches earn the Spectral Chair, and !mounts lists yours. Rules > Travel has a Mounts switch (on) and "Auto-dismount at zone lines" (off).
+• Two more Forever gifts: the Forever Whistle (mounts) and the Forever Crab, the Bubble Crab mount repainted purple with crystals.
+• Chocobo Companion: your raised chocobo follows you around; talk to it to ride. Idea and follow code by Dallan. Rules also has a Chocobo raising pace setting.
+• Experience bands work as on HorizonXI (charges, recasts and descriptions in the game files), and the Emperor Band is back in the overseer's list.
+• The tutorial (Alaune, Gulldago and Selele) is ours: squad mates instead of Trust, no Records of Eminence, the Forever Ring at the end, and the voucher buys a band.
+• Two Forever weapons, Stringcutter and Carbuncle's Crescent, can turn up in Ventures spoils (1.5% an hour, one at most).
+• VanaSync 0.3.0 "Melodies of Forever" by JØ and NOX: riding a chocobo or mount plays "Plume de Chocobo (Les Ailes de l'Envol)" (or the shorter "Plume de Chocobo", or the game's own music: your choice in the player), "Just One More Cast" while you fish and "Beyond the Next Hill" on Ventures, and the player shows why each song is playing.
+• A weather add-on with Biscuit the newsdog, off by default: /weather shows the live weather, forecasts and a Weather Hunt. Summoners rejoice.
+• New in Rules:
+  - Timed NM wait: how long timed NMs take to come back (1 = retail).
+  - Your nation always 1st in Conquest (off).
+  - NPC sell prices, Field Support and the Dynamis wait.
+  - Crafting at 10x or more makes each skill-up bigger too, like combat skills.
+  - Run speed is 40 by default, the era's (as on Phoenix); a saved 50 moves to 40 once.
+• Closer to the era, as on Phoenix: stat ratios, the era's weapon skills, no immunobreaks, era ranged delay and crafting, a recast cap of 50%, Limbus at 30k / 71 h, Level Sync gear and exp penalties, and Records of Eminence, Magian, Monstrosity and the Mog Garden off.
+• A character can keep 9 squad mates (was 7).
+• Co-op guests see the host's squad chat.
+• !help: a list of commands by topic, and a reminder at login (!help hint off to stop it).
+• The Sheet of Parchment is back on sale at Pikini-Mikini in Mhaura. Thanks Sunflower Ananda.
+• Squad, by wildcabbagepatch (Gambits 0.4.1): Raise on fallen mates, mates say why they refuse, Reraise requests, pull range and pace, mage delay, ranged and Bard reach, and Summoner's "Rules may switch": Off, Buffs only or All pacts.
+• By UnNamedKiller: squadtrade 1.3.1 gives gear and spell scrolls to your squad from any bag (/sqtrade, off by default), the squadexp add-on (off by default), and Squads menu 1.41 gear view fixes (two of the same item, a shield's look with a second weapon, Main Any follows Sub).
+• Auctioneer by loonsies is in OPTIONS > Addons downloads.
+• Bot players, by K-Andy: they share combat spots, follow in a staggered formation and stand up before they move.
+• Bot and squad dialogue: JØ's Writing Contribution #002, "The Grind".
+• Randomized: turning the random squad on fills every free squad slot with a new level 1 mate whose name fits its race, and the squad editor shows each mate's rolled race and face.
+• Steel and Silver earn their bags (the Gobbiebag quests grow them); squads back up after every game; Fate's jobs show on the Squad tab; squad jobs can be set from the XIFO app.
+• The auction house follows the era's vendor prices and has no merit-spell scrolls, and bot players never pay more than an NPC shop asks.
+• XIFO app 1.7.4:
+  - Fishing has a Junk switch: keep it, throw it back, or repurpose it, where every 100 pieces of junk is +0.1 fishing skill. Thanks Frost.
+  - The 200-catch limit resets 16 hours after your first catch.
+  - On Android the app downloads and installs its own updates: Android asks once to allow XI Forever, not your browser every time. Thanks Altair.
+• Crystal Boy 1.8d writes a finer crash trace. Thanks TheGreatCacnea.
+
+### Fixes
+• Gear traded to a squad mate you're romancing went to them as a gift (an Onyx Earring counted as a gemstone, Linen Slacks as cloth). Anything the squad can wear now always goes to the squad. Thanks mark devlin and Altair.
+• Gobbiebag Parts VI to X answer Steel and Silver characters again; Bluffnix only repeated himself. Thanks Trinity.
+• Luto Mewrilah counts for Lure of the Wildcat (Jeuno) again: she gives the quest scene before her Tetra Master cards. Thanks Jaymz and Meribela.
+• HD texture packs no longer cover the Forever gifts' looks. Thanks Hasuko, Frost and FalconX51.
+• Bot players online no longer drain away after half an hour with a big population. Thanks Meli, krazy and Zerikferil.
+• Timed NMs that take turns (Argus and the Leech King) spawn again after a restart.
+• Owned gear shows in the squad gear lists with "Squad gets all gear" on.
+• A corsair squad mate's rolls no longer pile up past two, and the COR AF2 Leypoint wait is a minute with short quest waits. Thanks silenthill27 and Stalwart Shield.
+• Short quest waits cover the Road to Aht Urhgan boarding pass and the Puppetmaster attachments.
+• The Forever Gloves go to Mog Wardrobe 8, Home Points heal your squad, and bots no longer say "inventory full".
+• Northern San d'Oria's Survival Guide and the Windurst Walls Ancestry Moogle open their own windows again.
+• PLAY no longer stops on binary registry values, a hint explains "Failed to initialize instance", the launcher keeps a size you set by hand, and the auction house stocks grips.
+• The draw distance add-on isn't loaded twice when the Add-ons tab loads it too. Thanks Dugahst.
+• Squad AI chat knows each mate's pronouns. Thanks Rysan.
+
+## v0.3.14 · 28 November 2026
+
+### New
+• Romance: squad mates and bot players can be dated. !date opens a menu: see how they feel about you, chat, ask them out, take them on a date (16 date spots, from Selbina's harbour to the cherry blossoms), and propose with a Matrimony Ring. Gifts they love bring you closer; every partner has their own nature and tastes, and some will only ever be a close friend. Married partners greet you, worry when you're hurt and earn 5% more exp. Squad chat and bot chat AI know where you stand with them, and keep it wholesome.
+• Weddings: the 2009 wedding service is back, ported from KiplingFFXI: the Wedding Masters in the three palaces, marriage certificates, Matrimony rings and the palace shops. Two players, or you and your engaged squad mate or bot, can hold a ceremony now or in 10 minutes: vows, Prelude and Eternal Oath, fireworks and the whole server told.
+• Doll Festival: festival moogles in the six towns hand out a rice cake once a Vana'diel day (more for a big party), a gift in the delivery box, cherry blossom date spots and festival chatter in town. It's on this weekend (until Monday) to celebrate the romance update, then every year on the retail dates, 28 February to 14 March. Launcher: Seasonal events > Doll Festival.
+• Bots tab in the Squads menu (1.40): a bot player you recruit can use one of your Gambits Rule Sets, a party role (Tank, Melee, Mage, Ranged) and a range (Melee, Mid, Far) while it's in your party; when it leaves, it plays its own way again. Also !bots party, !bots gambit <name> <set|off> and !bots set <name> role|range <value>.
+• Squads menu 1.39 by UnNamedKiller: a padlock on every equipment slot (Auto-equip leaves a locked slot alone, !squad gearlock) and a weapon type for Main and Sub (!squad weapon). A locked Sub decides a one- or two-handed Main, locked ammo picks the matching bow or crossbow, Blue Mage, Corsair and Puppetmaster are in the job list, and !squad delete clears everything about that mate.
+• Squad rest, by wildcabbagepatch: a mate resting in a fight sits where it stands, mates rest when the squad is idle, and a Summoner's fixed avatar keeps its place.
+• Call all with seven mates calls as many as the party has room for, in your !squad order, and names the ones who stay home.
+• Randomized: the Squads menu shows the jobs fate gave each mate, and !dropsub takes your support job off so your two jobs can trade places.
+• A fourth Forever gift, the Forever Gloves: Fishing skill +1, and use them to go to the Windurst Fishermen's Guild. !betagifts gives back any Forever gift you're missing, and every squad has all four to wear (Iron, Steel and Silver squads still need them traded).
+• Hardcore (Iron, Steel, Silver): Mog Wardrobe 8 is open from the start as a cosmetic wardrobe, for costumes and event gear only.
+• Vows of Vana'diel is the launcher's new look: ivory and burgundy wedding cards, wax seals and a wedding album of banners, with Eternal Vows playing (a placeholder until JØ's song). Every launcher switches to it once with this update; pick another theme on the Theme page and it stays. Each theme has its own loading crystals now.
+• A new icon for the game and the launcher.
+• One-file installer: XI Forever Offline Setup.exe downloads the newest version, checks it, unpacks it, puts a shortcut on your desktop and opens the launcher. The zip is still there for Linux and manual installs.
+• VanaSync 0.2.0 by JØ: Listen to Game Sync, Playlist, Radio, Fishing or Venture; Mog House music; playlists, Radio and catalog sets; MP3 credits; and a Now Playing file for streamers.
+• The auction house never sells above the NPC shop price, and famous items keep their famous prices.
+• DUALBOX sets itself up: no developer command needed any more. Thanks Vinci Alessandro and Celaria.
+• XIFO app: your characters' gear, rods and bait reach your paired phone at PLAY and every 5 minutes while you play (never as public pages). The in-game Ventures window draws the adventurers a venture recruits with the same job sprites as your mates.
+
+### Fixes
+• Victory cutscenes no longer hang when your squad is out (the game waited for an answer about each squad mate that never came). Thanks Flynt.
+• Bot players invited at, say, level 44 no longer arrive at level 1 and naked: a job change now uses that job's own level, and the search list tells the truth. Thanks Mikoto.
+• Bot players with full bags make room and buy gear again, so they stop wearing level 1-3 gear. Thanks Yenkei and Mikoto.
+• Bot players: the launcher's roster size and Bots online are honoured (up to 2000 / 1500); they stopped at about 690 online. Thanks Meli and krazy.
+• Bot players in your party answer party chat. Thanks SprinklesAK.
+• Squad mates' buffs show in the party list and in XIUI. Thanks TheGreatCacnea, delukard and Jaymz.
+• The Forever Track Pants show properly on Mithra (only the shorts are recoloured). Thanks Rysan and Quaiton.
+• Squad Auto-equip no longer pairs a piece that covers another slot with something in that slot.
+• Linux: add-ons such as autobox no longer stop at start; the launcher installs Microsoft's C++ runtime into Proton. Thanks Xcthol.
+• !dropsub keeps your set blue magic.
+• A lost Crystal Boy can be had again; guild points come from every guild; quested weapon skills come along after a character transfer; !deliverybox keeps an item's charges.
+• A login left behind by a crash no longer blocks travel. The Mog Garden follows the Adoulin switch, and TrueFPS loads as a plugin.
+• The website's Jeuno fame is counted the way the game counts it.
+• GM !changejob without a level gives that job's real level.
+
 ## v0.3.13 · 27 November 2026
 
 ### New

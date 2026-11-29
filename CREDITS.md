@@ -42,6 +42,7 @@ Each comes from its official release page and keeps its own license.
 | [Checkmate](https://github.com/KiplingFFXI/checkmate) | KiplingFFXI | GPL v3 |
 | [Momentum](https://github.com/KiplingFFXI/momentum) | KiplingFFXI | GPL v3 |
 | [tCrossBar](https://github.com/ThornyFFXI/tCrossBar) (add-on download, unchanged) | Thorny | MIT |
+| [Auctioneer](https://github.com/loonsies/auctioneer) (add-on download, unchanged) | loonsies | see its release page |
 | [FFXIPort](https://github.com/wildcabbagepatch/FFXIPort) (add-on download; its server module ships with the server, one change: follows the Fast travel switch) | wildthing | GPL v3 |
 | [VanaFish](https://github.com/VanaDreams/vanadreams-launcher/tree/main/addons/vanafish) (add-on download, unchanged) | VanaDreams | used with the authors' permission |
 | [VanaCam](https://github.com/VanaDreams/vanadreams-launcher/tree/main/addons/vanacam) (add-on download, unchanged; its camera core is XICamera's, BSD) | VanaDreams | used with the authors' permission |
@@ -69,9 +70,14 @@ All of the launcher's music was made for XI: Forever Offline by **JØ (jnull)**,
 - "No Signal, All Vibes": the Vaporwave theme's song.
 - The Vaporwave theme's opener: a short piece that plays the first time the launcher opens, before "No Signal, All Vibes"
   takes over.
+- "From This Day, Together": the Vows of Vana'diel theme's song (`assets/press/vows_from_this_day_together.mp3`).
+- "Plume de Chocobo (Les Ailes de l'Envol)": the Plume de Chocobo theme's song (`assets/press/plume_de_chocobo.mp3`) and
+  VanaSync's mount theme, by JØ with **Nox**.
 
 - **VanaSync** (`vanasync/`, the add-on `vanasync`): JØ's battle music player, **VanaSync by JØ × NOX**, with his
   battle themes "Against the Odds" (Solo), "Beyond the Veil" (Party) and "The March of Many" (Alliance).
+  VanaSync 0.3.0, *Melodies of Forever* (J-NULL & NOX): "Just One More Cast" (fishing), "Beyond the Next Hill"
+  (Ventures), and "Plume de Chocobo (Les Ailes de l'Envol)" and "Plume de Chocobo" (riding).
 
 The songs were made with Suno. `assets/press/music.json` holds the same list for the launcher: OPTIONS > Theme names the
 song that plays and who made it.
@@ -84,6 +90,11 @@ song that plays and who made it.
 - **JØ (jnull)**, Head of Music: all of the launcher's music (see Music, above), and *Living Vana'diel, Writing
   Contribution #001* (with Nox): squad mate lines for the four voices, three squad scenes, bot player and linkshell lines
   and town lines for San d'Oria, Bastok, Windurst, Jeuno, Selbina and Mhaura.
+- **JØ** with **Nox**: *Writing Contribution #002, "The Grind"* (bot and squad dialogue).
+- **UnNamedKiller**: squadtrade (give gear and spell scrolls to the squad from any bag), the squadexp add-on, the Squads
+  menu's gear locks and weapon types, and squad gear fixes.
+- **K-Andy**: bot players' navigation (shared combat spots, staggered follow formation, smooth movement).
+- **Dallan**: the Chocobo Companion (the idea and the follow code, on Phoenix's Chocobo Raising).
 - **Records of Vana'diel** (a pack of FINAL FANTASY XI characters drawn as 8 / 16-bit sprites): the characters on the
   buttons and the title banner of the launcher's 8-Bit theme (`assets/press/8bit-ui`; the sprites used are in
   `art-src/8bit-sprites`).
