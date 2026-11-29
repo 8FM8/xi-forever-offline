@@ -169,6 +169,7 @@
 !/addons-src/vanasync/
 !/addons-src/venture/
 !/addons-src/squadexp/
+!/addons-src/weather/
 !/addons-src/autologin/
 
 # ---- server modules (copies kept with the kit) ----

@@ -690,7 +690,8 @@ def update_config(kit, values, drop=()):
 OWN_ADDONS = ("Gambits", "autobox", "followme", "servermenu", "squadpanel", "stinkshell", "autora", "hcicons",
               "vanasync",   # (2026-11-25) VanaSync: copied, not started (off by default)
               "venture",    # (2026-11-26) Ventures in the game: copied, not started (the Squads menu's Ventures button loads it)
-              "squadexp")   # (2026-11-28, UnNamedKiller) the squad EXP box: copied, not started (off by default; the Addons page turns it on)
+              "squadexp",   # (2026-11-28, UnNamedKiller) the squad EXP box: copied, not started (off by default; the Addons page turns it on)
+              "weather")    # (2026-11-28) Vana'diel weather with Biscuit the newsdog (/weather): copied, not started (off by default; the Addons page turns it on)
 STOCK_ADDONS = ("distance", "fps", "move", "timestamp", "tparty", "checker", "drawdistance", "allmaps")
 STOCK_PLUGINS = ("minimap",)
 START_ADDONS = ("Gambits", "servermenu", "crystalboy")          # loaded at startup on a new install
