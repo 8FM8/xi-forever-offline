@@ -89,7 +89,8 @@ def load_shared():
             no = track.get("no")
             tracks[track["id"]] = {"set": entry["id"], "group": group, "no": no if isinstance(no, int) else 0,
                                    "title": clean_text(track.get("title")), "artist": clean_text(track.get("artist")),
-                                   "album": sets[-1]["name"] if group == "album" else "",
+                                   # (2026-11-29) a gameplay set may name its soundtrack ("Melodies of Forever")
+                                   "album": sets[-1]["name"] if group == "album" else clean_text(entry.get("album")),
                                    "role": clean_text(track.get("role")) or ("listening" if group == "album" else "")}
     return tracks, sets
 
@@ -250,7 +251,8 @@ class Catalog:
             if filename != Path(filename).name or "/" in filename or "\\" in filename:
                 raise ValueError("Invalid bundled filename")
             # (2026-11-27) an extra may name its slot too: fishing, venture, moghouse
-            slot = slot or (record.get("slot") if record.get("slot") in ("fishing", "venture", "moghouse") else None)
+            # (2026-11-29) and mount (Mount Music)
+            slot = slot or (record.get("slot") if record.get("slot") in ("fishing", "venture", "moghouse", "mount") else None)
             if slot is not None:
                 defaults[slot] = track_id
             marker = self.root / (".seeded-" + track_id)
@@ -328,7 +330,8 @@ class GameBridge:
                 "cutscene": raw.get("cutscene") is True,
                 "members": max(1, min(18, members)), "zone": max(0, min(9999, zone)),
                 "fishing": raw.get("fishing") is True, "venture": raw.get("venture") is True,
-                "mog": raw.get("mog") is True, "addon": clean_text(raw.get("addon"))[:16]}
+                "mog": raw.get("mog") is True, "mount": raw.get("mount") is True,   # (2026-11-29) riding (add-on 0.3.0)
+                "addon": clean_text(raw.get("addon"))[:16]}
 
     @staticmethod
     def asks_open(data):

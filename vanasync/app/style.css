@@ -113,3 +113,10 @@ fieldset.listen legend { font-size: .8rem; color: var(--soft); padding: 0; margi
 form.credit { border: 1px solid #354157; border-radius: 8px; padding: 8px; margin: 8px 0; display: grid; gap: 6px; }
 form.credit p { margin: 0; font-size: .8rem; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* (2026-11-29, J's Playback Clarity handoff) why this music plays: a quiet line under the credit, a button so mouse,
+   keyboard and touch all reach the setting behind it */
+#reason { margin: 2px 0 4px; display: flex; gap: 6px; align-items: center; }
+#reason-text.reason { background: none; border: 0; padding: 0; min-height: 0; font-size: .78rem; color: var(--soft);
+  text-align: left; cursor: pointer; text-decoration: underline dotted; white-space: normal; }
+#reason-text.reason:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

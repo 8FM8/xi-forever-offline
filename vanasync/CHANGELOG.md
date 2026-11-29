@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.3.0 · Mount Music, Melodies of Forever, why this music plays (2026-11-29)
+
+J's four handoffs of 28 November: Mount Music & Catalog; Playback Clarity; Priority Mount Theme; Final Chocobo
+Default (authoritative).
+
+- **Mount Music.** Game Sync plays the chosen Mount Music while the character rides a chocobo or another mount (add-on
+  0.3.0 reports riding from the character's status: 5 chocobo, 85 mount, read on every snapshot, so riding when the
+  player connects or after zoning is seen at once). It stays 8 s after the last riding state (zoning while mounted
+  shows nothing for a moment); a fight or a cutscene ends it. Dismounting returns to whatever Game Sync plays there
+  (fishing, the Ventures window, a Mog House, the game's own music). Playlist and Radio keep playing as before (Mount
+  Music only belongs to Game Sync), unless Mount is chosen by hand under **Listen to**.
+- **Mount Music selector** in Game Sync: the recommended theme, any other track in the library, or the game's own mount
+  music. Kept in this PC's settings. "Riding a mount" shows Automatic (add-on 0.3.0, connected) or Manual only.
+- **Two mount themes, bundled** (set G005 Mounts): *Plume de Chocobo (Les Ailes de l'Envol) (Mount Theme)*, the
+  authoritative final and the default (battle-pack.json gives it slot `mount`; the track that was briefly called
+  *Ailes du vol* is this one, one id, no third version), and the original *Plume de Chocobo (Mount Theme)* as an
+  alternative. The default is fixed by the track id in the manifest, never by which package was read last. A player
+  with a saved Mount Music choice keeps it.
+- **Melodies of Forever.** The bundled gameplay sets (battle, fishing, ventures, Mog Houses, mounts) carry the
+  soundtrack name *Melodies of Forever* and the credit **J-NULL & NOX**; titles read "Title (where it plays)", e.g.
+  *Just One More Cast (Fishing Theme)*. Now Playing, the window title and the Now Playing file all show
+  "Title (Use) — J-NULL & NOX". Resonance of Vana'diel stays its own listening album.
+- **Why this music plays.** A line under the credit: "Mount Music • Automatically selected", "Playlist • My album •
+  Manual selection", "Battle Music • Automatically selected", "Game Sync • Waiting for the game" when the game is not
+  connected, "... • Paused" when paused. Select it to jump to the setting behind it (mouse, keyboard or touch).
+- Not done yet (J's future list): Battle / City / Wilderness Radio stations, Hide from Radio, a Test Music preview,
+  backup and restore of preferences.
+
 ## 0.2.0 · Listen to, Mog Houses, Radio (2026-11-27)
 
 J's three handoffs of 27 November: Usability, Activity Modes & Playlists; Mog Houses Zone Music; Radio, Catalog

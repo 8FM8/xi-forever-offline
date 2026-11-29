@@ -17,6 +17,10 @@
       mog      inside a Mog House: the zone-in packet (0x00A) says so (its login state is "my room"). It is known from
                the next zone-in after this add-on loads; loading the add-on inside a Mog House shows false until then.
 
+    (0.3.0, 2026-11-29, J's Mount Music handoff) one more:
+      mount    riding a chocobo or another mount (the character's status is 5, chocobo, or 85, mount). Read on every
+               snapshot, so riding when the add-on loads or after a zone change is seen at once.
+
     Off by default: switch it on at OPTIONS > Addons. While it is on and the
     world runs, the launcher starts the VanaSync player window
     (launcher_vanasync.py); the add-on only talks to it over loopback UDP.
@@ -28,7 +32,7 @@
 
 addon.name    = 'vanasync'
 addon.author  = 'XI: Forever Offline (VanaSync by JØ × NOX)'
-addon.version = '0.2.0'
+addon.version = '0.3.0'
 addon.desc    = 'Plays VanaSync battle music and hands the game music back when it stops.'
 addon.link    = 'https://xiforever.com'
 
@@ -99,6 +103,7 @@ end
 -- fishing code; to be seen in the real game.
 local FISHING = {}
 for _, s in ipairs({ 38, 39, 40, 41, 42, 43, 50, 56, 57, 58, 59, 60, 61, 62 }) do FISHING[s] = true end
+local RIDING = { [5] = true, [85] = true }   -- (0.3.0) the game's riding states: chocobo, other mounts
 local FERETORY = 285            -- uses the Mog House state too, but it is not a Mog House
 local mog = false               -- (0.2.0) set from each zone-in packet
 local venture_open, venture_checked = false, -10
@@ -163,14 +168,16 @@ local function snapshot()
         fishing = FISHING[status] == true,
         venture = venture_open,
         mog = mog and zone ~= FERETORY,
+        mount = RIDING[status] == true,
     }
 end
 
 local function encode(t, open)
     return ('{"v":1,"engaged":%s,"cutscene":%s,"members":%d,"alliance":%s,"zone":%d,"fishing":%s,"venture":%s,'
-        .. '"mog":%s,"addon":"%s"%s}'):format(
+        .. '"mog":%s,"mount":%s,"addon":"%s"%s}'):format(
         tostring(t.engaged), tostring(t.cutscene), t.members, tostring(t.alliance), t.zone,
-        tostring(t.fishing == true), tostring(t.venture == true), tostring(t.mog == true), addon.version,
+        tostring(t.fishing == true), tostring(t.venture == true), tostring(t.mog == true), tostring(t.mount == true),
+        addon.version,
         open and ',"open":true' or '')
 end
 
@@ -277,7 +284,7 @@ ashita.events.register('command', 'vanasync_command', function(e)
         local connected = socket.gettime() - last_reply < OWNER_TIMEOUT
         local ok, state = pcall(snapshot)
         local where = ok and ((state.mog and 'in a Mog House') or (state.fishing and 'fishing')
-            or (state.venture and 'Ventures window open') or nil)
+            or (state.mount and 'riding') or (state.venture and 'Ventures window open') or nil)
         msg(('Player %s; %s%s.'):format(connected and 'connected' or 'not connected',
             own and 'VanaSync is playing (game music faded)' or 'game music playing',
             where and ('; ' .. where) or ''))

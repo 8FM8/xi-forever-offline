@@ -1,8 +1,9 @@
 import { SLOTS, KEYS, LISTEN, MOG_HOUSES, settings, CombatState, select, nextAlbum, trackTitle, queueOf,
-  newPlaylistId, radioPool, radioEligible, Radio, credit, windowTitle, nowPlayingText, FISHING_HOLD } from "/core.js";
+  newPlaylistId, radioPool, radioEligible, Radio, credit, windowTitle, nowPlayingText, FISHING_HOLD, MOUNT_HOLD,
+  playbackReason } from "/core.js";
 import { Mixer } from "/audio.js";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const $ = id => document.getElementById(id);
 const storageKey = "vanasync.settings.v1";
 const game = new CombatState();
@@ -11,16 +12,19 @@ const slotLabels = {
   nativeSolo: "Simulator stand-in · Solo", nativeParty: "Simulator stand-in · Party",
   nativeAlliance: "Simulator stand-in · Alliance", exploration: "Simulator stand-in · Exploration",
   cutscene: "Simulator stand-in · Cutscene", ambience: "Ambience",
-  fishing: "Fishing", venture: "Ventures", moghouse: "Mog Houses (all)"
+  fishing: "Fishing", venture: "Ventures", moghouse: "Mog Houses (all)", mount: "Mount Music"
 };
 const volumeIds = { battle: "battle", exploration: "exploration-volume",
   album: "album", ambience: "ambience" };
 const phaseNames = { combat: "Combat", grace: "Post-combat", exploration: "Exploration" };
-const listenNames = { game: "Game Sync", playlist: "Playlist", radio: "Radio", fishing: "Fishing", venture: "Venture" };
+const listenNames = { game: "Game Sync", playlist: "Playlist", radio: "Radio", fishing: "Fishing", venture: "Venture",
+  mount: "Mount" };
 // (2026-11-27) short explanations: on hover, keyboard focus and tap (the "?" buttons)
 const HELP = {
-  listen: "Game Sync lets the game choose the music. Playlist, Radio, Fishing and Venture play what you choose until you pick Return to Game Sync.",
-  game: "Changes music to match supported activities in your game: battles, fishing, the Ventures window and Mog Houses.",
+  listen: "Game Sync lets the game choose the music. Playlist, Radio, Fishing, Venture and Mount play what you choose until you pick Return to Game Sync.",
+  game: "Changes music to match supported activities in your game: battles, fishing, riding a mount, the Ventures window and Mog Houses.",
+  mount: "Choose what plays while you ride a chocobo or another mount. The game's own mount music is a choice too. Your choice is kept on this PC.",
+  reason: "Why this music is playing now. Select it to open the setting that chose it.",
   fishing: "Play Just One More Cast while fishing. Choose Fishing above if automatic detection is unavailable.",
   venture: "Play Beyond the Next Hill while the Ventures window is open. Automatic switching requires a supported game connection.",
   mog: "Play the Mog House theme inside every Mog House. Choose a different track, or the game's own music, for each house in Music library > Zone Music.",
@@ -216,6 +220,9 @@ function reconcile(retry = false) {
   } else if (prefs.listen === "game" && game.fishedAt !== null && !game.game.fishing) {
     // the fishing tune's hold runs out by itself
     graceTimer = setTimeout(reconcile, Math.max(1, game.fishedAt + FISHING_HOLD * 1000 - now + 5));
+  } else if (prefs.listen === "game" && game.rodeAt !== null && !game.game.mount) {
+    // (2026-11-29) Mount Music's short hold after riding runs out by itself
+    graceTimer = setTimeout(reconcile, Math.max(1, game.rodeAt + MOUNT_HOLD * 1000 - now + 5));
   }
   music.setVolume(volumes());
   ambience.setVolume(volumes());
@@ -243,7 +250,8 @@ function capabilities() {
   const addon = game.game.addon || "";
   const newer = live && addon >= "0.2.0";
   return { battle: live ? "Automatic" : "Not connected", fishing: newer ? "Automatic" : "Manual only",
-    venture: newer ? "Automatic" : "Manual only", mog: newer ? "Automatic" : "Not connected" };
+    venture: newer ? "Automatic" : "Manual only", mog: newer ? "Automatic" : "Not connected",
+    mount: live && addon >= "0.3.0" ? "Automatic" : "Manual only" };
 }
 
 function playingCredit() {
@@ -278,7 +286,7 @@ function renderStatus() {
   else if (paused) status = "Paused";
   else if (playing) {
     const where = { battle: "Battle music", activity: prefs.listen === "game" ? "Game Sync · " + (selected.key.endsWith("fishing")
-      ? "Fishing" : "Ventures") : listenNames[prefs.listen], zone: "Game Sync · Mog House", album: "Playlist",
+      ? "Fishing" : selected.key.endsWith("mount") ? "Mount" : "Ventures") : listenNames[prefs.listen], zone: "Game Sync · Mog House", album: "Playlist",
       radio: "Radio", exploration: "", ambience: "" }[selected.channel] ?? "";
     status = where || "Playing";
   } else if (desired?.ownership === "custom" && desired.id && !catalog[desired.id])
@@ -290,6 +298,17 @@ function renderStatus() {
   else if (prefs.listen === "playlist" && prefs.paused) status = "Paused: press Resume.";
   else status = live ? "The game’s own music is playing." : "No VanaSync music right now.";
   $("transport-status").textContent = status;
+  // (2026-11-29) why this music plays: from what really plays (or the paused list), never from a track name
+  const mogHouse = MOG_HOUSES.find(house => house.zone === game.game.zone);
+  const reasonText = playbackReason({ listen: prefs.listen, key: playing ? selected.key : "",
+    channel: playing ? selected.channel : "", live, paused: !!paused, listName: activePlaylist()?.name
+      || library.sets.find(set => "set:" + set.id === prefs.active)?.name || "", zoneName: mogHouse?.name ?? "",
+    enabled, emergency });
+  if ($("reason-text").textContent !== reasonText) $("reason-text").textContent = reasonText;
+  $("reason").hidden = !reasonText;
+  $("reason").dataset.go = playing && selected.key.startsWith("activity/mount") ? "mount"
+    : playing && selected.channel === "album" ? "playlist" : playing && selected.channel === "radio" ? "radio"
+    : playing && selected.channel === "battle" ? "game" : "";
   $("enable").hidden = enabled && !emergency;
   $("enable").textContent = emergency ? "Return to my music" : "Start music";
   $("back-to-game").hidden = prefs.listen === "game";
@@ -309,7 +328,7 @@ function renderConnection() {
   $("connection-text").textContent = live ? "Connected to the game"
     : liveLaunch ? "Not connected to the game. Music you choose here still plays."
     : "Not connected to the game (test page). Music you choose here still plays.";
-  for (const key of ["battle", "fishing", "venture", "mog"]) $("auto-" + key).textContent = caps[key];
+  for (const key of ["battle", "fishing", "venture", "mog", "mount"]) $("auto-" + key).textContent = caps[key];
   for (const button of document.querySelectorAll("[data-listen]")) {
     const on = button.dataset.listen === prefs.listen;
     button.setAttribute("aria-checked", String(on));
@@ -350,7 +369,7 @@ async function reportOwner() {
   }
 }
 
-const gameFields = ["engaged", "members", "alliance", "zone", "cutscene", "fishing", "venture", "mog"];
+const gameFields = ["engaged", "members", "alliance", "zone", "cutscene", "fishing", "venture", "mog", "mount"];
 
 async function pollGame() {
   if (livePolling || disposed) return;
@@ -365,7 +384,7 @@ async function pollGame() {
       for (const id of gameFields) $(id).disabled = live;
       if (!live) {
         // Hand music back to the game: no battle, no cutscene, nothing the game was doing.
-        game.update({ ...game.game, engaged: false, cutscene: false, fishing: false, venture: false, mog: false },
+        game.update({ ...game.game, engaged: false, cutscene: false, fishing: false, venture: false, mog: false, mount: false },
           performance.now());
         game.forgetFishing();
         lastLive = "";
@@ -821,10 +840,11 @@ function renderSettings() {
   $("collapse").setAttribute("aria-label", prefs.collapsed ? "Expand player" : "Collapse player");
   $("collapse").setAttribute("aria-expanded", String(!prefs.collapsed));
   for (const name of ["game", "playlist", "radio"]) $("panel-" + name).hidden = prefs.listen !== name;
-  $("panel-activity").hidden = !["fishing", "venture"].includes(prefs.listen);
-  if (["fishing", "venture"].includes(prefs.listen)) {
+  $("panel-activity").hidden = !["fishing", "venture", "mount"].includes(prefs.listen);
+  renderMountPick();
+  if (["fishing", "venture", "mount"].includes(prefs.listen)) {
     const id = prefs.slots[prefs.listen];
-    $("activity-text").textContent = (prefs.listen === "fishing" ? "Fishing music" : "Venture music")
+    $("activity-text").textContent = ({ fishing: "Fishing music", venture: "Venture music", mount: "Mount music" })[prefs.listen]
       + (id && catalog[id] ? ": " + titleOf(id) : "") + ". It keeps playing until you choose something else.";
     const missing = $("activity-missing");
     missing.hidden = !!(id && catalog[id]);
@@ -1017,7 +1037,40 @@ document.addEventListener("mouseout", event => {
       && !button.contains(event.relatedTarget)) hideHelp();
 });
 
+// ---------- Mount Music (2026-11-29, J's Mount Music handoff) ----------
+// One selector: the recommended theme (the bundled default), any other track in the library, or the game's own
+// mount music (an empty Mount Music slot). The choice is kept in this PC's settings like every other assignment.
+function renderMountPick() {
+  const field = $("mount-pick");
+  if (!field) return;
+  const recommended = defaults.mount && catalog[defaults.mount] ? defaults.mount : "";
+  const entries = [];
+  if (recommended) entries.push(option(titleOf(recommended) + " (recommended)", "default"));
+  entries.push(option("The game's own mount music", "native"));
+  for (const entry of trackOptions()) if (entry.value !== recommended) entries.push(entry);
+  const current = prefs.slots.mount;
+  if (current && !catalog[current]) entries.push(option("Missing file (choice kept)", current));
+  field.replaceChildren(...entries);
+  field.value = !current ? "native" : current === recommended ? "default" : current;
+}
+
 // ---------- wiring ----------
+
+$("mount-pick").onchange = () => {
+  const value = $("mount-pick").value;
+  prefs.slots.mount = value === "default" ? (defaults.mount || "") : value === "native" ? "" : value;
+  apply();
+  renderAssignments();
+};
+$("reason-text").onclick = () => {
+  const go = $("reason").dataset.go;
+  if (go === "mount") {
+    if (prefs.listen !== "game" && prefs.listen !== "mount") return;
+    $("mount-pick").focus();
+  } else if (go) {
+    setListen(go === "game" ? prefs.listen : go);
+  }
+};
 
 for (const slot of SLOTS) {
   const field = document.createElement("select");
@@ -1089,7 +1142,7 @@ for (const id of gameFields) {
     $("zone").value = zone;
     game.update({ engaged: $("engaged").checked, alliance: $("alliance").checked,
       cutscene: $("cutscene").checked, members, zone, fishing: $("fishing").checked,
-      venture: $("venture").checked, mog: $("mog").checked, addon: VERSION }, performance.now());
+      venture: $("venture").checked, mog: $("mog").checked, mount: $("mount").checked, addon: VERSION }, performance.now());
     log("Simulator state changed", { ...game.game });
     save();
     reconcile();

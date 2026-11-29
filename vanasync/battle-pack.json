@@ -30,6 +30,15 @@
       "file": "A Place to Call Home (Mog House Theme).mp3",
       "sha256": "f98c00e87087de1a538dab2f68df7044abd055e2109453da92211a4ac8c6acd4",
       "slot": "moghouse"
+    },
+    {
+      "file": "Plume de Chocobo (Les Ailes de l'Envol).mp3",
+      "sha256": "a81fc81a119fc68167cbd5a902bdd05914db0cf98f94e516fb69839473dc7234",
+      "slot": "mount"
+    },
+    {
+      "file": "Plume de Chocobo.mp3",
+      "sha256": "f6cd2a40ef24480b49617cb31cdc9cef9d9cb8592ed3bbb8ee6344c828ba5a21"
     }
   ]
 }

@@ -258,3 +258,57 @@ test("credits, window title and Now Playing text never make up an artist", () =>
   const prefs = settings({ playlists: [{ id: "pabc", name: "x", tracks: [] }] });
   assert.match(newPlaylistId(prefs), /^p[a-z0-9]{1,16}$/);
 });
+
+// ---------- 0.3.0 (2026-11-29): Mount Music and the reason line ----------
+import { MOUNT_HOLD as M_HOLD, playbackReason as reasonOf } from "../app/core.js";
+
+test("riding plays Mount Music in Game Sync, after fishing and before the Ventures window", () => {
+  const prefs = settings({ slots: { mount: "a".repeat(32), fishing: "b".repeat(32), venture: "c".repeat(32) } });
+  const state = new CombatState();
+  state.update({ engaged: false, members: 1, zone: 100, mount: true, venture: true }, 0);
+  assert.equal(state.activity(0), "mount");
+  assert.equal(select(prefs, state, 0).stack[0].key, "activity/mount");
+  assert.equal(select(prefs, state, 0).stack[0].id, "a".repeat(32));
+  state.update({ engaged: false, members: 1, zone: 100, mount: true, fishing: true }, 1000);
+  assert.equal(state.activity(1000), "fishing");
+});
+
+test("Mount Music holds a moment after dismounting or zoning, and a fight ends it", () => {
+  const state = new CombatState();
+  state.update({ engaged: false, members: 1, zone: 100, mount: true }, 0);
+  state.update({ engaged: false, members: 1, zone: 101, mount: false }, 1000);
+  // the hold counts from the last riding state seen (at 0)
+  assert.equal(state.activity((M_HOLD - 1) * 1000), "mount");
+  assert.equal(state.activity((M_HOLD + 1) * 1000), "");
+  state.update({ engaged: false, members: 1, zone: 101, mount: true }, 20000);
+  state.update({ engaged: true, members: 1, zone: 101, mount: false }, 21000);
+  assert.equal(state.activity(21000), "");
+});
+
+test("an empty Mount Music slot leaves the game's own mount music", () => {
+  const prefs = settings({ slots: { mount: "" } });
+  const state = new CombatState();
+  state.update({ engaged: false, members: 1, zone: 100, mount: true }, 0);
+  assert.equal(select(prefs, state, 0).stack[0].id, "");
+});
+
+test("a playlist keeps playing while riding; Mount chosen by hand stays through anything", () => {
+  const prefs = settings({ listen: "playlist", slots: { mount: "a".repeat(32) } });
+  const state = new CombatState();
+  state.update({ engaged: false, members: 1, zone: 100, mount: true }, 0);
+  assert.notEqual(select(prefs, state, 0, false, { queue: ["d".repeat(32)] }).stack[0].key, "activity/mount");
+  const manual = settings({ listen: "mount", slots: { mount: "a".repeat(32) } });
+  state.update({ engaged: true, members: 1, zone: 100, mount: false }, 1000);
+  assert.equal(select(manual, state, 1000).stack[0].key, "activity/mount");
+});
+
+test("the reason line says what plays and how it was chosen", () => {
+  assert.equal(reasonOf({ listen: "game", key: "activity/mount", live: true }), "Mount Music • Automatically selected");
+  assert.equal(reasonOf({ listen: "mount", key: "activity/mount", live: true }), "Mount Music • Manual selection");
+  assert.equal(reasonOf({ listen: "game", key: "activity/mount", live: false }), "Mount Music • Waiting for the game");
+  assert.equal(reasonOf({ listen: "playlist", channel: "album", key: "album/0", listName: "My Favorites" }),
+    "Playlist • My Favorites • Manual selection");
+  assert.equal(reasonOf({ listen: "playlist", paused: true, listName: "My Favorites" }), "Playlist • My Favorites • Paused");
+  assert.equal(reasonOf({ listen: "game", live: false }), "Game Sync • Waiting for the game");
+  assert.equal(reasonOf({ listen: "game", enabled: false }), "");
+});

@@ -85,13 +85,20 @@ class AddonTests(unittest.TestCase):
         self.frame()
         snap = self.last_snapshot()
         self.assertEqual(snap, {"v": 1, "engaged": True, "cutscene": False, "members": 4, "alliance": False, "zone": 230,
-                                "fishing": False, "venture": False, "mog": False, "addon": "0.2.0"})
+                                "fishing": False, "venture": False, "mog": False, "mount": False, "addon": "0.3.0"})
         self.g.members, self.g.status = 9, 4
         self.frame()
         snap = self.last_snapshot()
         self.assertTrue(snap["alliance"])
         self.assertTrue(snap["cutscene"])
         self.assertEqual(snap["members"], 9)
+
+    # (0.3.0, 2026-11-29, J's Mount Music handoff) riding: status 5 (chocobo) or 85 (another mount)
+    def test_mount_states(self):
+        for status, riding in ((0, False), (5, True), (85, True), (1, False), (4, False), (84, False), (86, False)):
+            self.g.status = status
+            self.frame()
+            self.assertEqual(self.last_snapshot()["mount"], riding, status)
 
     # (0.2.0, 2026-11-27, J's VanaSync updates) fishing, the Ventures window and the Mog House
     def test_fishing_states(self):

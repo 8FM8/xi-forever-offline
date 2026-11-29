@@ -1,13 +1,16 @@
 export const ARRANGEMENTS = ["solo", "party", "alliance"];
 export const SLOTS = ["solo", "party", "alliance", "nativeSolo", "nativeParty",
-  "nativeAlliance", "exploration", "cutscene", "ambience", "fishing", "venture", "moghouse"];
+  "nativeAlliance", "exploration", "cutscene", "ambience", "fishing", "venture", "moghouse", "mount"];
 // (2026-11-27, J's usability, Mog House and Radio handoffs) what the player listens to:
 //   game      Game Sync: the game decides (battle music, fishing, the Ventures window, Mog Houses, else the game's music)
 //   playlist  an album or a saved playlist, in order
 //   radio     a shuffled mix of the listening albums chosen
 //   fishing / venture   that tune, chosen by hand, until something else is chosen
-export const LISTEN = ["game", "playlist", "radio", "fishing", "venture"];
+// (2026-11-29, J's Mount Music handoff) mount: Mount Music, chosen by hand, like fishing / venture
+export const LISTEN = ["game", "playlist", "radio", "fishing", "venture", "mount"];
 export const FISHING_HOLD = 20;     // seconds the fishing tune stays after the last fishing state (between casts)
+export const MOUNT_HOLD = 8;        // seconds Mount Music stays after the last riding state (zoning while mounted
+                                    // shows no status for a moment; a fight or a cutscene ends it at once)
 // Mog Houses with a door in a town, by zone (the game's zone ids). The music follows the zone-in's Mog House state, so
 // a Mog House in a zone missing here still plays the "All Mog Houses" choice; this list is only for choosing per house.
 export const MOG_HOUSES = [
@@ -96,9 +99,10 @@ export function arrangement(prefs, game) {
 
 export class CombatState {
   game = { engaged: false, members: 1, alliance: false, zone: 1, cutscene: false,
-    fishing: false, venture: false, mog: false };
+    fishing: false, venture: false, mog: false, mount: false };
   endedAt = null;
   fishedAt = null;     // when the character was last seen fishing (casts have short gaps between them)
+  rodeAt = null;       // (2026-11-29) when the character was last seen riding
 
   update(snapshot, now) {
     if (this.game.engaged && !snapshot.engaged) this.endedAt = now;
@@ -106,18 +110,24 @@ export class CombatState {
     // a fight, a cutscene or another zone ends the fishing hold (casting again starts it again)
     if (snapshot.engaged || snapshot.cutscene || (snapshot.zone ?? this.game.zone) !== this.game.zone) this.fishedAt = null;
     if (snapshot.fishing) this.fishedAt = now;
-    this.game = { fishing: false, venture: false, mog: false, ...snapshot };
+    if (snapshot.engaged || snapshot.cutscene) this.rodeAt = null;
+    if (snapshot.mount) this.rodeAt = now;
+    this.game = { fishing: false, venture: false, mog: false, mount: false, ...snapshot };
   }
 
   // The activity the game shows now: "fishing" (also for FISHING_HOLD seconds after the last fishing state),
   // "venture" (the Ventures window is open), or "". A new zone, combat or a cutscene ends the fishing hold.
+  // (2026-11-29) "mount" while riding (also MOUNT_HOLD seconds after the last riding state), after fishing and before
+  // the Ventures window.
   activity(now) {
     if (this.game.fishing || (this.fishedAt !== null && now - this.fishedAt < FISHING_HOLD * 1000)) return "fishing";
+    if (this.game.mount || (this.rodeAt !== null && now - this.rodeAt < MOUNT_HOLD * 1000)) return "mount";
     return this.game.venture ? "venture" : "";
   }
 
   forgetFishing() {
     this.fishedAt = null;
+    this.rodeAt = null;
   }
 
   phase(now, grace) {
@@ -153,7 +163,7 @@ export function select(prefs, state, now, emergency = false, ctx = {}) {
     add("cutscene", prefs.slots.cutscene, "exploration", "native");
   } else if (emergency) {
     add(native, prefs.slots[native], battle ? "battle" : "exploration", "native");
-  } else if (listen === "fishing" || listen === "venture") {
+  } else if (listen === "fishing" || listen === "venture" || listen === "mount") {
     // chosen by hand: stays through fights and zoning until something else is chosen
     add("activity/" + listen, prefs.slots[listen], "activity", "custom");
     add(native, prefs.slots[native], battle ? "battle" : "exploration", "native");
@@ -183,7 +193,7 @@ export function select(prefs, state, now, emergency = false, ctx = {}) {
       add(native, prefs.slots[native], battle ? "battle" : "exploration", "native", match);
     }
   } else {
-    // Game Sync out of a fight: fishing, the Ventures window, a Mog House, else the game's own music
+    // Game Sync out of a fight: fishing, a mount, the Ventures window, a Mog House, else the game's own music
     const activity = state.activity(now);
     const zone = zoneMusic(prefs, state.game);
     if (activity) add("activity/" + activity, prefs.slots[activity], "activity", "custom");
@@ -318,4 +328,26 @@ export function windowTitle(playing, paused = false) {
 export function nowPlayingText(playing, paused = false) {
   if (!playing?.title) return "";
   return (paused ? "(Paused) " : "") + playing.title + (playing.artist ? " — " + playing.artist : "");
+}
+
+// (2026-11-29, J's Playback Clarity handoff) why this music plays, in a few words: what is playing and how it was
+// chosen, from the plan the player really follows (never guessed from a track name). key: the playing target's key
+// ("" when nothing of VanaSync's plays); live: the game is connected; listName: the playlist's name.
+const ACTIVITY_NAMES = { fishing: "Fishing Music", venture: "Venture Music", mount: "Mount Music" };
+export function playbackReason({ listen, key = "", channel = "", live = false, paused = false, listName = "",
+  zoneName = "", enabled = true, emergency = false }) {
+  if (!enabled) return "";
+  if (emergency) return "The game's own music • You chose Game music only";
+  if (paused) return listen === "radio" ? "Radio • Paused" : "Playlist • " + (listName || "Playlist") + " • Paused";
+  const auto = live ? "Automatically selected" : "Waiting for the game";
+  if (key.startsWith("activity/")) {
+    const what = ACTIVITY_NAMES[key.slice(9)] || "Activity Music";
+    return what + " • " + (listen === "game" ? auto : "Manual selection");
+  }
+  if (key === "zone/mog") return "Mog House Music" + (zoneName ? " • " + zoneName : "") + " • " + auto;
+  if (channel === "album") return "Playlist • " + (listName || "Playlist") + " • Manual selection";
+  if (channel === "radio") return "Radio • Manual selection";
+  if (channel === "battle") return "Battle Music • " + (listen === "game" ? auto : "Your playlist resumes after the fight");
+  if (listen === "game") return live ? "The game's own music • Game Sync" : "Game Sync • Waiting for the game";
+  return "";
 }

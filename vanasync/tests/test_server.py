@@ -91,12 +91,13 @@ class CatalogTest(unittest.TestCase):
     @unittest.skipUnless(PACK.is_dir(), "Source-only build")
     def test_bundled_tracks_seed_once_under_stable_ids(self):
         defaults = self.catalog.seed_battle_pack()
-        self.assertEqual(set(defaults), {"solo", "party", "alliance", "fishing", "venture", "moghouse"})
+        self.assertEqual(set(defaults), {"solo", "party", "alliance", "fishing", "venture", "moghouse", "mount"})
         # (2026-11-26) the extras (Choose to Fight, J's in-game fishing and Ventures tunes) are in the catalog too, under no slot
         listed = self.catalog.list()
         self.assertTrue(set(defaults.values()) <= set(listed))
         extra = sorted(name for track, name in listed.items() if track not in defaults.values())
-        self.assertEqual(extra, ["Choose to Fight (Special Battle Theme XIFO Exclusive).mp3"])
+        # (2026-11-29) the alternative mount theme is an extra without a slot too
+        self.assertEqual(extra, ["Choose to Fight (Special Battle Theme XIFO Exclusive).mp3", "Plume de Chocobo.mp3"])
         # (2026-11-27) J's activity and Mog House tunes have slots of their own
         self.assertEqual(listed[defaults["fishing"]], "Just One More Cast.mp3")
         self.assertEqual(listed[defaults["venture"]], "Beyond the Next Hill.mp3")
@@ -240,7 +241,7 @@ class SharedCatalogTest(unittest.TestCase):
         bundled = [manifest[s]["sha256"][:32] for s in ("solo", "party", "alliance")] + \
                   [e["sha256"][:32] for e in manifest["extras"]]
         self.assertEqual(sorted(bundled), sorted(shared))
-        self.assertEqual([s["id"] for s in sets], ["G001", "G002", "G003", "G004", "A001"])
+        self.assertEqual([s["id"] for s in sets], ["G001", "G002", "G003", "G004", "G005", "A001"])
         self.assertTrue(all(t["group"] == "gameplay" and t["role"] for t in shared.values()))
         self.assertTrue(all(t["no"] >= 1 and t["title"] and t["artist"] for t in shared.values()))
 

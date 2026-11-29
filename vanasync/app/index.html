@@ -20,6 +20,7 @@
         <span id="listen-badge"></span></div>
       <div id="track" role="status" aria-live="polite">Audio disabled</div>
       <div id="artist"></div>
+      <p id="reason" hidden><button type="button" id="reason-text" class="reason" aria-describedby="reason-help"></button><button type="button" class="help" id="reason-help" data-help="reason" aria-label="About this line">?</button></p>
       <p id="transport-status"></p>
       <p id="connection"><span id="connection-dot" aria-hidden="true"></span><span id="connection-text"></span></p>
       <div class="row display-actions">
@@ -39,6 +40,7 @@
           <button type="button" role="radio" data-listen="radio">Radio</button>
           <button type="button" role="radio" data-listen="fishing">Fishing</button>
           <button type="button" role="radio" data-listen="venture">Venture</button>
+          <button type="button" role="radio" data-listen="mount">Mount</button>
         </div>
       </fieldset>
 
@@ -54,7 +56,13 @@
           <li><span>Fishing</span><span class="tag" id="auto-fishing"></span><button type="button" class="help" data-help="fishing" aria-label="About Fishing">?</button></li>
           <li><span>Ventures window</span><span class="tag" id="auto-venture"></span><button type="button" class="help" data-help="venture" aria-label="About Venture">?</button></li>
           <li><span>Mog Houses</span><span class="tag" id="auto-mog"></span><button type="button" class="help" data-help="mog" aria-label="About Mog House music">?</button></li>
+          <li><span>Riding a mount</span><span class="tag" id="auto-mount"></span><button type="button" class="help" data-help="mount" aria-label="About Mount Music">?</button></li>
         </ul>
+        <div class="row">
+          <label class="grow">Mount Music <select id="mount-pick"></select></label>
+          <button type="button" class="help" data-help="mount" aria-label="About Mount Music">?</button>
+        </div>
+        <p class="hint">Choose what plays while you ride a mount.</p>
       </section>
 
       <!-- Playlist Mode -->
@@ -164,10 +172,11 @@
           <label class="check"><input id="fishing" type="checkbox"> Fishing</label>
           <label class="check"><input id="venture" type="checkbox"> Ventures window open</label>
           <label class="check"><input id="mog" type="checkbox"> In a Mog House</label>
+          <label class="check"><input id="mount" type="checkbox"> Riding a mount</label>
           <button id="report" type="button">Export diagnostics</button>
         </div>
       </details>
-      <footer>VanaSync · 0.2.0 <span>JØ × NOX</span></footer>
+      <footer>VanaSync · 0.3.0 <span>Melodies of Forever · J-NULL &amp; NOX</span></footer>
     </div>
   </main>
   <div id="quick" hidden aria-label="Quick settings">
