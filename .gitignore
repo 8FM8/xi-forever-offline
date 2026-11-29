@@ -171,6 +171,7 @@
 !/addons-src/squadexp/
 !/addons-src/weather/
 !/addons-src/autologin/
+!/addons-src/squadtrade/
 
 # ---- server modules (copies kept with the kit) ----
 !/squad-behavior/

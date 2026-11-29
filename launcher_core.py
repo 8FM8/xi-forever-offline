@@ -388,7 +388,7 @@ def list_plugins(ashita_dir):
 
 # ---------- what an addon or plugin is (for the Addons page) ----------
 OWN_ADDONS = {"gambits", "autobox", "followme", "servermenu", "squadpanel", "crystalboy", "tetramaster", "stinkshell", "autora", "vanasync",
-              "gambitsrevamped", "squadsrevamped", "hcicons", "squadexp", "weather"}
+              "gambitsrevamped", "squadsrevamped", "hcicons", "squadexp", "weather", "squadtrade"}
 PLUGIN_NOTES = {"addons": "Runs Lua addons (keep this on).", "thirdparty": "Lets third-party plugins load.",
                 "screenshot": "Screenshots without the interface.", "minimap": "A minimap on screen.",
                 "hardwaremouse": "Hardware mouse cursor.", "toon": "Cel-shaded look.", "winefix": "Fixes for Wine (Linux).",
@@ -897,6 +897,7 @@ RATE_FIELDS = [
     # (2026-11-23, Meli; the user: mates can be raised) server: trust_entity.cpp Die, squad.lua xi.squad.onRaised
     ("main.SQUAD_MATES_RAISABLE",       "main.lua", "SQUAD_MATES_RAISABLE",        "Fallen squad mates can be Raised (1 = on)", 1, 0, 1, "int"),
     ("main.MOUNTS",                     "main.lua", "MOUNTS",                      "Mounts: earned in classic content, ridden with /mount (1 = on)", 1, 0, 1, "int"),
+    ("main.CHOCOBO_RAISING_PACE",       "main.lua", "CHOCOBO_RAISING_PACE",        "Chocobo raising pace (0 = the era: a real day, 1 = a Vana'diel week, 2 = a Vana'diel day)", 0, 0, 2, "int"),
     ("main.ZONE_AUTO_DISMOUNT",         "main.lua", "ZONE_AUTO_DISMOUNT",          "Get off a rented chocobo at town zone lines (1 = on)", 0, 0, 1, "int"),
     # (2026-11-22, suggestions: Hexblood, VRTRA, Poptart, Gilder) out of era, so the era's value by default. All but the
     # chain time are the server's own settings (LandSandBoat), which had no line here; the chain time is ours

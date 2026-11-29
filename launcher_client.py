@@ -5,7 +5,8 @@
   2. Crystal Boy items: the Crystal Boy and the four Recollections (ROM\\118\\107.DAT), the four Memory key items
      (ROM\\175\\35.DAT) and the Anniversary Ring made stackable (ROM\\118\\109.DAT) (install_crystalboy_items.py).
   3. Experience bands (Empress, Emperor, Chariot): their descriptions, charges and recasts as on HorizonXI
-     (client-patches\\exp_bands.json; it replaces the older Chariot-only chariot_band.json).
+     (client-patches\\exp_bands.json; it replaces the older Chariot-only chariot_band.json), and the Forever Ring
+     (Kupofried's Ring renamed, +67% / 24 hrs / 8000, 3 charges, a purple icon with a blue crystal; client-patches\\forever_ring.json).
   4. Item stacks: today's stack sizes or the era's, to match the server (the "Modern item stacks" switch; stack_mode.py).
   5. Forever Beta Shirt (item 25725): its look (body model 399) and its item entry in ROM\\286\\73.DAT (forever_beta_shirt.py).
   6. Spells on squad mates: the party-only spells (Regen, Refresh, Erase, Curaga, Phalanx II, the Etudes, Wild Carrot,
@@ -148,15 +149,14 @@ def crystalboy(kit, game, log=print):
     return ("Crystal Boy: game files updated (" + ", ".join(done) + ").") if done else None
 
 
-# ----- 3. Experience bands -----
-def exp_bands(kit, game, log=print):
-    """(2026-11-29) The Empress, Emperor and Chariot Bands as on HorizonXI. A file with the older Chariot-only patch
-    (its bytes are the patch's "was") is moved on to this one."""
-    with open(os.path.join(kit, "client-patches", "exp_bands.json"), encoding="utf-8") as handle:
+# ----- 3. Experience bands and the Forever Ring -----
+def _byte_patch(kit, game, name, label, done_text, backup):
+    """One client-patches json ([offset, era value, new value] bytes, optional "was" = an older patch's values)."""
+    with open(os.path.join(kit, "client-patches", name), encoding="utf-8") as handle:
         patch = json.load(handle)
     was = {int(at): v for at, v in patch.get("was", {}).items()}
     path = os.path.join(game, *patch["file"].split("/"))
-    wrong = "Experience bands: the game's armor file is not the expected one; their descriptions were left as they are."
+    wrong = label + ": the game's armor file is not the expected one; it was left as it is."
     if os.path.getsize(path) != patch["size"]:
         return wrong
     with open(path, "rb") as handle:
@@ -165,7 +165,7 @@ def exp_bands(kit, game, log=print):
         return None
     if not all(data[at] in (old, new, was.get(at, old)) for at, old, new in patch["bytes"]):
         return wrong
-    keep = os.path.join(kit, "backups", "exp-bands-dat", "109.DAT.before")
+    keep = os.path.join(kit, "backups", backup, os.path.basename(path) + ".before")
     if not os.path.exists(keep):
         os.makedirs(os.path.dirname(keep), exist_ok=True)
         with open(keep, "wb") as handle:
@@ -176,7 +176,21 @@ def exp_bands(kit, game, log=print):
     with open(tmp, "wb") as handle:
         handle.write(data)
     os.replace(tmp, path)
-    return "Experience bands: their descriptions now match this server (Empress, Emperor and Chariot, as on HorizonXI)."
+    return label + ": " + done_text
+
+
+def exp_bands(kit, game, log=print):
+    """(2026-11-29) The Empress, Emperor and Chariot Bands as on HorizonXI. A file with the older Chariot-only patch
+    (its bytes are the patch's "was") is moved on to this one."""
+    return _byte_patch(kit, game, "exp_bands.json", "Experience bands",
+                       "their descriptions now match this server (Empress, Emperor and Chariot, as on HorizonXI).",
+                       "exp-bands-dat")
+
+
+def forever_ring(kit, game, log=print):
+    """(2026-11-29) Kupofried's Ring as the Forever Ring: name, description, 3 charges, purple icon, blue crystal."""
+    return _byte_patch(kit, game, "forever_ring.json", "Forever Ring",
+                       "Kupofried's Ring is now the Forever Ring in the game files.", "forever-ring-dat")
 
 
 # ----- 4. Item stacks -----
@@ -668,6 +682,7 @@ def apply_all(kit, game, server, log=print, ashita=None):
     for name, step in (("Home Points", lambda: homepoints(kit, game, server, log)),
                        ("Crystal Boy", lambda: crystalboy(kit, game, log)),
                        ("Experience bands", lambda: exp_bands(kit, game, log)),
+                       ("Forever Ring", lambda: forever_ring(kit, game, log)),
                        ("Item stacks", lambda: item_stacks(kit, game, server, log)),
                        ("Forever Beta Shirt", lambda: forever_beta_shirt(kit, game, log)),
                        ("Forever Patch", lambda: forever_patch(kit, game, log)),

@@ -191,7 +191,12 @@ S("map.MOUNT_SPEED", "rules", "Travel", NUMBER, "Mount speed", step=5, tip="Choc
 S("main.MOUNTS", "rules", "Travel", FLAG, "Mounts",
   tip="Raptors, tigers, crabs and more, earned in the game (monster and NM drops, battlefields, ranks, missions, "
       "Garrison, festivals, online Tetra Master) and ridden with /mount or the Mounts menu, with the chocobo's rules "
-      "(level 20, Chocobo License). !mounts lists yours. Off = none earned and only chocobos can be ridden. On by default.")
+      "(level 20, Chocobo License) and the Chocobo Whistle from Chocobo Raising (one charge a ride). !mounts lists yours. Off = none earned and only chocobos can be ridden. On by default.")
+S("main.CHOCOBO_RAISING_PACE", "rules", "Travel", NUMBER, "Chocobo raising pace", step=1,
+  tip="How fast a chocobo you raise at the stables grows. 0 = the era (default): one raising day is one real day, so an "
+      "egg is an adult on day 29, about a month. 1 = one Vana'diel week a raising day (7 h 41 min): adult in about 9 days. "
+      "2 = one Vana'diel day (58 min): adult in about 28 hours. Mounts are called with the Chocobo Whistle you get from "
+      "raising. A chocobo already being raised keeps its age when you change this.")
 S("main.ZONE_AUTO_DISMOUNT", "rules", "Travel", FLAG, "Auto-dismount at zone lines",
   tip="Riding a rented chocobo into a town (or anywhere riding isn't allowed): on = you get off and go through, like "
       "retail today. Off = the era: the zone line turns you back until you get off. Your own mounts are always "
