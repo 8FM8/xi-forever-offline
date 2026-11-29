@@ -360,4 +360,4 @@ def open_window(parent, kit, ashita, boot_ini, look, say=None, running=None, cor
 
     refresh()
     pump()
-    return win
+    return top                   # (2026-11-29) the window itself, as a second open_window() returns it

@@ -40,6 +40,11 @@ def make_copy():
             shutil.copytree(source, os.path.join(kit, "assets", folder))
     press = os.path.join(kit, "assets", "press")
     os.makedirs(press, exist_ok=True)
+    # (2026-11-29) no themes in the copy: a standard theme (Plume, Vows before it) or a limited-time one in date (Vaporwave)
+    # would decide the banners by itself; this test is about the banners alone (test_limited_look.py covers the themes)
+    for name in os.listdir(press):
+        if name.lower().endswith(".json") and name.lower() != "music.json":
+            os.remove(os.path.join(press, name))
     from PIL import Image
     for name, colour in ((f"t_a__until-{day(0)}.png", (240, 60, 160)),            # its last day is today: still shown
                          (f"t_b__top__until-{day(5)}.png", (60, 220, 230)),

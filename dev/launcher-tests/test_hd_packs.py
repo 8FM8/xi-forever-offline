@@ -369,6 +369,13 @@ class HdPacks(unittest.TestCase):
             def lift(self): return None
             def focus_force(self): return None
             def after(self, ms, fn): self.kw["after"] = fn
+            # (2026-11-29) the window scrolls (a Canvas holding the frame, a Scrollbar beside it)
+            def yview(self, *a): return None
+            def yview_scroll(self, *a): return None
+            def set(self, *a): return None
+            def create_window(self, *a, **kw): return 1
+            def itemconfigure(self, *a, **kw): return None
+            def bbox(self, *a): return (0, 0, 1, 1)
 
         class Var:
             def __init__(self, value=""): self.value = value
@@ -376,7 +383,7 @@ class HdPacks(unittest.TestCase):
             def get(self): return self.value
 
         tk = types.ModuleType("tkinter")
-        tk.Toplevel = tk.Frame = tk.Label = tk.Button = Widget
+        tk.Toplevel = tk.Frame = tk.Label = tk.Button = tk.Canvas = tk.Scrollbar = Widget
         tk.StringVar, tk.TclError = Var, RuntimeError
         fd, mb = types.ModuleType("tkinter.filedialog"), types.ModuleType("tkinter.messagebox")
         fd.askopenfilename = lambda **kw: ""
@@ -408,7 +415,7 @@ class HdPacks(unittest.TestCase):
 
             def settle():
                 for _ in range(200):
-                    win.kw["after"]()
+                    next(w for w in made if w.alive and "after" in w.kw).kw["after"]()   # the window's timer (its inner frame)
                     if not any(w.kw.get("state") == "disabled" for w in made if w.alive):
                         return
                     time.sleep(0.02)
