@@ -774,7 +774,12 @@ def system_prompt(
     recent = "\n".join(
         f"{item.get('who', '?')}: {item.get('text', '')}" for item in memory.get("recent", [])[-12:]
     ) or "- (no conversation yet)"
-    party = ", ".join(CONTEXT.get("party") or [p["name"] for p in PROFILES.values()])
+    # (2026-11-29, Rysan) each mate's pronouns next to the name, so a mate talking about another one ("why he picked
+    # that") gets it right; the leader is in the list as a name only.
+    def _with_pronouns(n):
+        pr = (PROFILES.get(n) or {}).get("pronouns")
+        return f"{n} ({pr})" if pr else n
+    party = ", ".join(_with_pronouns(n) for n in (CONTEXT.get("party") or [p["name"] for p in PROFILES.values()]))
     name = profile.get("name", "")
     mood = ""
     if (CONFIG.get("mood") or {}).get("enabled", True):
