@@ -691,7 +691,8 @@ OWN_ADDONS = ("Gambits", "autobox", "followme", "servermenu", "squadpanel", "sti
               "vanasync",   # (2026-11-25) VanaSync: copied, not started (off by default)
               "venture",    # (2026-11-26) Ventures in the game: copied, not started (the Squads menu's Ventures button loads it)
               "squadexp",   # (2026-11-28, UnNamedKiller) the squad EXP box: copied, not started (off by default; the Addons page turns it on)
-              "weather")    # (2026-11-28) Vana'diel weather with Biscuit the newsdog (/weather): copied, not started (off by default; the Addons page turns it on)
+              "weather",    # (2026-11-28) Vana'diel weather with Biscuit the newsdog (/weather): copied, not started (off by default; the Addons page turns it on)
+              "squadtrade") # (2026-11-29, UnNamedKiller) /sqtrade: give gear and spell scrolls to the squad from any bag: copied, not started (off by default)
 STOCK_ADDONS = ("distance", "fps", "move", "timestamp", "tparty", "checker", "drawdistance", "allmaps")
 STOCK_PLUGINS = ("minimap",)
 START_ADDONS = ("Gambits", "servermenu", "crystalboy")          # loaded at startup on a new install
