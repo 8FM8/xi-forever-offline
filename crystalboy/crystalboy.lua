@@ -1,6 +1,6 @@
 addon.name    = 'crystalboy'
 addon.author  = 'XI: Forever Offline'
-addon.version = '1.8c'
+addon.version = '1.8d'
 addon.desc    = 'Crystal Boy: play your Game Boy cartridges inside FFXI.'
 addon.link    = ''
 
@@ -501,7 +501,10 @@ local function draw()
     imgui.SetNextWindowSize({ 160 * S.scale + 20, 144 * S.scale + 120 }, ImGuiCond_FirstUseEver)
     -- (1.6) no keyboard / controller navigation inside this window: the keys you play with (Enter = Start, Space = fast)
     -- are also ImGui's "press the highlighted button" keys, so playing could press Save state, Load state or Reset
+    -- (1.8d, TheGreatCacnea's crash: the last step was "present: draw", before the picture) finer steps through the window
+    trace.step('draw: begin')
     if imgui.Begin('Crystal Boy', G.open, bit.bor(ImGuiWindowFlags_AlwaysAutoResize, ImGuiWindowFlags_NoNavInputs or 0)) then
+        trace.step('draw: window open')
         G.focused = imgui.IsWindowFocused()
 
         local preview = G.cart and cart_name(G.cart) or 'Choose a cartridge...'
@@ -516,12 +519,14 @@ local function draw()
             imgui.EndCombo()
         end
         imgui.PopItemWidth()
+        trace.step('draw: cartridge list')
         imgui.SameLine()
         if imgui.Button('Rescan') then rescan() end
         imgui.SameLine()
         if imgui.Button(G.paused and 'Resume' or 'Pause') then G.paused = not G.paused end
 
         local w, h = 160 * S.scale, 144 * S.scale
+        trace.step('draw: buttons')
         if G.game then
             trace.log('screen.update', 'su', 40); trace.step('screen.update')
             screen.update(retro.frame())
@@ -864,7 +869,8 @@ register('d3d_present', 'cb_present', function()
     apply_input()
     trace.log('present: tick', 'p2', 40); trace.step('present: tick')
     tick()
-    trace.log('present: draw', 'p3', 40); trace.step('present: draw')
+    -- (1.8d) the Lua memory in use rides along on this step, so a crash file shows whether it was climbing
+    trace.log('present: draw', 'p3', 40); trace.step(string.format('present: draw (lua %d KB)', collectgarbage('count')))
     draw()
     trace.log('present: end', 'p4', 40); trace.step('present: end')
 end)
