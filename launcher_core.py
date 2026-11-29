@@ -827,6 +827,7 @@ RATE_FIELDS = [
     # Wait: a multiplier on the time after a kill before the NM can be rolled again; 0 = none.
     ("main.NM_LOTTERY_CHANCE",          "main.lua", "NM_LOTTERY_CHANCE",           "Lottery NM spawn chance (1 = retail, -1 = always)", 1.0, -1.0, 100.0, "float"),
     ("main.NM_LOTTERY_COOLDOWN",        "main.lua", "NM_LOTTERY_COOLDOWN",         "Lottery NM wait after a kill (1 = retail, 0 = none)", 1.0, 0.0, 10.0, "float"),
+    ("main.NM_TIMED_RESPAWN",           "main.lua", "NM_TIMED_RESPAWN",            "Timed NM respawn wait (1 = retail)", 1.0, 0.05, 10.0, "float"),
     ("main.TABS_RATE",                  "main.lua", "TABS_RATE",                   "Tabs from Fields of Valor",             1.0, 0.0, 100.0, "float"),
     ("main.SPARKS_RATE",                "main.lua", "SPARKS_RATE",                 "Sparks from Records of Eminence",       1.0, 0.0, 100.0, "float"),
     ("main.CASKET_DROP_RATE",           "main.lua", "CASKET_DROP_RATE",            "Treasure casket chance (0.1 = 10%)",    0.15, 0.0, 1.0,   "float"),

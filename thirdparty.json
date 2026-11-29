@@ -560,6 +560,27 @@
       ]
     },
     {
+      "id": "auctioneer",
+      "name": "Auctioneer",
+      "author": "loonsies (looney), from Ivaar's original",
+      "license": "not stated (download only)",
+      "homepage": "https://github.com/loonsies/auctioneer",
+      "into": "ashita",
+      "note": "Auction house from commands and a window (/ah): buy and sell by name and price (e.g. /buy Prism Powder stack 1000), your sales slots, an item browser and all your bags in one list. Requests are queued and sent a few seconds apart. Hasuko asked for quick repeat buys: put several /buy lines in one macro. Not installed unless you press Install; tick it in the Addons list to load it.",
+      "source": {
+        "type": "github_archive",
+        "repo": "loonsies/auctioneer",
+        "ref": "fe932d0aefc3a088f94953ce098fb80a7bf3d23e"
+      },
+      "files": [
+        [
+          "*/",
+          "addons/auctioneer/"
+        ]
+      ],
+      "check": "addons/auctioneer/auctioneer.lua"
+    },
+    {
       "id": "xiloader",
       "name": "xiloader (Phoenix)",
       "author": "Phoenix / LandSandBoat",

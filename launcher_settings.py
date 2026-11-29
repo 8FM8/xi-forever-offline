@@ -107,6 +107,10 @@ S("main.NM_LOTTERY_CHANCE", "rules", "Notorious monsters", RATE, "Lottery spawn 
   tip="Leaping Lizzy, Valkurm Emperor and the like. 1 = retail. One step below 0 is 'always': the NM always comes next.")
 S("main.NM_LOTTERY_COOLDOWN", "rules", "Notorious monsters", RATE, "Wait after a kill",
   tip="The time after a kill before the NM can be rolled again. 1 = retail, 0 = none.")
+S("main.NM_TIMED_RESPAWN", "rules", "Notorious monsters", RATE, "Timed NM wait",
+  tip="How long a notorious monster with its own timer takes to come back (the Orcish Barricader and Wallbreacher, "
+      "and the big ones like Fafnir and King Behemoth). 1x = retail, 0.1x = a tenth (70 minutes becomes about 7), "
+      "never under a minute. (Truth)")
 # (2026-11-22, suggestions: Hexblood, Poptart) out of era and not tried much: the section says so
 S("map.SUBJOB_RATIO", "rules", "Battle", RATE, "Support job level (experimental)", step=1,
   special={1: "half", 2: "two thirds", 3: "equal"},
