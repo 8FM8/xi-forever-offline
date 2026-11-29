@@ -4239,14 +4239,21 @@ class App(tk.Tk):
                 # shape was drawn stretched, with parts off the panel. Be exactly the screen's size there.
                 width, height = self.winfo_screenwidth(), self.winfo_screenheight()
         # (2026-11-22, Starfret: a window made bigger by hand snapped back on every page) after the first fit only grow it
+        # (2026-11-28, Hyrist: on Linux a window made smaller snapped back on every page) and once the player has
+        # resized it by hand (it is no longer the size set here), leave it as they made it
         if getattr(self, "_fitted", False):
             try:
-                if self.state() == "zoomed" or (self.winfo_width() >= width and self.winfo_height() >= height):
+                now_w, now_h = self.winfo_width(), self.winfo_height()
+                set_w, set_h = getattr(self, "_fit_size", (now_w, now_h))
+                if now_w > 1 and (abs(now_w - set_w) > 8 or abs(now_h - set_h) > 8):
                     return
-                width, height = max(width, self.winfo_width()), max(height, self.winfo_height())
+                if self.state() == "zoomed" or (now_w >= width and now_h >= height):
+                    return
+                width, height = max(width, now_w), max(height, now_h)
             except tk.TclError:
                 pass
         self._fitted = True
+        self._fit_size = (width, height)
         self.geometry(f"{width}x{height}")
 
     def show_subnav(self, group, index):

@@ -273,7 +273,10 @@ def in_era(itemid, equipment, level, ilevel, su_level, era):
             return False
         if era.get("stock_all_visible", True):
             return True
-        return era["armor_min_id"] <= itemid <= era["armor_max_id"] or (16000 <= itemid <= era["weapon_max_id"])
+        # (2026-11-28, Albe: no grips at all) grips and straps came with Aht Urhgan and sit above the weapon range:
+        # Brass Grip (19009) to the elemental grips (Dark Grip, 19038)
+        return (era["armor_min_id"] <= itemid <= era["armor_max_id"] or (16000 <= itemid <= era["weapon_max_id"])
+                or (era.get("grip_min_id", 19009) <= itemid <= era.get("grip_max_id", 19038)))
     if era.get("stock_all_visible", True):
         return True
     return itemid <= era["other_max_id"]

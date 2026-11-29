@@ -3636,7 +3636,7 @@
       "category": "social_and_humor",
       "speaker_type": "linkshell_member",
       "intent": "social_and_humor",
-      "text": "My inventory is full again. Some things never change.",
+      "text": "My bags are stuffed again. Some things never change.",
       "context": {
         "zone_any": [],
         "cooldown_group": "social_and_humor",
@@ -18496,8 +18496,8 @@
         "id": "crowd_say_town_003",
         "category": "say_town",
         "place": "any",
-        "casual": "inventory full again, where do i even put this",
-        "polite": "My inventory is full again, and I have nowhere to put this.",
+        "casual": "bags stuffed again, where do i even put this",
+        "polite": "My bags are stuffed again, and I have nowhere to put this.",
         "min_level": 1,
         "max_level": 75,
         "jobs": [

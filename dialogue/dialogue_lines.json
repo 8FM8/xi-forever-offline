@@ -982,8 +982,8 @@
     "ls"
    ],
    "conds": [],
-   "casual": "inventory full AGAIN. some things never change",
-   "polite": "My inventory is full again. Some things never change."
+   "casual": "bags stuffed AGAIN. some things never change",
+   "polite": "My bags are stuffed again. Some things never change."
   },
   {
    "id": "social_and_humor_002_v1",
@@ -17769,8 +17769,8 @@
     "hi": 75,
     "jobs": [],
     "when": "",
-    "casual": "inventory full again, where do i even put this",
-    "polite": "My inventory is full again, and I have nowhere to put this."
+    "casual": "bags stuffed again, where do i even put this",
+    "polite": "My bags are stuffed again, and I have nowhere to put this."
    },
    {
     "id": "crowd_say_town_004",

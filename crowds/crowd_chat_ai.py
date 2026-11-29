@@ -381,7 +381,7 @@ STUB = {
     "outpost": ["pulling", "resting, low mp", "one more"],
     "react": ["hi?", "need something?"],
     "shout": ["anyone know where to buy Echo Drops?", "hello everyone o/"],
-    "ls": ["anyone up for something later?", "inventory full again lol", "brb food"],
+    "ls": ["anyone up for something later?", "bags stuffed again lol", "brb food"],
 }
 
 

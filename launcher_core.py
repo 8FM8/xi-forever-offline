@@ -301,6 +301,11 @@ def why_game_closed(seconds, loader_log, windows=True):
                         "blocked xiloader.exe does the same." if windows else ""))
     elif trouble:
         lines.append("The game loader said: " + " | ".join(trouble[-3:]))
+        if any("initialize instance" in row.lower() for row in trouble):
+            # (2026-11-28, startSTOP, Karmour, Pythius, MrXyrian) FINAL FANTASY XI could not make its window
+            lines.append("FINAL FANTASY XI could not open its game window. What fixed it for others: CONFIG > Graphics, "
+                         "Window: Borderless window instead of Fullscreen, then PLAY again. If that does not help, open "
+                         "PlayOnline and use Check Files for FINAL FANTASY XI.")
     elif any("profile loaded" in row.lower() for row in said):
         lines.append("The loader logged in and handed over to FINAL FANTASY XI, and the game itself closed before its "
                      "window opened. That points at the game files or how they are registered, not at the server. "

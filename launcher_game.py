@@ -12,6 +12,7 @@ is used and those point at another install, Play runs this file elevated ("hold"
 until every game window is closed and puts the old values back. The old values are kept in game-switch.json until
 then, so a crash or power cut is undone the next time the launcher starts ("recover").
 """
+import base64
 import json
 import ntpath
 import os
@@ -64,7 +65,15 @@ class WinRegistry:
     def set(self, path, name, value):
         """A string is written as REG_SZ, a list of strings (an MSI descriptor read back by get) as REG_MULTI_SZ."""
         w = self.w
-        kind = w.REG_MULTI_SZ if isinstance(value, list) else w.REG_SZ
+        # (2026-11-28, sable rouge) a value read back as bytes (REG_BINARY) or a number (REG_DWORD) is put back as that type
+        if isinstance(value, list):
+            kind = w.REG_MULTI_SZ
+        elif isinstance(value, (bytes, bytearray)):
+            kind, value = w.REG_BINARY, bytes(value)
+        elif isinstance(value, int) and not isinstance(value, bool):
+            kind = w.REG_DWORD
+        else:
+            kind = w.REG_SZ
         with w.CreateKeyEx(w.HKEY_LOCAL_MACHINE, path, 0, w.KEY_WRITE | w.KEY_WOW64_32KEY) as key:
             w.SetValueEx(key, name, 0, kind, value)
 
@@ -252,10 +261,27 @@ def _restore(originals, reg):
             reg.set(path, name, value)
 
 
+def _json_bytes(value):
+    """(2026-11-28, sable rouge: "Object of type bytes is not JSON serializable" on PLAY) some saved registry values are
+    binary (REG_BINARY): they go into the state file as base64 and come back as bytes (_json_unbytes)."""
+    if isinstance(value, (bytes, bytearray)):
+        return {"__bytes_b64__": base64.b64encode(bytes(value)).decode("ascii")}
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
+def _json_unbytes(obj):
+    if isinstance(obj, dict) and set(obj) == {"__bytes_b64__"}:
+        try:
+            return base64.b64decode(obj["__bytes_b64__"])
+        except (ValueError, TypeError):
+            return b""
+    return obj
+
+
 def _write_state(state_path, state):
     tmp = state_path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump(state, handle, indent=1)
+        json.dump(state, handle, indent=1, default=_json_bytes)
     os.replace(tmp, state_path)
 
 
@@ -321,7 +347,7 @@ def hold(state_path, reg, is_running, sleep=time.sleep, start_wait=180, poll=2, 
     """Elevated: point the registry at the copy, wait until the game has started and every game window is closed,
     then put the old values back. The old values are saved first, so recover() can undo a crash."""
     with open(state_path, encoding="utf-8") as handle:
-        state = json.load(handle)
+        state = json.load(handle, object_hook=_json_unbytes)
     # the player's own install may be gone: give Windows Installer back the one file it checks (see fill_missing_ffxi_dll)
     try:
         registered = reg.get(rf"SOFTWARE\Classes\CLSID\{FFXI_CLSID}\InprocServer32", "")
@@ -355,7 +381,7 @@ def recover(state_path, reg):
     if not os.path.exists(state_path):
         return False
     with open(state_path, encoding="utf-8") as handle:
-        state = json.load(handle)
+        state = json.load(handle, object_hook=_json_unbytes)
     if state.get("originals"):
         _restore(state["originals"], reg)
     os.remove(state_path)
