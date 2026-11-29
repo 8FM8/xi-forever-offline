@@ -6,7 +6,8 @@
      (ROM\\175\\35.DAT) and the Anniversary Ring made stackable (ROM\\118\\109.DAT) (install_crystalboy_items.py).
   3. Experience bands (Empress, Emperor, Chariot): their descriptions, charges and recasts as on HorizonXI
      (client-patches\\exp_bands.json; it replaces the older Chariot-only chariot_band.json), and the Forever Ring
-     (Kupofried's Ring renamed, +67% / 24 hrs / 8000, 3 charges, a purple icon with a blue crystal; client-patches\\forever_ring.json).
+     (Kupofried's Ring renamed, +67% / 24 hrs / 8000, 3 charges, a purple icon with a blue crystal; client-patches\\forever_ring.json),
+     and the tutorial NPCs' lines (Alaune, Gulldago, Selele) in the three towns' English text files (client-patches\\tutorial_text.json).
   4. Item stacks: today's stack sizes or the era's, to match the server (the "Modern item stacks" switch; stack_mode.py).
   5. Forever Beta Shirt (item 25725): its look (body model 399) and its item entry in ROM\\286\\73.DAT (forever_beta_shirt.py).
   6. Spells on squad mates: the party-only spells (Regen, Refresh, Erase, Curaga, Phalanx II, the Etudes, Wild Carrot,
@@ -193,6 +194,45 @@ def forever_ring(kit, game, log=print):
                        "Kupofried's Ring is now the Forever Ring in the game files.", "forever-ring-dat")
 
 
+def tutorial_text(kit, game, log=print):
+    """(2026-11-29) What Alaune, Gulldago and Selele say, for this server's tutorial (modules/custom/lua/tutorial_forever.lua):
+    no Records of Eminence, squad mates instead of Trust, the Forever Ring at the end. Same-size edits of three English
+    text files (ROM/25/39, 44, 50); a file that is not the expected one is left alone."""
+    with open(os.path.join(kit, "client-patches", "tutorial_text.json"), encoding="utf-8") as handle:
+        patches = json.load(handle)["patches"]
+    changed, skipped = 0, 0
+    for patch in patches:
+        path = os.path.join(game, *patch["file"].split("/"))
+        if not os.path.exists(path) or os.path.getsize(path) != patch["size"]:
+            skipped += 1
+            continue
+        with open(path, "rb") as handle:
+            data = bytearray(handle.read())
+        if all(data[at] == new for at, _old, new in patch["bytes"]):
+            continue
+        if not all(data[at] in (old, new) for at, old, new in patch["bytes"]):
+            skipped += 1
+            continue
+        keep = os.path.join(kit, "backups", "tutorial-text", patch["file"].replace("/", "_") + ".before")
+        if not os.path.exists(keep):
+            os.makedirs(os.path.dirname(keep), exist_ok=True)
+            with open(keep, "wb") as handle:
+                handle.write(data)
+        for at, _old, new in patch["bytes"]:
+            data[at] = new
+        tmp = path + ".xb-tmp"
+        with open(tmp, "wb") as handle:
+            handle.write(data)
+        os.replace(tmp, path)
+        changed += 1
+    if not changed and not skipped:
+        return None
+    text = "Tutorial: the NPCs' lines updated in %d town(s)." % changed if changed else "Tutorial:"
+    if skipped:
+        text += " %d town text file(s) were not the expected ones and were left as they are." % skipped
+    return text
+
+
 # ----- 4. Item stacks -----
 def item_stacks(kit, game, server, log=print):
     """The game's item files say how far each item stacks, and they have to agree with the server's item table.
@@ -233,6 +273,11 @@ def forever_jeans(kit, game, log=print):
 
 
 # ----- 5d. Forever Gloves (2026-11-27) -----
+def forever_whistle(kit, game, log=print):
+    """(2026-11-29) The Forever Whistle's item entry (23875 in ROM\\286\\73.DAT); see forever_whistle.py."""
+    return _kit_module(kit, "forever_whistle").apply(game, log=log)
+
+
 def forever_gloves(kit, game, log=print):
     """The Forever Gloves' look (hands model 517) and item entry (23869 in ROM\\286\\73.DAT); see forever_gloves.py."""
     fg = _kit_module(kit, "forever_gloves")
@@ -683,11 +728,13 @@ def apply_all(kit, game, server, log=print, ashita=None):
                        ("Crystal Boy", lambda: crystalboy(kit, game, log)),
                        ("Experience bands", lambda: exp_bands(kit, game, log)),
                        ("Forever Ring", lambda: forever_ring(kit, game, log)),
+                       ("Tutorial", lambda: tutorial_text(kit, game, log)),
                        ("Item stacks", lambda: item_stacks(kit, game, server, log)),
                        ("Forever Beta Shirt", lambda: forever_beta_shirt(kit, game, log)),
                        ("Forever Patch", lambda: forever_patch(kit, game, log)),
                        ("Forever Jeans", lambda: forever_jeans(kit, game, log)),
                        ("Forever Gloves", lambda: forever_gloves(kit, game, log)),
+                       ("Forever Whistle", lambda: forever_whistle(kit, game, log)),
                        ("Spells on squad mates", lambda: spell_targets(kit, game, log)),
                        ("Mode titles", lambda: mode_titles(kit, game, log)),
                        ("Mode marks", lambda: mode_marks(kit, game, log)),
