@@ -254,6 +254,31 @@ class Tetra:
             self._save()
         except OSError:
             pass
+        # (2026-11-29) every finished online match goes home to the game too: the launcher adds it to the character's
+        # TM_PVP count, and 20 of them earn the Spectral Chair mount (server modules/custom/lua/mounts.lua). Done on its
+        # own thread so the armory's lock is never taken while this one is held.
+        names = [p["char"] for p in m["players"].values()]
+        threading.Thread(target=self._report_matches, args=(names,), daemon=True).start()
+
+    def _report_matches(self, names):
+        try:
+            with self.arm.lock:
+                for name in names:
+                    rec = self.arm.cards.get(str(name).lower())
+                    if not rec:
+                        continue
+                    q = self.arm.state["queue"].setdefault(rec["owner"], [])
+                    if len(q) >= 200:
+                        last = next((r for r in reversed(q) if r.get("char") == rec["card"]["name"] and (r.get("tetra") or {}).get("pvp")), None)
+                        if last is not None:
+                            last["tetra"]["pvp"] = int(last["tetra"].get("pvp", 0)) + 1
+                        continue
+                    q.append({"id": "tmpvp-" + secrets.token_hex(8), "char": rec["card"]["name"], "made": int(time.time()),
+                              "catches": [], "skill": 0, "gil": 0, "gilFound": 0, "bait": [],
+                              "tetra": {"gil": 0, "wins": 0, "played": 0, "upgrades": [], "pvp": 1}})
+                self.arm.save()
+        except Exception as e:                       # never let a record take the match down
+            print("tetra pvp report:", e, flush=True)
 
     def _sweep(self):
         now = time.time()

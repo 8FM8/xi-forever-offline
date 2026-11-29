@@ -561,6 +561,14 @@ def apply_reports(conn, reports, log=print):
                     a = (a % 65536) + 65536 * TM_TYPES.index(kind)
                     cur.execute("UPDATE char_vars SET value = ? WHERE charid = ? AND varname = ?", (a, charid, f"TM_A{uid}"))
                     upgraded += 1
+            # (2026-11-29) online Tetra Master matches finished in the app: counted in TM_PVP (20 earn a mount in the game)
+            pvp = max(0, int(tm.get("pvp", 0) or 0))
+            if pvp:
+                row = _one(cur, "SELECT value FROM char_vars WHERE charid = ? AND varname = 'TM_PVP'", (charid,))
+                if row:
+                    cur.execute("UPDATE char_vars SET value = value + ? WHERE charid = ? AND varname = 'TM_PVP'", (pvp, charid))
+                else:
+                    cur.execute("INSERT INTO char_vars (charid, varname, value) VALUES (?, 'TM_PVP', ?)", (charid, pvp))
             # the catches, in stacks, into the delivery box
             stacks = {}
             for c in rep.get("catches") or []:
@@ -597,7 +605,9 @@ def apply_reports(conn, reports, log=print):
                         slot += 1
                         count -= q
             fish = sum(int(c.get("count", 0) or 0) for c in rep.get("catches") or [] if int(c.get("item", 0) or 0) != GIL)
-            if tm and not fish and not gained:
+            if tm and tm.get("pvp") and not fish and not gained and not tm.get("wins") and not upgraded and delta <= 0:
+                log(f"{name}: {pvp} online Tetra Master match{'es' if pvp != 1 else ''} counted.")
+            elif tm and not fish and not gained:
                 wins = int(tm.get("wins", 0) or 0)
                 log(f"{name}: Tetra Master on your phone, {wins} win{'s' if wins != 1 else ''}"
                     + (f", gil +{delta}" if delta > 0 else "")

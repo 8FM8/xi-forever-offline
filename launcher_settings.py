@@ -184,6 +184,10 @@ S("fast_travel", "rules", "Travel", SWITCH, "Fast travel", keys=("main.HOMEPOINT
       "Off = classic travel: walk, chocobos, airships and Teleport spells.")
 S("map.BASE_SPEED", "rules", "Travel", NUMBER, "Run speed", step=5, tip="40 = the era (Aht Urhgan), as on Phoenix. 50 = today's retail.")
 S("map.MOUNT_SPEED", "rules", "Travel", NUMBER, "Mount speed", step=5, tip="Chocobos and other mounts. 80 = retail.")
+S("main.MOUNTS", "rules", "Travel", FLAG, "Mounts",
+  tip="Raptors, tigers, crabs and more, earned in the game (monster and NM drops, battlefields, ranks, missions, "
+      "Garrison, festivals, online Tetra Master) and ridden with /mount or the Mounts menu, with the chocobo's rules "
+      "(level 20, Chocobo License). !mounts lists yours. Off = none earned and only chocobos can be ridden. On by default.")
 S("main.SNEAK_INVIS_DURATION_MULTIPLIER", "rules", "Travel", RATE, "Sneak and Invisible duration",
   tip="How long Sneak, Invisible and Deodorize last. 1x = the era's (a random 30 seconds to 5 minutes), "
       "2x = twice as long. (Yache)")

@@ -215,6 +215,26 @@ class Launcher(unittest.TestCase):
         self.assertEqual(db.execute("SELECT quantity FROM char_inventory WHERE itemId = 65535").fetchone()[0], 1100)
         self.assertIn("Tetra Master on your phone, 2 wins, gil +600, 1 card up a class", lines[0])
 
+        # (2026-11-29) online matches from the hub add up in TM_PVP
+        pv = {"id": "tmpvp-1", "char": "Hurami", "catches": [], "skill": 0, "gil": 0, "gilFound": 0, "bait": [],
+              "tetra": {"gil": 0, "wins": 0, "played": 0, "upgrades": [], "pvp": 1}}
+        self.assertEqual(L.apply_reports(db, [pv, dict(pv, id="tmpvp-2", tetra=dict(pv["tetra"], pvp=2))], lines.append), ["tmpvp-1", "tmpvp-2"])
+        self.assertEqual(db.execute("SELECT value FROM char_vars WHERE charid = 7 AND varname = 'TM_PVP'").fetchone()[0], 3)
+        self.assertIn("2 online Tetra Master matches counted", lines[-1])
+
+    def test_hub_reports_finished_match(self):
+        import tempfile, time as _t
+        import armory_service as A
+        arm = A.Armory(tempfile.mkdtemp())
+        with arm.lock:
+            arm.cards["hurami"] = {"owner": "o1", "card": {"name": "Hurami"}}
+            arm.cards["kurami"] = {"owner": "o2", "card": {"name": "Kurami"}}
+        arm.tetra._report_matches(["Hurami", "Kurami"])
+        q1, q2 = arm.state["queue"]["o1"], arm.state["queue"]["o2"]
+        self.assertEqual((len(q1), len(q2)), (1, 1))
+        self.assertEqual(q1[0]["tetra"]["pvp"], 1)
+        self.assertTrue(q1[0]["id"].startswith("tmpvp-"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
