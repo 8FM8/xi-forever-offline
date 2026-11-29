@@ -479,6 +479,37 @@ def step_down(conn, charid):
         cur.close()
 
 
+_MATE_SYL1 = ("Al", "Bra", "Cel", "Dar", "El", "Fa", "Gi", "Ha", "Is", "Jo", "Ka", "Le", "Ma", "Ne", "Or", "Pa", "Ri", "Sa",
+              "Te", "Va", "Yo", "Zu")
+_MATE_SYL2 = ("ran", "lia", "dor", "mir", "ten", "sha", "rik", "nel", "vos", "ria", "ton", "na", "bel", "kas", "dri", "mo")
+
+
+def fill_random_squad(conn, charid, rng=None):
+    """(2026-11-29, the user: "when you choose random ... make all the available squaddies and random roll them") fills
+    every free squad slot (launcher_squad.MAX_SLOTS, 9) with a new level 1 mate under a made-up name. The server rolls
+    each one's looks and jobs at its first call, like any random squad mate. Mates already there are kept. Returns
+    the names made. (In game, !squad random on does the same: hardcore.lua H.fillRandomSquad.)"""
+    import random as _random
+    import launcher_squad as sq
+    rng = rng or _random.Random()
+    used = {str(r[0]).lower() for r in sq._all(conn, "SELECT name FROM squad_mate WHERE charid = ?", (charid,))}
+    used |= {str(r[0]).lower() for r in sq._all(conn, "SELECT charname FROM chars WHERE charid = ?", (charid,))}
+    taken = {int(r[0]) for r in sq._all(conn, "SELECT slot FROM squad_mate WHERE charid = ?", (charid,))}
+    made = []
+    for _slot in range(len(taken), sq.MAX_SLOTS):
+        for _ in range(200):
+            name = rng.choice(_MATE_SYL1) + rng.choice(_MATE_SYL2)
+            if name.lower() not in used:
+                break
+        else:
+            break
+        used.add(name.lower())
+        sq.create_mate(conn, charid, name, 1, 1)
+        made.append(name)
+    conn.commit()
+    return made
+
+
 def set_random_squad(conn, charid, on):
     """Randomized round 4 (2026-11-24): the random squad switch ([HC]RSquad) of a Randomized character. The server reads
     it at the next log in (or !squad random on | off in game, at once)."""

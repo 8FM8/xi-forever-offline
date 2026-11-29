@@ -366,8 +366,11 @@ class HardcoreMenu(tk.Toplevel):
         """Randomized round 4: the random squad switch (off by default). On: the squad mates roll their own looks and jobs."""
         try:
             conn = _connect(self.app)
+            made = []
             try:
                 hc.set_random_squad(conn, charid, on)
+                if on:
+                    made = hc.fill_random_squad(conn, charid)
             finally:
                 conn.close()
         except Exception as e:
@@ -376,6 +379,7 @@ class HardcoreMenu(tk.Toplevel):
         messagebox.showinfo("Random squad", f"Random squad {'on' if on else 'off'} for {name}. "
                             + ("Each squad mate rolls its own looks and jobs, like a Randomized character. " if on else
                                "The squad mates are themselves again (their rolls are kept for next time). ")
+                            + (f"Fate gathered {len(made)} new squad mate{'s' if len(made) != 1 else ''} to fill the squad: {', '.join(made)}. " if made else "")
                             + "It takes effect at the next log in, or use !squad random on / off in game.", parent=self)
         self.show_list()
 
