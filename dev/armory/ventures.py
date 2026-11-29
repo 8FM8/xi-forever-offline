@@ -54,6 +54,11 @@ SYL_A = ["Ka", "Mi", "Ro", "Ta", "Ze", "Lu", "Fen", "Ar", "Vel", "Shi", "Bo", "N
 SYL_B = ["ra", "mi", "ko", "rin", "dor", "lia", "nos", "vy", "ta", "zel", "mo", "ris", "ka", "lan", "ne", "th", "ru", "xis",
          "pi", "gan", "wen", "ly", "so", "dra"]
 ITEM_FIX = {"Beastmens Seal": "Beastmen's Seal", "Kindreds Seal": "Kindred's Seal"}
+# (2026-11-29, the user: "let's make them rewards for ventures") XI: Forever Offline's own weapons, found only on
+# ventures: one find at most per venture, FOREVER_PER_HOUR a hour (12 hours: 18%), either weapon. Rolled with its own
+# random stream, so every other part of a venture (and every venture planned before) comes out the same.
+FOREVER_WEAPONS = {23030: "Stringcutter", 23031: "Carbuncle's Crescent"}
+FOREVER_PER_HOUR = 0.015
 
 _DATA = None
 
@@ -68,6 +73,8 @@ def data():
 
 
 def item_name(iid):
+    if int(iid) in FOREVER_WEAPONS:
+        return FOREVER_WEAPONS[int(iid)]
     name = data()["items"].get(str(iid), f"Item {iid}")
     return ITEM_FIX.get(name, name)
 
@@ -281,12 +288,24 @@ def simulate(seed, camp_id, mates, hours, start, bots=None):
         events.append(ev)
         since_rest += 1
     events.append({"t": total, "k": "home"})
+    _forever_find(f"{seed}|{camp_id}|{hours}|forever", events, len(mates), hours)
     _rescale(events, mates, hours)
     return {"camp": camp_id, "solo": solo, "party": party, "events": events, "hours": hours, "start": int(start),
             "end": int(start) + total,
             "mates": [{"slot": m.get("slot"), "name": m["name"], "job": m["job"], "race": m.get("race", 1),
                        "face": m.get("face", 0), "weapon": m.get("weapon", 0), "level": m["start"],
                        "exp": m["exp0"]} for m in mates]}
+
+
+def _forever_find(key, events, n_mates, hours):
+    """Now and then one of XI: Forever Offline's own weapons turns up in a kill's spoils."""
+    rng = random.Random(key)
+    kills = [e for e in events if e["k"] == "kill"]
+    if not kills or rng.random() >= FOREVER_PER_HOUR * hours:
+        return
+    ev = rng.choice(kills)
+    ev.setdefault("drops", []).append([rng.randrange(n_mates), rng.choice(sorted(FOREVER_WEAPONS))])
+    ev["forever"] = True
 
 
 def _rescale(events, mates, hours):

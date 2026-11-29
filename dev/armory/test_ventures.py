@@ -17,6 +17,20 @@ def mate(slot=1, name="Ayame", job=1, level=20, exp=0, race=4):
 
 
 class Simulation(unittest.TestCase):
+    def test_forever_weapons(self):
+        """(2026-11-29) Stringcutter / Carbuncle's Crescent: at most one a venture, about 1.5% an hour, named."""
+        camp = [c for c in V.data()["camps"] if not c["solo"]][5]
+        lv = max(10, min(74, (camp["lo"] + camp["hi"]) // 2))
+        found = 0
+        for i in range(300):
+            plan = V.simulate("fw%d" % i, camp["id"], [mate(level=lv), mate(level=lv)], 12, 0)
+            got = [it for it in V.results(plan)["items"] if it[0] in V.FOREVER_WEAPONS]
+            self.assertLessEqual(sum(c for _, c, _ in got), 1)
+            for iid, _c, name in got:
+                self.assertEqual(name, V.FOREVER_WEAPONS[iid])
+            found += bool(got)
+        self.assertTrue(25 <= found <= 85, found)                 # 18% of 300 = 54
+
     def test_exp_is_3000_an_hour_everywhere(self):
         for camp in V.data()["camps"]:
             lv = max(1, min(74, (camp["lo"] + camp["hi"]) // 2))
