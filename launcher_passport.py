@@ -93,7 +93,7 @@ def _with_hub_rates(tables, charid, rates):
     return tables
 
 GAOL = 131                           # Mordion Gaol: without GM rights a character there can do nothing (jail)
-MAX_MATES = 12                # squad mates one character may bring (the game keeps seven)
+MAX_MATES = 12                # squad mates one character may bring (the game keeps nine)
 SQUAD_TABLES = ("squad_mate", "squad_job", "squad_equip", "squad_unlock")
 MATE_VAR = re.compile(r"^(SQUAD_[A-Z_]*_)(\d+)((?:_\d+)?)$")                # a mate's own setting: SQUAD_AI_<mate id>, SQUAD_LOOK_<mate id>...
 GUEST_VAR = "COOP_GUEST"

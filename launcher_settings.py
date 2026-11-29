@@ -188,6 +188,10 @@ S("main.MOUNTS", "rules", "Travel", FLAG, "Mounts",
   tip="Raptors, tigers, crabs and more, earned in the game (monster and NM drops, battlefields, ranks, missions, "
       "Garrison, festivals, online Tetra Master) and ridden with /mount or the Mounts menu, with the chocobo's rules "
       "(level 20, Chocobo License). !mounts lists yours. Off = none earned and only chocobos can be ridden. On by default.")
+S("main.ZONE_AUTO_DISMOUNT", "rules", "Travel", FLAG, "Auto-dismount at zone lines",
+  tip="Riding a rented chocobo into a town (or anywhere riding isn't allowed): on = you get off and go through, like "
+      "retail today. Off = the era: the zone line turns you back until you get off. Your own mounts are always "
+      "dismounted for you. Off by default. (Josh)")
 S("main.SNEAK_INVIS_DURATION_MULTIPLIER", "rules", "Travel", RATE, "Sneak and Invisible duration",
   tip="How long Sneak, Invisible and Deodorize last. 1x = the era's (a random 30 seconds to 5 minutes), "
       "2x = twice as long. (Yache)")
@@ -231,6 +235,10 @@ S("main.NEW_CHARACTER_CUTSCENE", "rules", "Comforts", FLAG, "New-character cutsc
 S("main.CASKET_SHOW_CODE", "rules", "Comforts", FLAG, "Caskets tell you the code",
   tip="A locked treasure casket tells your party its two-digit combination when you touch it; enter it to open. "
       "Off = the era's guessing game.")
+S("main.CONQUEST_OWN_FIRST", "rules", "Comforts", FLAG, "Your nation always 1st",
+  tip="Your nation counts as 1st in Conquest wherever the game asks: its shops' 1st-place items, the Conquest "
+      "Overseers, Signet. The real tally and who holds each region don't change. Off by default (the era: the tally "
+      "decides). (Akiraheaven)")
 S("main.GUILD_SHOPS_ALWAYS_OPEN", "rules", "Comforts", FLAG, "Guild shops always open",
   tip="Guild shops have no closing hours and no weekly holiday. On by default. Off = the era: each guild shop keeps "
       "its opening hours. (Dugahst)")

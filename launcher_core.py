@@ -882,6 +882,7 @@ RATE_FIELDS = [
     ("main.GUILD_ALL_CONTRACTS",        "main.lua", "GUILD_ALL_CONTRACTS",         "Guild points from every guild each day (1 = on, 0 = one contract)", 0, 0, 1, "int"),
     # (2026-11-22, suggestions: Dugahst; the user: on by default) server: custom/late/comforts.lua
     ("main.GUILD_SHOPS_ALWAYS_OPEN",    "main.lua", "GUILD_SHOPS_ALWAYS_OPEN",     "Guild shops always open (1 = on, 0 = era hours)", 1, 0, 1, "int"),
+    ("main.CONQUEST_OWN_FIRST",         "main.lua", "CONQUEST_OWN_FIRST",          "Your nation counts as 1st in Conquest (1 = on)", 0, 0, 1, "int"),
     # (2026-11-23, Gilder, stanky kong; the user: on by default) Seekers of Adoulin's crystal storage at the crafting guilds
     # (server: zoneutils.cpp InsertNPCs); an older server without the key ignores it
     # (2026-11-23, Yenkei; the user: a switch, off by default) server: zoneutils.cpp, custom/late/comforts.lua
@@ -895,6 +896,7 @@ RATE_FIELDS = [
     # (2026-11-23, Meli; the user: mates can be raised) server: trust_entity.cpp Die, squad.lua xi.squad.onRaised
     ("main.SQUAD_MATES_RAISABLE",       "main.lua", "SQUAD_MATES_RAISABLE",        "Fallen squad mates can be Raised (1 = on)", 1, 0, 1, "int"),
     ("main.MOUNTS",                     "main.lua", "MOUNTS",                      "Mounts: earned in classic content, ridden with /mount (1 = on)", 1, 0, 1, "int"),
+    ("main.ZONE_AUTO_DISMOUNT",         "main.lua", "ZONE_AUTO_DISMOUNT",          "Get off a rented chocobo at town zone lines (1 = on)", 0, 0, 1, "int"),
     # (2026-11-22, suggestions: Hexblood, VRTRA, Poptart, Gilder) out of era, so the era's value by default. All but the
     # chain time are the server's own settings (LandSandBoat), which had no line here; the chain time is ours
     # (scripts/globals/experience_points.lua). The server reads the HP and MP multipliers from 0.1 to 2.
