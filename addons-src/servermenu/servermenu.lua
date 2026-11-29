@@ -1,5 +1,5 @@
 --[[
-servermenu 1.40
+servermenu 1.41
 One menu for XI: Forever Offline, opened from a small Squads button on the screen. It replaces the Squad panel (/sq still works).
 
   Squad        your squad mates: call, dismiss, role, mode, main and support job, and a Profile button per mate with
@@ -39,7 +39,7 @@ Settings (button place, last tab): config/addons/servermenu/settings.cfg
 
 addon.name    = 'servermenu';
 addon.author  = 'XI: Forever Offline';
-addon.version = '1.40';   -- (1.40) a Bots tab: the bot players in your party, and for each one while it stays in your party a Gambits Rule Set of its job, a party role (tank, melee, mage, ranged) and a range (melee, mid, far), as a squad mate has them (!bots party panel, !bots gambit, !bots set; server lines botopt, botp, bots, botend); (1.39, UnNamedKiller) the Gear view's Weapon type: Main and Sub combos beside Weapons (!squad weapon, cap weapontype), choosing a kind unlocks that slot; the server's lines about a piece put on, taken off or a look changed from the Gear view are kept out of the chat log, and a line that says something went wrong is shown in the Gear view instead; (1.38) a Randomized world's random squad: a mate's Job and Sub lists hold only the jobs fate gave it, and the Jobs row names them (server line fj); (UnNamedKiller) gear locks: a padlock on each Equipment slot (!squad gearlock, cap gearlock, squadsheet:lock), a locked slot is left alone by Auto-equip, and the server's lock lines are kept out of the chat log after a click; (1.37) a card's Settings has Rest in fights (below an MP %, the mate may sit out a fight and rest: !squad restfight, cap restfight), the Camp row has Pull range (!squad camp range, the server's value: camprange), the compact Camp bar keeps one width at the menu's Size so its buttons stay put, Healer MP's tip names you as a White Mage healer; (1.36) the Squad tab has a Ventures button: it loads the venture add-on (the XIFO app's Ventures screen as a window; the launcher copies it but does not start it with the game), shows its window and shuts it again; (1.35) a card's Settings has Position (Normal, Behind enemy, TA partner: where the mate stands in a fight, !squad position), when the server offers it (cap matepos); it takes effect at once; (1.34) every window's text drawn at its Size (the font pushed at the scaled size, as the Gambits window does: sharper at 120 %), themed scrollbars, the launcher's Gambits half opens AND closes the editor and is lit while it is shown, Options > Show Gambits shortcut, the Camp row's groups wrap whole and the monster kinds wrap under Anything; (1.33) the Camp row shows what the camp is doing (Ready, Pulling, Fighting, Paused), "Next pull at" an enemy HP % and "Healer MP" (squad.lua campst), Move camp here keeps the puller and Start / Pause (cap campmove), and an optional compact Camp bar (state, Start / Pause, Move here, Camp off) that follows the server's changes; (1.32) the menu's opacity reaches the cards and panels too, and no layer is laid over another; a theme picked here or in Gambits is in both windows at their next frame; (1.31) the launcher is as high as the menu's buttons, with one outline around both halves, and has the character's theme from its first frame; Sub stands in the second column, where Mode and WS at stand; (1.30) a card's Settings in two columns under a thin line, "Save size"; the Profile's Stats in groups (Role / Mode / Race, Actions, Attributes, Combat; numbers end in line; "Live stats" only when they are read from the mate that is out); the launcher is one control with a Squads half and a Gambits half, and is there only while the character is in the world; (1.29) Jobs is a button of its own on the card again (Job and Sub; the unlocked-job help is their tooltip), Settings keeps its name with a mark for open / closed, one call status at a time (Away, Calling..., Out) with Call and Dismiss in one place, the Rules line says what is expected while a mate is called, Engage is a plain button, the Gear rows are really drawn as one strip in the game (Ashita's cursor position is two numbers); (1.28) one look with the Gambits window: ImGui's own title bar and close button, the same tabs (a smaller kind for choices inside a view), row states and spacing; the commands in groups (Squad, Fight, Camp, Setup) and a clearer Engage button; compact mate cards with the same first row on every card and the rarely changed settings behind Settings; "rules skipped"; the Profile begins with the mate row, its Gear view has clickable slot rows in three groups; (1.27) themes (Classic, Squad, Crimson; Crimson for a new installation, an existing one keeps its look) shared with Gambits per character, Options row (Theme, Size, Opacity), a top row and cards that fit their content, Apply for one mate, the Profile's Stats and Gear views, tooltips that never read a % as a format; (1.26n) the Rules line: the rules a called mate really runs (Gambits Rule Set or default job rules), the selected set and Apply needed; (1.26m) each job's level in the Job and Sub lists (Dugahst); (1.26l) Spells and abilities window on the profile (Frost); (1.26k) the Auto-equip tip names "Squad gets all gear"; (1.26j) Attack my target / Stop; (1.26i) the menu opens again (opacity helper stood below the menu); (1.26h) a click right after a refresh is no longer dropped by the game; (1.26g) opacity, one gear button
+addon.version = '1.41';   -- (1.41, UnNamedKiller) Weapon type: a second weapon chosen for Sub that the server will not put on (no Dual Wield, a two-handed Main, Auto-equip off) is marked beside the choice with the reason; the server's answer to a weapon type choice is shown in the Gear view instead of only hidden; (1.40) a Bots tab: the bot players in your party, and for each one while it stays in your party a Gambits Rule Set of its job, a party role (tank, melee, mage, ranged) and a range (melee, mid, far), as a squad mate has them (!bots party panel, !bots gambit, !bots set; server lines botopt, botp, bots, botend); (1.39, UnNamedKiller) the Gear view's Weapon type: Main and Sub combos beside Weapons (!squad weapon, cap weapontype), choosing a kind unlocks that slot; the server's lines about a piece put on, taken off or a look changed from the Gear view are kept out of the chat log, and a line that says something went wrong is shown in the Gear view instead; (1.38) a Randomized world's random squad: a mate's Job and Sub lists hold only the jobs fate gave it, and the Jobs row names them (server line fj); (UnNamedKiller) gear locks: a padlock on each Equipment slot (!squad gearlock, cap gearlock, squadsheet:lock), a locked slot is left alone by Auto-equip, and the server's lock lines are kept out of the chat log after a click; (1.37) a card's Settings has Rest in fights (below an MP %, the mate may sit out a fight and rest: !squad restfight, cap restfight), the Camp row has Pull range (!squad camp range, the server's value: camprange), the compact Camp bar keeps one width at the menu's Size so its buttons stay put, Healer MP's tip names you as a White Mage healer; (1.36) the Squad tab has a Ventures button: it loads the venture add-on (the XIFO app's Ventures screen as a window; the launcher copies it but does not start it with the game), shows its window and shuts it again; (1.35) a card's Settings has Position (Normal, Behind enemy, TA partner: where the mate stands in a fight, !squad position), when the server offers it (cap matepos); it takes effect at once; (1.34) every window's text drawn at its Size (the font pushed at the scaled size, as the Gambits window does: sharper at 120 %), themed scrollbars, the launcher's Gambits half opens AND closes the editor and is lit while it is shown, Options > Show Gambits shortcut, the Camp row's groups wrap whole and the monster kinds wrap under Anything; (1.33) the Camp row shows what the camp is doing (Ready, Pulling, Fighting, Paused), "Next pull at" an enemy HP % and "Healer MP" (squad.lua campst), Move camp here keeps the puller and Start / Pause (cap campmove), and an optional compact Camp bar (state, Start / Pause, Move here, Camp off) that follows the server's changes; (1.32) the menu's opacity reaches the cards and panels too, and no layer is laid over another; a theme picked here or in Gambits is in both windows at their next frame; (1.31) the launcher is as high as the menu's buttons, with one outline around both halves, and has the character's theme from its first frame; Sub stands in the second column, where Mode and WS at stand; (1.30) a card's Settings in two columns under a thin line, "Save size"; the Profile's Stats in groups (Role / Mode / Race, Actions, Attributes, Combat; numbers end in line; "Live stats" only when they are read from the mate that is out); the launcher is one control with a Squads half and a Gambits half, and is there only while the character is in the world; (1.29) Jobs is a button of its own on the card again (Job and Sub; the unlocked-job help is their tooltip), Settings keeps its name with a mark for open / closed, one call status at a time (Away, Calling..., Out) with Call and Dismiss in one place, the Rules line says what is expected while a mate is called, Engage is a plain button, the Gear rows are really drawn as one strip in the game (Ashita's cursor position is two numbers); (1.28) one look with the Gambits window: ImGui's own title bar and close button, the same tabs (a smaller kind for choices inside a view), row states and spacing; the commands in groups (Squad, Fight, Camp, Setup) and a clearer Engage button; compact mate cards with the same first row on every card and the rarely changed settings behind Settings; "rules skipped"; the Profile begins with the mate row, its Gear view has clickable slot rows in three groups; (1.27) themes (Classic, Squad, Crimson; Crimson for a new installation, an existing one keeps its look) shared with Gambits per character, Options row (Theme, Size, Opacity), a top row and cards that fit their content, Apply for one mate, the Profile's Stats and Gear views, tooltips that never read a % as a format; (1.26n) the Rules line: the rules a called mate really runs (Gambits Rule Set or default job rules), the selected set and Apply needed; (1.26m) each job's level in the Job and Sub lists (Dugahst); (1.26l) Spells and abilities window on the profile (Frost); (1.26k) the Auto-equip tip names "Squad gets all gear"; (1.26j) Attack my target / Stop; (1.26i) the menu opens again (opacity helper stood below the menu); (1.26h) a click right after a refresh is no longer dropped by the game; (1.26g) opacity, one gear button
 addon.desc    = 'The XI: Forever Offline menu: squad mates, and the dualbox character with his gambits.';
 addon.link    = '';
 
@@ -3731,13 +3731,17 @@ end
 -- (1.39) also the server's lines about a weapon type, a piece put on or taken off and a look changed from the Gear view:
 -- the view itself shows the result. A line that says something went wrong (refused, nothing of that kind to wear) is
 -- not lost: it is shown in the Gear view instead (X.NOTE_LINES, X.gearNote).
+-- (1.40) the server's answer to a Weapon type choice: shown in the Gear view (muted colour) instead of only being hidden,
+-- so what it says about the choice (and any reason it gives) is not lost
+X.WEAPON_LINES = {
+    '%(%a+%) Main: .+%. Now: .+%. Apply now %(or dismiss and call%) to see it%.',
+    '%(%a+%) Sub: .+%. Now: .+%. Apply now %(or dismiss and call%) to see it%.',
+    '%(%a+%) [MS][au][ib]n?: .+%. It is used when Auto%-equip is on',
+};
 X.LOCK_LINES = {
     '%(%a+%): [%w%s]+ locked%. Auto%-equip leaves it as it is%.',
     '%(%a+%): [%w%s]+ unlocked%. Auto%-equip chooses it again%.',
     'Auto%-equip stays on; %w+ is now locked, so it',
-    '%(%a+%) Main: .+%. Now: .+%. Apply now %(or dismiss and call%) to see it%.',
-    '%(%a+%) Sub: .+%. Now: .+%. Apply now %(or dismiss and call%) to see it%.',
-    '%(%a+%) [MS][au][ib]n?: .+%. It is used when Auto%-equip is on',
     ' now wears .+ as %a+%. Dismiss and call them again to apply%.',
     ' took off the %w+ item%. Dismiss and call them again to apply%.',
     ' took off everything %(%a+ gear%)%.',
@@ -3755,12 +3759,25 @@ X.NOTE_LINES = {
     ' cannot be worn by %a+%.$',
     ' does not fit that slot%.$',
     ' has not been given to your squad yet%.',
+    '^%(.+: Sub is not .+: .+%.%)$',          -- (1.40) the server says why a second weapon was not put on
+    '^%(Auto%-equip failed: .+%)$',
+    '^%(Sub check failed: .+%)$',
 };
 function X.muteLock(text)
     if now() > (X.muteLockUntil or 0) then return false; end
     for _, pattern in ipairs(X.NOTE_LINES) do
         if text:find(pattern) then
-            X.gearNote = { text = (text:gsub('^%((.*)%)$', '%1')), untilAt = now() + 20 };
+            -- (1.40) right after the Weapon type answer: shown together with it, not instead of it
+            local was = X.gearNote;
+            local line = (text:gsub('^%((.*)%)$', '%1'));
+            if was and was.color and now() - (was.untilAt - 20) < 3 then line = was.text .. '\n' .. line; end
+            X.gearNote = { text = line, untilAt = now() + 20 };
+            return true;
+        end
+    end
+    for _, pattern in ipairs(X.WEAPON_LINES) do
+        if text:find(pattern) then
+            X.gearNote = { text = text, untilAt = now() + 20, color = C.dim };
             return true;
         end
     end
@@ -4181,6 +4198,35 @@ function X.weaponTypeRow(slot, d)
     local sb = combo('wtsub' .. slot, cur, X.WSUB, 100, X.WSUB_HELP, nil, X.WSUB_LABEL);
     if sb then pick('sub', sb); end
     tooltip('What Auto-equip puts in Sub: the best of this kind, when it goes with Main. Choosing a kind unlocks Sub.');
+    -- (1.40) a second weapon in Sub that the server will not put on: say why, beside the choice
+    local why = X.subWeaponWhy(d);
+    if why then
+        U.same_if_fits(imgui, X.textW('(!) not used') + X.sv(4), 8);
+        colorText(C.warn, '(!) not used');
+        tooltip(why);
+    end
+end
+-- (1.40) A second weapon in Sub is put on only with Dual Wield, beside a one-handed Main, with Auto-equip on. Otherwise
+-- the server falls back to the usual choice (a shield for a job that has one). The reason, or nil when nothing stops it.
+X.NO_DUAL_MAIN = { [1] = true, [4] = true, [6] = true, [7] = true, [8] = true, [10] = true, [12] = true };   -- h2h and two-handed
+function X.subWeaponWhy(d)
+    local wt = d and d.wtype;
+    if wt == nil or (wt.sub or 0) < 10 then return nil; end
+    local h = d.hdr or {};
+    local reasons = {};
+    local dual = (h.job == 'NIN' and (tonumber(h.main) or 0) >= 10) or (h.sub == 'NIN' and (tonumber(h.subLevel) or 0) >= 10);
+    if not dual then
+        reasons[#reasons + 1] = 'No Dual Wield: ' .. X.jobsOf(h) .. ' is not a Ninja of level 10 or more (main job, or support job at level 10 or more).';
+    end
+    if X.NO_DUAL_MAIN[wt.main or 0] then
+        reasons[#reasons + 1] = 'Main is set to ' .. (X.WMAIN_LABEL[tostring(wt.main)] or '?') .. ': nothing can be held beside it.';
+    end
+    if S.autoEquip ~= true then
+        reasons[#reasons + 1] = 'Auto-equip is off: the weapon type only counts while it is on.';
+    end
+    if #reasons == 0 then return nil; end
+    return 'The ' .. (X.WSUB_LABEL[tostring(wt.sub)] or 'weapon') .. ' set for Sub will not be put on; Auto-equip uses the usual choice (a shield) instead.\n\n'
+        .. table.concat(reasons, '\n');
 end
 function X.gearView(slot, d)
     local mate = nil;
@@ -4202,7 +4248,7 @@ function X.gearView(slot, d)
 
     -- (1.39) what the server said went wrong with the last change from this view (its chat line is kept out of the log)
     if X.gearNote and now() < X.gearNote.untilAt then
-        wrapped(X.gearNote.text, C.warn);
+        wrapped(X.gearNote.text, X.gearNote.color or C.warn);
         gap(2);
     end
 

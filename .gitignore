@@ -168,6 +168,7 @@
 !/addons-src/hcicons/
 !/addons-src/vanasync/
 !/addons-src/venture/
+!/addons-src/squadexp/
 !/addons-src/autologin/
 
 # ---- server modules (copies kept with the kit) ----
