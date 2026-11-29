@@ -2,7 +2,8 @@
 
   python house_rules.py     apply them now (the map server must be stopped; it reads item data when it starts)
 
-Chariot Band: 3 charges, 15 hours between uses (the rest of its rules are in modules/custom/late/exp_band.lua).
+Experience bands, as on HorizonXI (2026-11-29; the rest of their rules are in modules/custom/late/exp_band.lua):
+  Empress Band 10 charges, 15 minutes between uses; Emperor Band 5 charges, 1 hour; Chariot Band 3 charges, 16 hours.
 """
 import json
 import os
@@ -12,8 +13,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 # (sql, params, what) - each one safe to run again
 RULES = [
-    ("UPDATE item_usable SET maxCharges = ?, reuseDelay = ? WHERE itemid = ?", (3, 15 * 3600, 15761),
-     "Chariot Band: 3 charges, 15 hours between uses"),
+    ("UPDATE item_usable SET maxCharges = ?, reuseDelay = ? WHERE itemid = ?", (10, 15 * 60, 15762),
+     "Empress Band: 10 charges, 15 minutes between uses"),
+    ("UPDATE item_usable SET maxCharges = ?, reuseDelay = ? WHERE itemid = ?", (5, 3600, 15763),
+     "Emperor Band: 5 charges, 1 hour between uses"),
+    ("UPDATE item_usable SET maxCharges = ?, reuseDelay = ? WHERE itemid = ?", (3, 16 * 3600, 15761),
+     "Chariot Band: 3 charges, 16 hours between uses"),
 ]
 
 

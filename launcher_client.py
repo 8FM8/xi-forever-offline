@@ -4,7 +4,8 @@
      (client-patches\\homepoints.json; only when the era files are installed, i.e. <kit>\\dat-backup exists).
   2. Crystal Boy items: the Crystal Boy and the four Recollections (ROM\\118\\107.DAT), the four Memory key items
      (ROM\\175\\35.DAT) and the Anniversary Ring made stackable (ROM\\118\\109.DAT) (install_crystalboy_items.py).
-  3. Chariot Band: its description (+75%, 720 min, 4000), 3 charges and a 15-hour recast (client-patches\\chariot_band.json).
+  3. Experience bands (Empress, Emperor, Chariot): their descriptions, charges and recasts as on HorizonXI
+     (client-patches\\exp_bands.json; it replaces the older Chariot-only chariot_band.json).
   4. Item stacks: today's stack sizes or the era's, to match the server (the "Modern item stacks" switch; stack_mode.py).
   5. Forever Beta Shirt (item 25725): its look (body model 399) and its item entry in ROM\\286\\73.DAT (forever_beta_shirt.py).
   6. Spells on squad mates: the party-only spells (Regen, Refresh, Erase, Curaga, Phalanx II, the Etudes, Wild Carrot,
@@ -147,31 +148,35 @@ def crystalboy(kit, game, log=print):
     return ("Crystal Boy: game files updated (" + ", ".join(done) + ").") if done else None
 
 
-# ----- 3. Chariot Band -----
-def chariot_band(kit, game, log=print):
-    with open(os.path.join(kit, "client-patches", "chariot_band.json"), encoding="utf-8") as handle:
+# ----- 3. Experience bands -----
+def exp_bands(kit, game, log=print):
+    """(2026-11-29) The Empress, Emperor and Chariot Bands as on HorizonXI. A file with the older Chariot-only patch
+    (its bytes are the patch's "was") is moved on to this one."""
+    with open(os.path.join(kit, "client-patches", "exp_bands.json"), encoding="utf-8") as handle:
         patch = json.load(handle)
+    was = {int(at): v for at, v in patch.get("was", {}).items()}
     path = os.path.join(game, *patch["file"].split("/"))
+    wrong = "Experience bands: the game's armor file is not the expected one; their descriptions were left as they are."
     if os.path.getsize(path) != patch["size"]:
-        return "Chariot Band: the game's armor file is not the expected one; its description was left as it is."
+        return wrong
     with open(path, "rb") as handle:
         data = bytearray(handle.read())
     if all(data[at] == new for at, _old, new in patch["bytes"]):
         return None
-    if not all(data[at] == old for at, old, _new in patch["bytes"]):
-        return "Chariot Band: the game's armor file is not the expected one; its description was left as it is."
-    keep = os.path.join(kit, "backups", "chariot-band-dat", "109.DAT.original")
+    if not all(data[at] in (old, new, was.get(at, old)) for at, old, new in patch["bytes"]):
+        return wrong
+    keep = os.path.join(kit, "backups", "exp-bands-dat", "109.DAT.before")
     if not os.path.exists(keep):
         os.makedirs(os.path.dirname(keep), exist_ok=True)
         with open(keep, "wb") as handle:
             handle.write(data)
     for at, _old, new in patch["bytes"]:
         data[at] = new
-    tmp = path + ".cb-tmp"
+    tmp = path + ".xb-tmp"
     with open(tmp, "wb") as handle:
         handle.write(data)
     os.replace(tmp, path)
-    return "Chariot Band: its description now matches this server (+75%, 3 charges, 15 hours)."
+    return "Experience bands: their descriptions now match this server (Empress, Emperor and Chariot, as on HorizonXI)."
 
 
 # ----- 4. Item stacks -----
@@ -598,7 +603,7 @@ def apply_all(kit, game, server, log=print, ashita=None):
             log(f"Forever items: texture packs not checked ({problem}).")
     for name, step in (("Home Points", lambda: homepoints(kit, game, server, log)),
                        ("Crystal Boy", lambda: crystalboy(kit, game, log)),
-                       ("Chariot Band", lambda: chariot_band(kit, game, log)),
+                       ("Experience bands", lambda: exp_bands(kit, game, log)),
                        ("Item stacks", lambda: item_stacks(kit, game, server, log)),
                        ("Forever Beta Shirt", lambda: forever_beta_shirt(kit, game, log)),
                        ("Forever Patch", lambda: forever_patch(kit, game, log)),
