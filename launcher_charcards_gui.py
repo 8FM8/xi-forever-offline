@@ -21,7 +21,9 @@ DARK = "#07060a"
 
 
 def wanted(app):
-    return bool(app.cfg.get("char_cards", True)) and bool(app.cfg.get("game_user")) and bool(getattr(app, "ashita", None))
+    # (2026-11-29, the user: "i want everything dynamic and on one button"; players liked the cards) always on: the old
+    # cfg "char_cards" off no longer brings the plain PLAY, DUALBOX and HARDCORE buttons back
+    return bool(app.cfg.get("game_user")) and bool(getattr(app, "ashita", None))
 
 
 def play_pressed(app):
@@ -301,11 +303,7 @@ class CardScreen(tk.Toplevel):
         self.extra.pack(pady=(10, 0))
         bottom = tk.Frame(body, bg=DARK)
         bottom.pack(side="bottom", fill="x", pady=(14, 0))
-        self.show_var = tk.BooleanVar(value=bool(app.cfg.get("char_cards", True)))
-        self.show_box = tk.Checkbutton(bottom, text="Show this at PLAY", variable=self.show_var, command=self.toggle, bg=DARK,
-                                       fg="#9a8f80", selectcolor=DARK, activebackground=DARK, activeforeground=w.GOLD,
-                                       font=(w.UI_FONT, 9))
-        self.show_box.pack(side="left")
+        self.show_var = tk.BooleanVar(value=True)      # (2026-11-29) no "Show this at PLAY" box: the cards are always PLAY
         w.button(bottom, "Cancel", self.close, small=True).pack(side="right")
         self.back_btn = w.button(bottom, "Back", self.back, small=True)
         self.steps = []

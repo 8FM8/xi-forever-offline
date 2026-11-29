@@ -539,7 +539,7 @@ class PlayPage:
         # (2026-11-25, the user: "one play screen ... might make it better than having a HARDCORE, PLAY and DUALBOX
         # button") with the character screen on at PLAY, Hardcore, Randomized and second-window characters are made and
         # played from its cards: no HARDCORE or DUALBOX button. "Show this at PLAY" off brings both back.
-        one_screen = bool(app.cfg.get("char_cards", True))
+        one_screen = True                # (2026-11-29, the user: "everything ... on one button") no opt-out any more
         try:                             # (2026-11-23) HARDCORE beside DUALBOX (launcher_hardcore_gui.py)
             import launcher_hardcore_gui
             launcher_hardcore_gui.attach(app, self, button=not one_screen)
@@ -565,7 +565,7 @@ class PlayPage:
             self.cards_link = w.link(self.strip, "Choose a character", lambda: launcher_charcards_gui.open_cards(app))
             self.cards_link.pack(side="top", anchor="w", pady=(2, 0))
             self.made.append(self.cards_link)
-            if app.cfg.get("char_cards", True):   # the hardcore list (step down, random squad, restore) without its button
+            if True:                         # the hardcore list (step down, random squad, restore) without its button
                 import launcher_hardcore_gui
                 self.hc_link = w.link(self.strip, "Hardcore and Randomized characters",
                                       lambda: launcher_hardcore_gui.open_menu(app))

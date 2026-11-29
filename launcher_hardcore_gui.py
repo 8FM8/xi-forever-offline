@@ -397,10 +397,7 @@ class HardcoreMenu(tk.Toplevel):
     def new_character(self):
         """(2026-11-25) with the one PLAY screen on, a new character is made there (it also asks Randomized characters
         about permadeath and a random squad, and which window); otherwise this menu's own mode cards."""
-        if not self.app.cfg.get("char_cards", True):
-            self.show_pick()
-            return
-        try:
+        try:                             # (2026-11-29) always the one PLAY screen's create flow
             import launcher_charcards_gui as cg
             self.close()
             cg.open_cards(self.app)
