@@ -484,27 +484,81 @@ _MATE_SYL1 = ("Al", "Bra", "Cel", "Dar", "El", "Fa", "Gi", "Ha", "Is", "Jo", "Ka
 _MATE_SYL2 = ("ran", "lia", "dor", "mir", "ten", "sha", "rik", "nel", "vos", "ria", "ton", "na", "bel", "kas", "dri", "mo")
 
 
+# (2026-11-29, the user: "can you make their names random as well?") the same lists as hardcore.lua: the race is rolled
+# when the mate is made (each mate a race no other has, then a race and gender no other has) and the name fits it.
+_MATE_NAMES = {
+    1: ("Aldric", "Bran", "Corwin", "Darren", "Edric", "Gareth", "Halden", "Joran", "Kellan", "Lucan", "Marek", "Rowan",
+        "Soren", "Tobin", "Varek", "Wendel", "Cedric", "Hollis"),
+    2: ("Adela", "Brielle", "Cara", "Daria", "Elsa", "Fiona", "Giselle", "Helena", "Ines", "Juna", "Liora", "Mira",
+        "Nessa", "Rhea", "Selia", "Tamsin", "Wren", "Odette"),
+    3: ("Ardeval", "Beauvais", "Cerrand", "Dorvaux", "Eliard", "Faurel", "Guilmont", "Haurain", "Lanfort", "Mervaud",
+        "Raimbaut", "Severin", "Thibaud", "Valcourt", "Aubert", "Gaspard"),
+    4: ("Ameline", "Clotilde", "Delphine", "Elisende", "Faustine", "Heloise", "Isaure", "Liesse", "Margaux", "Noemie",
+        "Oriane", "Romane", "Solene", "Viviane", "Celestine", "Maelis"),
+    7: ("Ahsai", "Biyaha", "Chaeha", "Dhima", "Fhumi", "Hahnla", "Jhunta", "Kahli", "Lhenia", "Mhina", "Nhazi", "Pyrhi",
+        "Rhyati", "Shaira", "Vhanti", "Yhuna"),
+    8: ("Brugh", "Dovrak", "Gorm", "Hruk", "Korrag", "Murdo", "Ozgun", "Rokk", "Thudd", "Varg", "Zorn", "Brumm", "Garrot",
+        "Kolgar", "Taggar", "Ulmok"),
+}
+_TARU_SOUND = ("ka", "ki", "ku", "pa", "pi", "po", "ta", "to", "mo", "mi", "na", "no", "ri", "ru", "za", "ji", "bo", "ya",
+               "chi", "la", "ko", "pu")
+_TARU_TAIL = ("ko", "ri", "pi", "to", "n", "ru", "ppi", "tta", "ji", "mo", "ka", "ta")
+_RACE_OF = {1: 1, 2: 1, 3: 2, 4: 2, 5: 3, 6: 3, 7: 4, 8: 5}
+
+
+def mate_name_for(model, rng):
+    if model in (5, 6):
+        sound = rng.choice(_TARU_SOUND)
+        return (sound + sound + rng.choice(_TARU_TAIL)).capitalize()
+    if model in _MATE_NAMES:
+        return rng.choice(_MATE_NAMES[model])
+    return rng.choice(_MATE_SYL1) + rng.choice(_MATE_SYL2)
+
+
+def _roll_mate_model(taken_models, rng):
+    taken_races = {_RACE_OF[m] for m in taken_models}
+    fresh = [m for m in range(1, 9) if _RACE_OF[m] not in taken_races]
+    unused = [m for m in range(1, 9) if m not in taken_models]
+    return rng.choice(fresh or unused or list(range(1, 9)))
+
+
 def fill_random_squad(conn, charid, rng=None):
     """(2026-11-29, the user: "when you choose random ... make all the available squaddies and random roll them") fills
-    every free squad slot (launcher_squad.MAX_SLOTS, 9) with a new level 1 mate under a made-up name. The server rolls
-    each one's looks and jobs at its first call, like any random squad mate. Mates already there are kept. Returns
-    the names made. (In game, !squad random on does the same: hardcore.lua H.fillRandomSquad.)"""
+    every free squad slot (launcher_squad.MAX_SLOTS, 9) with a new level 1 mate. Its race and looks are rolled now
+    (char var [HC]RSLook<id>, as hardcore.lua keeps them) and its name fits the race; the server rolls its jobs at its
+    first call. Mates already there are kept. Returns the names made. (In game, !squad random on does the same:
+    hardcore.lua H.fillRandomSquad.)"""
     import random as _random
     import launcher_squad as sq
     rng = rng or _random.Random()
-    used = {str(r[0]).lower() for r in sq._all(conn, "SELECT name FROM squad_mate WHERE charid = ?", (charid,))}
+    mates = sq._all(conn, "SELECT id, name FROM squad_mate WHERE charid = ?", (charid,))
+    used = {str(r[1]).lower() for r in mates}
     used |= {str(r[0]).lower() for r in sq._all(conn, "SELECT charname FROM chars WHERE charid = ?", (charid,))}
     taken = {int(r[0]) for r in sq._all(conn, "SELECT slot FROM squad_mate WHERE charid = ?", (charid,))}
+    models = set()
+    for mid, _name in mates:
+        got = sq._all(conn, "SELECT value FROM char_vars WHERE charid = ? AND varname = ?", (charid, "[HC]RSLook%d" % int(mid)))
+        model = int(got[0][0]) // 1000 if got else 0
+        if 1 <= model <= 8:
+            models.add(model)
     made = []
+    cur = conn.cursor()
     for _slot in range(len(taken), sq.MAX_SLOTS):
-        for _ in range(200):
-            name = rng.choice(_MATE_SYL1) + rng.choice(_MATE_SYL2)
+        model = _roll_mate_model(models, rng)
+        for attempt in range(200):
+            name = mate_name_for(model, rng) if attempt < 100 else rng.choice(_MATE_SYL1) + rng.choice(_MATE_SYL2)
             if name.lower() not in used:
                 break
         else:
             break
         used.add(name.lower())
-        sq.create_mate(conn, charid, name, 1, 1)
+        models.add(model)
+        mate_id = sq.create_mate(conn, charid, name, 1, 1)
+        if mate_id:
+            look = model * 1000 + rng.randint(0, 15) * 10 + rng.randint(1, 3)
+            var = "[HC]RSLook%d" % int(mate_id)
+            cur.execute("DELETE FROM char_vars WHERE charid = ? AND varname = ?", (charid, var))
+            cur.execute("INSERT INTO char_vars(charid, varname, value) VALUES(?, ?, ?)", (charid, var, look))
         made.append(name)
     conn.commit()
     return made
