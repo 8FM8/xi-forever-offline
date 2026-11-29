@@ -12,6 +12,7 @@ import random
 import threading
 import time as _time
 import tkinter as tk
+from tkinter import messagebox   # (2026-11-28) it was missing: every message on this screen failed silently
 
 import launcher_charcards as cc
 import launcher_widgets as w
@@ -126,6 +127,32 @@ def before_gm(app):
             cc.set_autologin(path, None)
         except Exception:
             pass
+
+
+def _restart_with(app, slot=None, name=None, mode=0, then=None, waited=0):
+    """(2026-11-28, the user: "if i go to create a hardcore character and i choose the name it doesnt work or launch ...
+    can we make this more dynamic?") The world is running and a main character was picked or made on the cards: STOP,
+    wait for the world to close, then PLAY again with that character (and its mode's rules)."""
+    if waited == 0:
+        app.say("Restarting your world for " + (name or "your new character") + "...")
+        app.stop()
+    if app.running:
+        if waited < 120:                                 # (up to a minute)
+            app.after(500, lambda: _restart_with(app, slot, name, mode, then, waited + 1))
+        else:
+            app.say("The world did not stop in time: press STOP, then PLAY.")
+        return
+    app.autologin_slot = slot
+    app.autologin_name = name
+    app.hardcore_mode = mode if mode in (1, 2, 3, 4) else 0
+    app.start()
+    if then:
+        app.say(then)
+
+
+def _ask_restart(parent, what):
+    return messagebox.askyesno("Your world is running", f"Your world is running. Restart it now {what}?\n\n"
+                               "The game closes and opens again (the world is saved as you go).", parent=parent)
 
 
 def _second_ready(app):
@@ -352,13 +379,15 @@ class CardScreen(tk.Toplevel):
 
     # ------------------------------------------------------------ picking a card
     def picked(self, c):
-        if self.app.running:
-            messagebox.showinfo("Your world is running", "Your world is already running. To play another main character, "
-                                "press STOP first. (A SECOND WINDOW card opens the second window now.)", parent=self)
-            return
         if c.get("perma") and c.get("dead"):
             messagebox.showinfo(c["name"], f"{c['name']} has fallen and rests on the memorial. It is deleted 7 days after it "
                                 "fell.", parent=self)
+            return
+        if self.app.running:
+            if _ask_restart(self, f"and log {c.get('name') or 'that character'} in"):
+                mode = int(c.get("hc") or 0)
+                self.close()
+                _restart_with(self.app, int(c["slot"]), c.get("name"), mode)
             return
         self.app.autologin_slot = int(c["slot"])
         self.app.autologin_name = c.get("name")
@@ -500,7 +529,9 @@ class CardScreen(tk.Toplevel):
 
     def begin_normal(self):
         if self.app.running and self.choice.get("window") != "second":
-            messagebox.showinfo("Your world is running", "Press STOP first to make a main character.", parent=self)
+            if _ask_restart(self, "at the character screen to make your new character"):
+                self.close()
+                _restart_with(self.app, None, None, 0, "The game's character screen: make your new character there.")
             return
         if self.choice.get("window") == "second":
             self.start_second_screen()
@@ -539,8 +570,13 @@ class CardScreen(tk.Toplevel):
             messagebox.showinfo("New character", f"Could not save it ({e}).", parent=self)
             return
         if not second and self.app.running:
-            messagebox.showinfo("Your world is running", f"{name} is saved: it becomes {hc.MODES[mode]} at its first log in. "
-                                "Press STOP, then make it from the main window.", parent=self)
+            if _ask_restart(self, f"with the {hc.MODES[mode]} rules, to make {name} on the character screen"):
+                self.close()
+                _restart_with(self.app, None, name, mode, f"Make {name} on the character screen: it becomes "
+                              f"{hc.MODES[mode]} the first time it logs in.")
+            else:
+                messagebox.showinfo("New character", f"{name} is saved: it becomes {hc.MODES[mode]} at its first log in, "
+                                    "whenever you make it on the character screen.", parent=self)
             return
         if second:
             self.start_second_screen(mode)
@@ -561,7 +597,17 @@ class CardScreen(tk.Toplevel):
 
         def work():
             try:
-                conn = _connect(self.app)
+                try:
+                    conn = _connect(self.app)
+                except Exception:
+                    # (2026-11-28) the database is not up: the kit's own MariaDB is started here (as PLAY would)
+                    if not cfg.get("mariadb_dir"):
+                        raise
+                    import launcher_setup
+                    started = launcher_setup.start_portable(cfg)
+                    if started is not None:
+                        self.app.db_proc = started
+                    conn = _connect(self.app)
                 try:
                     charid, _roll = hc.create_randomized(conn, login, name, cfg.get("server_dir"))
                 finally:
@@ -569,9 +615,11 @@ class CardScreen(tk.Toplevel):
                 hc.add_pending(cc.HERE, cfg.get("server_dir"), name, 4, charid, perma=perma, rsquad=rsquad)
                 chars = cc.refresh(cc.HERE, cfg, lambda: _connect(self.app))
                 text, ok = f"Fate has made {name}. Its card is ready: pick it to begin.", True
+                made = next((c for c in (chars or []) if int(c.get("charid") or 0) == int(charid)), None)
             except hc.CreateError as e:
-                text, ok, chars = str(e), False, None
+                text, ok, chars, made = str(e), False, None, None
             except Exception as e:
+                made = None
                 text, ok, chars = (f"Could not make the character ({e}). The world's database has to be running: press "
                                    f"PLAY once, close the game, then try again."), False, None
 
@@ -580,6 +628,20 @@ class CardScreen(tk.Toplevel):
                     if ok:
                         if chars is not None:
                             self.chars = chars
+                        if made is not None and not second and made.get("slot") is not None:
+                            # (2026-11-28) straight in: the new character logs in now (its card stays for next time)
+                            slot = int(made["slot"])
+                            if not self.app.running:
+                                self.close()
+                                self.app.autologin_slot, self.app.autologin_name = slot, name
+                                self.app.hardcore_mode = 4
+                                self.app.start()
+                                self.app.say(f"Fate has made {name}: logging in.")
+                                return
+                            if _ask_restart(self, f"and log {name} in"):
+                                self.close()
+                                _restart_with(self.app, slot, name, 4, f"Fate has made {name}: logging in.")
+                                return
                         self.show_list()
                         self.sub.configure(text=text)
                     else:
