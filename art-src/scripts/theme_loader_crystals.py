@@ -29,6 +29,9 @@ THEMES = {
     "vows": ([(214, 92, 110), (244, 186, 196), (232, 206, 150), (212, 170, 84),       # rose, blush, champagne, gold
               (168, 40, 72), (242, 236, 228), (196, 166, 224), (140, 80, 170)],        # wine, pearl, lavender, amethyst
              (252, 214, 120), "smooth"),                                                 # ready: warm gold
+    "plume": ([(255, 214, 92), (236, 176, 52), (127, 176, 105), (40, 120, 70),         # down, gold, gysahl, forest
+               (255, 240, 190), (180, 120, 60), (110, 190, 220), (230, 110, 60)],       # cream, saddle, sky, sunset
+              (127, 176, 105), "smooth"),                                                # ready: gysahl green
     "chronicle": ([(168, 48, 42), (217, 168, 69), (95, 148, 70), (64, 96, 160),         # vermilion, gold leaf, verdigris, lapis
                    (236, 216, 168), (150, 98, 54), (126, 48, 104), (245, 226, 160)],    # vellum, sepia, tyrian, gilt
                   (120, 186, 90), "smooth"),

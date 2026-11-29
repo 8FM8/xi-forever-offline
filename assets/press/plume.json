@@ -1,0 +1,26 @@
+{
+ "name": "Plume de Chocobo",
+ "about": "The launcher as a chocobo stable's tack and trail kit: golden down with a soft feather-scale pattern, forest-green satin reins, brass rules, green wax medallions pressed with trail emblems (PLAY's carries a gold feather), yellow feathers drifting down when a button is lit. Banners are a trail book: the song's title card, the stables and the mounts (framing official FINAL FANTASY XI art and in-game pictures, (c) SQUARE ENIX; no chocobo is drawn) and a Chocobo License. Drawn in code by art-src\\scripts\\chocobo_lib.py, chocobo_buttons.py and chocobo_banners.py (copies of the Vows scripts, 2026-11-29). Lettering inside the pictures: Cormorant SC and Great Vibes (SIL OFL). Its song is 'Plume de Chocobo (Les Ailes de l'Envol)' by JØ and Nox (plume_de_chocobo.mp3, 2026-11-29). Not standard: players pick it on the Theme page.",
+ "colours": {
+  "BG": "#12301c",
+  "PANEL": "#1a3d25",
+  "PANEL2": "#22492e",
+  "FG": "#fff4d6",
+  "DIM": "#d8c79a",
+  "BORDER": "#b08a3e",
+  "LINE": "#2c5a38",
+  "OFF": "#6c7a62",
+  "GOLD": "#ecb034",
+  "GOLD_LIT": "#ffe08a",
+  "GOLD_DIM": "#8c6424",
+  "PARCH": "#fff0c0",
+  "ACCENT": "#f2c440",
+  "GREEN": "#7fb069",
+  "RED": "#c25a38",
+  "GREY": "#9a9a86"
+ },
+ "art": {
+  "folder": "plume-ui"
+ },
+ "sound": "plume_de_chocobo.mp3"
+}
