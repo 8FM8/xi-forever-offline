@@ -10,7 +10,7 @@ end
 package.preload['scripts/globals/conquest'] = function() return true end
 local NOW = 100000
 os.time = function() return NOW end
-xi = { settings = { main = { BYPASS_EXP_RING_ONE_PER_WEEK = 0, ALLOW_MULTIPLE_EXP_RINGS = 0 } }, effect = { DEDICATION = 249 }, itemUtils = {}, msg = { basic = { ITEM_UNABLE_TO_USE_2 = 92 } } }
+xi = { keyItem = { CONQUEST_PROMOTION_VOUCHER = 999 }, settings = { main = { BYPASS_EXP_RING_ONE_PER_WEEK = 0, ALLOW_MULTIPLE_EXP_RINGS = 0 } }, effect = { DEDICATION = 249 }, itemUtils = {}, msg = { basic = { ITEM_UNABLE_TO_USE_2 = 92 } } }
 local expCall
 xi.itemUtils.addItemExpEffect = function(t, e, p, d, sub) expCall = { e, p, d, sub } end
 local superCalled = 0
@@ -26,6 +26,8 @@ function p:getCharVar(k) return self.vars[k] or 0 end
 function p:setCharVar(k, v) self.vars[k] = v end
 function p:hasItem(id) return self.items[id] ~= nil end
 function p:hasStatusEffect() return false end
+function p:hasKeyItem(k) return self.ki and self.ki[k] or false end
+function p:delKeyItem(k) self.ki[k] = nil end
 function p:confirmTrade() for id in pairs(self.items) do self.items[id] = nil end end
 function p:addItem(id) self.items[id] = true end
 function p:updateEvent(...) updated = { ... } end
@@ -88,4 +90,10 @@ check(p.cp == 0 and p:hasItem(15761), 'Chariot bought')
 cu(p)
 check(expCall[2] == 100 and expCall[3] == 14400 and expCall[4] == 4000, 'Chariot use: +100%, 240 min, 4000')
 check(cc(p) ~= 0 and last():find('16h 00m') ~= nil, 'then 16 hours: ' .. last())
+-- the tutorial's voucher pays for one band
+p.items = {}; p.vars = {}; p.cp = 0; p.ki = { [999] = true }
+fin(p, 1, 32933, 0, 0, 0)
+check(menu.options[3][1]:find('voucher') ~= nil, 'the list says the voucher pays: ' .. menu.options[3][1])
+pick('Chariot Band')
+check(p:hasItem(15761) and p.cp == 0 and not p.ki[999] and p.vars.CONQUEST_RING_RECHARGE == 1, 'free with the voucher, voucher gone, period marked')
 print(passed .. ' passed, ' .. failed .. ' failed')

@@ -11,7 +11,8 @@ OLD = os.path.join(KIT, "backups", "chariot-band-dat", "109.DAT.patched")
 W = tempfile.mkdtemp()
 kit = os.path.join(W, "kit")
 os.makedirs(os.path.join(kit, "client-patches"))
-shutil.copy(os.path.join(KIT, "client-patches", "exp_bands.json"), os.path.join(kit, "client-patches"))
+for name in ("exp_bands.json", "forever_ring.json"):
+    shutil.copy(os.path.join(KIT, "client-patches", name), os.path.join(kit, "client-patches"))
 ok = bad = 0
 
 
@@ -56,6 +57,27 @@ d = bytearray(open(p3, "rb").read())
 d[28272640 + 0x20] ^= 0x55
 open(p3, "wb").write(d)
 c("not the expected" in (lc.exp_bands(kit, g3) or ""), "a different file is left alone")
+# the Forever Ring (item 15840), on top of the bands
+g5 = game(ORIG, "ring")
+c("now match" in (lc.exp_bands(kit, g5) or ""), "bands first")
+c("Forever Ring" in (lc.forever_ring(kit, g5) or ""), "then the Forever Ring")
+c(lc.forever_ring(kit, g5) is None, "a second run does nothing")
+d5 = open(os.path.join(g5, "ROM", "118", "109.DAT"), "rb").read()
+r = bytes(((x >> 5) | (x << 3)) & 0xFF for x in d5[28672000:28672000 + 0x1400])
+o = bytes(((x >> 5) | (x << 3)) & 0xFF for x in a[28672000:28672000 + 0x1400])
+
+
+def text(rec, i):
+    off = 0x30 + struct.unpack_from("<I", rec, 0x34 + i * 8)[0] + 0x1C
+    return rec[off:off + 0x180].split(b"\0")[0].decode()
+
+
+c(struct.unpack_from("<I", r, 0)[0] == 15840 and r[0x20] == 3, "item 15840, 3 charges")
+c([text(r, i) for i in (0, 2, 3)] == ["Forever Ring", "Forever ring", "Forever rings"], "its names")
+c(text(r, 4) == "Experience point bonus: +67%\nMaximum duration: 24 hrs.\nMaximum bonus: 8000", "its description")
+c(r[0x2BD:0x2BD + 1024] != o[0x2BD:0x2BD + 1024] and r[0x6BD:0x6BD + 1024] == o[0x6BD:0x6BD + 1024], "new colours, same picture")
+c(all(28672000 <= i < 28672000 + 0x1400 or any(q <= i < q + 0x1400 for q in recs) for i in range(len(a)) if a[i] != d5[i]),
+  "only the bands' and the ring's records change")
 shutil.rmtree(W)
 print("passed", ok, "failed", bad)
 sys.exit(1 if bad else 0)

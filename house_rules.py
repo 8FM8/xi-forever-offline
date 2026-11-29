@@ -4,6 +4,7 @@
 
 Experience bands, as on HorizonXI (2026-11-29; the rest of their rules are in modules/custom/late/exp_band.lua):
   Empress Band 10 charges, 15 minutes between uses; Emperor Band 5 charges, 1 hour; Chariot Band 3 charges, 16 hours.
+Forever Ring (Kupofried's Ring, 2026-11-29): 3 charges (modules/custom/lua/forever_ring.lua).
 """
 import json
 import os
@@ -19,6 +20,8 @@ RULES = [
      "Emperor Band: 5 charges, 1 hour between uses"),
     ("UPDATE item_usable SET maxCharges = ?, reuseDelay = ? WHERE itemid = ?", (3, 16 * 3600, 15761),
      "Chariot Band: 3 charges, 16 hours between uses"),
+    ("UPDATE item_usable SET maxCharges = ? WHERE itemid = ?", (3, 15840),
+     "Forever Ring (Kupofried's Ring): 3 charges, never recharged"),
 ]
 
 
