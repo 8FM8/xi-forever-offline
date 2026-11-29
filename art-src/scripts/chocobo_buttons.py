@@ -1,18 +1,19 @@
-"""The launcher's buttons in the Plume de Chocobo look (a chocobo stable's tack), for the Plume theme
-(assets\\press\\plume.json). A copy of vows_buttons.py with chocobo_lib.py's materials (2026-11-29).
+"""The launcher's buttons in the Plume de Chocobo look (a chocobo stable's tack room), for the Plume theme
+(assets\\press\\plume.json). Second version, 2026-11-29: its own look, nothing from the Vows buttons.
 
 Usage:  python chocobo_buttons.py [OUTDIR] [--sheet FILE] [--only name,name]
         OUTDIR defaults to  ..\\..\\assets\\press\\plume-ui  (the folder plume.json names as its "art").
 
-Every button is golden down in a band of forest-green satin reins, with a brass rule and a scalloped edge. On the left
-a green wax medallion pressed with a trail emblem (PLAY's carries a gold feather); on the right the label in Cormorant
-small caps, in saddle-leather brown. Hover: the down brightens, the brass shines, the medallion glows and feathers
-drift down. Off: everything fades to grey. Buttons that stop or leave something have saddle-brown satin and a dark
-medallion. Labels and the list of buttons come from chron_buttons.BUTTONS, like every theme."""
+Every button is a plate of saddle leather with cream saddle-stitching round the edge and brass rivets in the corners. On
+the left a round brass stall window with a mount looking out of it (official FFXI art and in-game pictures, see
+chocobo_lib.MOUNTS: PLAY has the chocobo); on the right the label stamped in chocobo yellow. Hover: the leather warms,
+the stitching turns yellow, the window's rim glows and feathers drift down. Off: everything fades to grey. Buttons
+that stop or leave something are dark leather with the mount faded in its window. Labels and the list of buttons come
+from chron_buttons.BUTTONS, like every theme."""
 import os
 import sys
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 import chron_buttons as CB
 import chocobo_lib as L
@@ -23,60 +24,57 @@ size_of = CB.size_of
 seed_of = CB.seed_of
 off_of = CB.off_of
 
-# name: emblem (see vows_lib.emblem). Buttons not listed take one from POOL.
-EMBLEM = {
-    'play': 'feather', 'stop': 'saddle', 'dualbox': 'tracks', 'dualbox_small': 'tracks', 'hardcore': 'wing',
-    'squad': 'tracks', 'config': 'key', 'tools': 'key', 'addons': 'gysahl', 'settings': 'key', 'exit': 'arch',
-    'update': 'renew', 'logs': 'quill', 'world': 'star', 'rules': 'quill', 'options': 'gysahl', 'system': 'laurel',
-    'coop': 'tracks', 'coop_on': 'tracks', 'coop_host': 'arch', 'coop_stop': 'saddle', 'coop_copy': 'letter',
-    'coop_copylink': 'letter', 'coop_newcode': 'key', 'coop_sendhome': 'arch', 'coop_test': 'whistle',
-    'coop_visit': 'star', 'coop_again': 'renew', 'coop_play': 'feather', 'coop_home': 'arch', 'coop_takeback': 'wing',
-    'coop_retry': 'renew', 'coop_cancel': 'saddle', 'coop_file': 'letter', 'coop_save': 'quill', 'coop_load': 'letter',
-    'coop_tailscale': 'whistle', 'coop_carry_save': 'letter', 'coop_carry_load': 'letter', 'coop_carry_folder': 'letter',
-    'coop_places': 'star', 'coop_password': 'key', 'coop_kick': 'saddle', 'coop_ban': 'saddle', 'coop_unban': 'wing',
-    'coop_forget': 'saddle',
+# name: the mount in its window (chocobo_lib.MOUNTS). Buttons not listed take one from POOL.
+MOUNT = {
+    'play': 'chocobo_art', 'coop_play': 'chocobo_art', 'dualbox': 'chocobo', 'dualbox_small': 'chocobo',
+    'hardcore': 'bomb', 'squad': 'raptor', 'world': 'crawler', 'rules': 'wivre', 'options': 'chocobo',
+    'system': 'wivre', 'exit': 'chocobo', 'stop': 'raptor', 'addons': 'bomb', 'settings': 'wivre', 'tools': 'raptor',
+    'config': 'crawler', 'update': 'chocobo', 'logs': 'raptor', 'coop': 'crawler', 'coop_visit': 'crawler',
+    'coop_host': 'chocobo',
 }
-POOL = ['gysahl', 'wing', 'tracks', 'whistle', 'laurel', 'feather']
-FOIL = {'play', 'dualbox', 'dualbox_small', 'coop_play'}          # medallions with the emblem in gold
-CARDS = {'iron': 'laurel', 'steel': 'wing', 'silver': 'saddle', 'random': 'tracks'}   # the HARDCORE menu cards
+POOL = ['chocobo', 'raptor', 'wivre', 'bomb', 'crawler', 'chocobo_art']
+CARDS = {'iron': 'wivre', 'steel': 'raptor', 'silver': 'crawler', 'random': 'bomb'}   # the HARDCORE menu cards
 CARD_LINES = {   # the HARDCORE cards in this theme: a line each (the title stays the mode's name)
     'iron': 'Steady on the trail',
     'steel': 'Through storm and sand',
     'silver': 'One last ride',
     'random': 'Wherever the road turns',
 }
-BADGES = {                                           # name: colour of the satin (labels from chron_buttons.BADGES)
-    'home': (84, 116, 72), 'visiting': (60, 84, 126), 'packed': (176, 120, 52), 'unreachable': (122, 26, 44),
-    'playing': (84, 116, 72), 'resting': (110, 70, 120), 'leaving': (176, 120, 52), 'open': (84, 116, 72),
-    'closed': (128, 116, 110), 'experimental': (122, 26, 44),
+BADGES = {                                           # name: colour of the enamel (labels from chron_buttons.BADGES)
+    'home': (72, 138, 70), 'visiting': (52, 112, 176), 'packed': (196, 132, 40), 'unreachable': (176, 64, 44),
+    'playing': (72, 138, 70), 'resting': (110, 84, 150), 'leaving': (196, 132, 40), 'open': (72, 138, 70),
+    'closed': (120, 112, 104), 'experimental': (176, 64, 44),
 }
 
 
-def emblem_for(name):
-    return EMBLEM.get(name) or POOL[seed_of(name) % len(POOL)]
+def mount_for(name):
+    return MOUNT.get(name) or POOL[seed_of(name) % len(POOL)]
 
 
-# ------------------------------------------------------------------ the card
-def plate(W, H, name, hover=False, stopping=False, r=None):
-    """Satin frame, gold rule, lace edge, ivory card. Returns (img, border, radius, card mask)."""
-    r = r if r is not None else int(H * 0.16)
-    seed = seed_of(name)
-    img = L.masked(L.satin(W, H, L.PLUM if stopping else L.BURGUNDY, lit=1.0 if hover else 0.0, seed=seed), L.rounded((W, H), r))
-    border = max(S * 3, int(H * 0.1))
-    card_m = L.rounded((W, H), r, border)
-    img.alpha_composite(L.masked(L.card_stock(W, H, seed, blush=0.8 if hover else 0.0), card_m))
-    # lace just inside the card, then the gold rule over the seam
-    lace = L.lace_edge((W, H), r, border, max(S * 1.2, H * 0.03))
-    lace.putalpha(ImageChops.multiply(lace.getchannel('A'), card_m))
-    img.alpha_composite(lace)
-    inner = ImageChops.subtract(card_m, L.rounded((W, H), r, border + S * 2)).filter(ImageFilter.GaussianBlur(S * 1.2))
-    sh = Image.new('RGBA', (W, H), (90, 60, 10, 0))
-    sh.putalpha(ImageChops.multiply(inner, card_m).point(lambda x: int(x * 0.45)))
-    img.alpha_composite(sh)
-    img.alpha_composite(L.masked(L.gold_fill(W, H, lit=hover), L.ring_mask((W, H), r, border - max(S, int(border * 0.22)),
-                                                                            max(S, border * 0.16))))
-    img.alpha_composite(L.masked(L.gold_fill(W, H, lit=hover), L.ring_mask((W, H), r, max(1, S // 2), max(1, S * 0.7))))
-    return img, border, r, card_m
+# ------------------------------------------------------------------ the plate
+def plate(W, H, name, hover=False, stopping=False, r=None, rivets=True):
+    """Saddle leather, stitched round the edge, a brass rivet in each corner. Returns (img, inset, radius, mask)."""
+    r = r if r is not None else int(H * 0.2)
+    m = L.rounded((W, H), r)
+    colour = L.LEATHER_DARK if stopping else (L.LEATHER_LIT if hover else L.LEATHER)
+    img = L.masked(L.leather(W, H, colour, lit=1.0 if hover else 0.0, seed=seed_of(name)), m)
+    # a dark rolled edge
+    edge = Image.new('RGBA', (W, H), (30, 14, 4, 0))
+    edge.putalpha(L.ring_mask((W, H), r, 0, max(S, H * 0.035)).point(lambda v: int(v * 0.8)))
+    img.alpha_composite(edge)
+    inset = max(S * 2.2, min(W, H) * 0.1)
+    st = L.stitches((W, H), r, inset, max(S * 3, H * 0.075), max(S * 0.9, H * 0.022), L.STITCH_LIT if hover else L.STITCH)
+    img.alpha_composite(st)
+    if rivets and H >= 40 * S:
+        rv = L.rivet(max(S * 2.5, H * 0.07), hover)
+        k = inset * 0.5
+        for x, y in ((k, k), (W - k, k), (k, H - k), (W - k, H - k)):
+            if x < r or x > W - r:
+                xx, yy = (x + (r * 0.3 if x < W / 2 else -r * 0.3)), y
+            else:
+                xx, yy = x, y
+            img.alpha_composite(rv, (int(xx - rv.width / 2), int(yy - rv.height / 2)))
+    return img, inset, r, m
 
 
 def make_button(name, size=None, hover=False):
@@ -85,92 +83,75 @@ def make_button(name, size=None, hover=False):
     W, H = w * S, h * S
     big = h >= 72
     stopping = name in CB.STOPPING
-    img, border, r, card_m = plate(W, H, name, hover, stopping)
+    img, inset, r, m = plate(W, H, name, hover, stopping)
     if hover:
-        img.alpha_composite(L.petals((W, H), 9 if big else 5, seed_of(name), card_m, S * 1.4, S * (3.6 if big else 2.4)))
-    # the seal, on the left, a little larger than the card is tall so it sits over the ribbon
-    narrow = w / h < 3.2                     # the short bar buttons (120-151 x 56): a smaller seal, tighter letters
-    d = int(H * (0.74 if big else 0.62 if narrow else 0.82))
-    sl = L.seal(d, emblem_for(name), seed_of(name), L.CHARCOAL_WAX if stopping else L.BURGUNDY, lit=hover, foil=name in FOIL)
-    sx = border + int(H * (0.02 if narrow else 0.06)) - (sl.width - d) // 2
-    img.alpha_composite(sl, (sx, (H - sl.height) // 2))
-    # the label
-    x0 = sx + sl.width - (sl.width - d) // 2 + H * (0.02 if narrow else 0.06)
-    x1 = W - border - r * 0.4
-    cap = H * (0.36 if big else 0.44)
-    lab = L.fit(lambda z: L.engraved(text, z, lit=hover, tracking=z * (0.03 if narrow else 0.08)), int(x1 - x0), int((H - border * 2) * (0.62 if big else 0.86)), cap)
-    ly = int((H - lab.height) / 2 - (H * 0.07 if big else 0))
+        img.alpha_composite(L.feathers((W, H), 9 if big else 5, seed_of(name), m, S * 1.4, S * (3.6 if big else 2.4)))
+    narrow = w / h < 3.2
+    d = int(H * (0.8 if big else 0.7 if narrow else 0.78))
+    win = L.window(d, mount_for(name), lit=hover, dull=stopping)
+    wx = int(inset + H * (0.02 if narrow else 0.05)) - (win.width - d) // 2
+    img.alpha_composite(win, (wx, (H - win.height) // 2))
+    x0 = wx + win.width - (win.width - d) // 2 + H * (0.04 if narrow else 0.08)
+    x1 = W - inset - r * 0.3
+    cap = H * (0.4 if big else 0.46)
+    colour = L.STITCH if stopping else L.YELLOW
+    lab = L.fit(lambda z: L.stamped(text, z, colour, lit=hover, tracking=z * (0.02 if narrow else 0.07)),
+                int(x1 - x0), int((H - inset * 2) * (0.6 if big else 0.84)), cap)
     lx = int(x0 + (x1 - x0 - lab.width) / 2)
+    ly = int((H - lab.height) / 2)
     img.alpha_composite(lab, (lx, ly))
-    if big:
-        fw = min(lab.width * 0.9, x1 - x0)
-        L.flourish(img, lx + (lab.width - fw) / 2, lx + (lab.width + fw) / 2, ly + lab.height + H * 0.08,
-                   (L.GOLD_LIT if hover else L.GOLD_DEEP) + (255,), S * 0.8)
     return img.resize((w, h), Image.LANCZOS)
 
 
-# ------------------------------------------------------------------ wordmark, home, headers, badges, cards
-def wordmark(W, H, sub=True, lit=False):
-    out = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    xi = L.gilt('XI', L.font(L.F_SC, H * (0.62 if sub else 0.8)), lit=True, tracking=H * 0.04)
-    if xi.height > H * (0.5 if sub else 0.74):
-        xi = L.fit_h(xi, int(H * (0.5 if sub else 0.74)))
-    if xi.width > W * 0.9:
-        xi = L.fit_w(xi, int(W * 0.9))
-    y = int(H * 0.02) if sub else (H - xi.height) // 2
-    out.alpha_composite(L.shadow_of(xi, H * 0.02, 160, (14, 30, 16)), ((W - xi.width) // 2 + 2, y + 3))
-    out.alpha_composite(xi, ((W - xi.width) // 2, y))
-    if sub:
-        tag = L.gilt('Forever Offline', L.font(L.F_SCRIPT, H * 0.3), lit=lit)
-        if tag.width > W * 0.92:
-            tag = L.fit_w(tag, int(W * 0.92))
-        ty = int(H * 0.6)
-        out.alpha_composite(tag, ((W - tag.width) // 2, ty))
-    return out
-
-
+# ------------------------------------------------------------------ home, headers, badges, cards
 def make_home(size=None, hover=False, tile=False):
     w, h = size or size_of('logo_tile' if tile else 'home')
     W, H = w * S, h * S
-    r = int(min(W, H) * (0.1 if tile else 0.16))
-    img = L.masked(L.satin(W, H, L.BURGUNDY, lit=1.0 if hover else 0.0, seed=77 + tile), L.rounded((W, H), r))
-    border = max(S * 3, int(min(W, H) * 0.06))
-    img.alpha_composite(L.masked(L.gold_fill(W, H, lit=hover), L.ring_mask((W, H), r, border, max(S, border * 0.22))))
-    img.alpha_composite(L.masked(L.gold_fill(W, H, lit=hover), L.ring_mask((W, H), r, int(border * 1.7), max(1, border * 0.1))))
-    inner = L.rounded((W, H), r, int(border * 1.8))
+    r = int(min(W, H) * (0.1 if tile else 0.2))
+    m = L.rounded((W, H), r)
     if tile:
-        # two great rings embossed faintly into the satin behind the mark, and petals
-        em = L.emblem('feather', int(H * 1.1))
-        lay = Image.new('RGBA', em.size, L.GOLD_LIT + (0,))
-        lay.putalpha(em.point(lambda v: int(v * 0.1)))
-        img.alpha_composite(lay, ((W - em.width) // 2, int((H - em.height) / 2)))
-        img.alpha_composite(L.petals((W, H), 16, 5, inner, S * 2, S * 4.5, alpha=170))
-    elif hover:
-        img.alpha_composite(L.petals((W, H), 5, 9, inner, S * 1.2, S * 2.4))
-    mark = wordmark(int(W * 0.84), int(H * (0.74 if tile else 0.84)), sub=tile or H > 60 * S, lit=hover)
-    img.alpha_composite(mark, ((W - mark.width) // 2, (H - mark.height) // 2))
+        img = L.masked(L.sky(W, H, seed=5), m)
+        img.alpha_composite(L.feathers((W, H), 14, 5, m, S * 2, S * 4.5, alpha=200))
+        st = L.stitches((W, H), r, max(S * 3, H * 0.05), S * 5, S * 1.2, L.STITCH)
+        img.alpha_composite(st)
+    else:
+        img, _inset, r, m = plate(W, H, 'home', hover, rivets=False)
+        if hover:
+            img.alpha_composite(L.feathers((W, H), 5, 9, m, S * 1.2, S * 2.4))
+    xi = L.stamped('XI', H * (0.42 if tile else 0.56), L.YELLOW, lit=hover or tile, tracking=H * 0.04)
+    sub = tile or H > 60 * S
+    if sub:
+        tag = L.stamped('Forever Offline', H * 0.16, L.STITCH, lit=False, tracking=H * 0.01)
+        if tag.width > W * 0.86:
+            tag = L.fit_w(tag, int(W * 0.86))
+        total = xi.height + tag.height + H * 0.02
+        y = (H - total) / 2
+        img.alpha_composite(L.shadow_of(xi, H * 0.02, 170), (int((W - xi.width) / 2 + S), int(y + S * 2)))
+        img.alpha_composite(xi, (int((W - xi.width) / 2), int(y)))
+        img.alpha_composite(tag, (int((W - tag.width) / 2), int(y + xi.height + H * 0.02)))
+    else:
+        if xi.height > H * 0.7:
+            xi = L.fit_h(xi, int(H * 0.7))
+        img.alpha_composite(xi, ((W - xi.width) // 2, (H - xi.height) // 2))
     return img.resize((w, h), Image.LANCZOS)
 
 
 def make_header(name):
-    """A ribbon across the CO-OP page: burgundy satin with gold edges and the title in gold small caps."""
+    """A leather strap across the CO-OP page: stitched along both edges, a brass buckle at each end, the title stamped."""
     w, h = size_of(name, (452, 44))
     W, H = w * S, h * S
-    m = Image.new('L', (W, H), 0)
-    notch = H * 0.35
-    ImageDraw.Draw(m).polygon([(0, 0), (W - 1, 0), (W - 1 - notch, H / 2), (W - 1, H - 1), (0, H - 1), (notch, H / 2)], fill=255)
-    img = L.masked(L.satin(W, H, L.BURGUNDY, seed=seed_of(name)), m)
-    for y in (S * 2, H - S * 3):
-        ImageDraw.Draw(img).line([notch * 0.6, y, W - notch * 0.6, y], fill=L.GOLD + (255,), width=max(1, int(S * 0.9)))
-    t = L.gilt(CB.HEADERS[name], L.font(L.F_SC, H * 0.52), tracking=H * 0.08)
-    if t.width > W * 0.7:
-        t = L.fit_w(t, int(W * 0.7))
+    img, _inset, _r, _m = plate(W, H, name, rivets=False, r=int(H * 0.12))
+    for x in (H * 0.25, W - H * 0.25 - H * 0.5):
+        b = Image.new('RGBA', (int(H * 0.5), int(H * 0.8)), (0, 0, 0, 0))
+        bm = Image.new('L', b.size, 0)
+        ImageDraw.Draw(bm).rounded_rectangle((0, 0, b.width - 1, b.height - 1), radius=int(H * 0.08), outline=255,
+                                             width=max(2, int(H * 0.1)))
+        b.alpha_composite(L.masked(L.brass(b.width, b.height), bm))
+        img.alpha_composite(b, (int(x), int(H * 0.1)))
+    t = L.stamped(CB.HEADERS[name], H * 0.5, L.YELLOW, tracking=H * 0.06)
+    if t.width > W * 0.72:
+        t = L.fit_w(t, int(W * 0.72))
     img.alpha_composite(t, ((W - t.width) // 2, (H - t.height) // 2))
-    hs = int(H * 0.34)
-    for cx in ((W - t.width) / 2 - H * 0.5, (W + t.width) / 2 + H * 0.5):
-        lay = Image.new('RGBA', (hs, hs), L.GOLD + (0,))
-        lay.putalpha(L.emblem('feather', hs))
-        img.alpha_composite(lay, (int(cx - hs / 2), int(H / 2 - hs / 2)))
     return img.resize((w, h), Image.LANCZOS)
 
 
@@ -180,39 +161,44 @@ def make_badge(name):
     w, h = size_of('coop_badge_' + name, (96, 22))
     W, H = w * S, h * S
     m = L.rounded((W, H), H // 2)
-    img = L.masked(L.satin(W, H, colour), m)
-    img.alpha_composite(L.masked(L.gold_fill(W, H), L.ring_mask((W, H), H // 2, 0, S * 1.4)))
-    t = L.text_layer(text, L.font(L.F_SC, H * 0.66), (255, 246, 228, 255), tracking=H * 0.05)
+    img = L.masked(L.leather(W, H, colour, lit=0.6, seed=seed_of(name)), m)
+    img.alpha_composite(L.masked(L.brass(W, H), L.ring_mask((W, H), H // 2, 0, S * 1.4)))
+    t = L.text_layer(text, L.font(L.F_DISPLAY, H * 0.6), (255, 246, 222, 255), tracking=H * 0.04)
     limit = W - S * 10
     if t.width > limit:
         t = t.resize((limit, int(t.height * max(0.8, limit / t.width))), Image.LANCZOS)
-    img.alpha_composite(L.shadow_of(t, S, 200, (10, 26, 12)), ((W - t.width) // 2 + S // 2, (H - t.height) // 2 + S // 2))
+    img.alpha_composite(L.shadow_of(t, S, 200, (20, 10, 4)), ((W - t.width) // 2 + S // 2, (H - t.height) // 2 + S // 2))
     img.alpha_composite(t, ((W - t.width) // 2, (H - t.height) // 2))
     return img.resize((w, h), Image.LANCZOS)
 
 
 def make_card(key, hover=False):
-    """A HARDCORE menu card as a tall invitation: a large seal, the mode's name, a line of the vows in script."""
+    """A HARDCORE menu card as a stable tag: leather, a brass grommet at the top, a big window with the mode's mount, the
+    mode's name stamped in yellow and a line under it."""
     title = CB.CARDS[key][0]
     w, h = CB.CARD
     W, H = w * S, h * S
-    img, border, r, card_m = plate(W, H, 'card' + key, hover, stopping=(key == 'silver'), r=int(W * 0.08))
+    stopping = key == 'silver'
+    img, inset, r, m = plate(W, H, 'card' + key, hover, stopping, r=int(W * 0.1))
     if hover:
-        img.alpha_composite(L.petals((W, H), 16, seed_of(key), card_m, S * 2, S * 5))
-    sl = L.seal(int(W * 0.56), CARDS[key], seed_of(key), L.CHARCOAL_WAX if key == 'silver' else L.BURGUNDY,
-                lit=hover, foil=(key != 'silver'))
-    img.alpha_composite(sl, ((W - sl.width) // 2, int(H * 0.36 - sl.height / 2)))
-    t = L.fit(lambda z: L.engraved(title, z, lit=hover, tracking=z * 0.18), W - 2 * border - S * 8, H * 0.12, H * 0.1)
-    ty = int(H * 0.64)
+        img.alpha_composite(L.feathers((W, H), 16, seed_of(key), m, S * 2, S * 5))
+    g = int(W * 0.12)
+    gm = Image.new('L', (g, g), 0)
+    ImageDraw.Draw(gm).ellipse((0, 0, g - 1, g - 1), outline=255, width=max(2, int(g * 0.22)))
+    hole = Image.new('RGBA', (g, g), (0, 0, 0, 0))
+    ImageDraw.Draw(hole).ellipse((g * 0.2, g * 0.2, g * 0.8, g * 0.8), fill=(16, 8, 2, 255))
+    hole.alpha_composite(L.masked(L.brass(g, g, hover), gm))
+    img.alpha_composite(hole, ((W - g) // 2, int(H * 0.04)))
+    d = int(W * 0.66)
+    win = L.window(d, CARDS[key], lit=hover, dull=stopping and not hover)
+    img.alpha_composite(win, ((W - win.width) // 2, int(H * 0.38 - win.height / 2)))
+    t = L.fit(lambda z: L.stamped(title, z, L.YELLOW, lit=hover, tracking=z * 0.14), W - 2 * inset - S * 8, H * 0.12, H * 0.1)
+    ty = int(H * 0.68)
     img.alpha_composite(t, ((W - t.width) // 2, ty))
-    L.flourish(img, W * 0.2, W * 0.8, ty + t.height + H * 0.03, (L.GOLD_LIT if hover else L.GOLD_DEEP) + (255,), S * 0.9)
-    room = W - 2 * (border + r * 0.4) - S * 6
-    longest = max(CARD_LINES.values(), key=len)
-    tsize = H * 0.07
-    while L.script(longest, tsize).width > room and tsize > 8:
-        tsize *= 0.95
-    s = L.script(CARD_LINES[key], tsize, L.WINE_INK)
-    img.alpha_composite(s, ((W - s.width) // 2, int(H * 0.82)))
+    room = W - 2 * inset - S * 10
+    s = L.fit(lambda z: L.text_layer(CARD_LINES[key], L.font(L.F_DISPLAY, z), L.STITCH + (255,)), room, H * 0.07, H * 0.055)
+    img.alpha_composite(L.shadow_of(s, S, 200, (20, 10, 4)), ((W - s.width) // 2 + S // 2, int(H * 0.83) + S // 2))
+    img.alpha_composite(s, ((W - s.width) // 2, int(H * 0.83)))
     return img.resize((w, h), Image.LANCZOS)
 
 
@@ -255,10 +241,10 @@ if __name__ == '__main__':
     only = None
     if '--only' in args:
         i = args.index('--only')
-        only = args[i + 1].split(',')
+        only = set(args[i + 1].split(','))
         del args[i:i + 2]
     out_dir = args[0] if args else os.path.join(KIT, 'assets', 'press', 'plume-ui')
     build_all(out_dir, only)
     if sheet_path:
-        CB.contact_sheet(out_dir, sheet_path, bg=(24, 46, 28))
-    print('ok:', len([n for n in os.listdir(out_dir) if n.endswith('.png')]), 'pictures in', out_dir)
+        CB.contact_sheet(out_dir, sheet_path, bg=(18, 42, 66))
+    print('ok:', len(os.listdir(out_dir)), 'pictures in', out_dir)

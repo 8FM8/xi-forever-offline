@@ -1,23 +1,19 @@
-"""The Play page's banners for the Plume de Chocobo theme: a chocobo stable's trail book. Saved as
-assets\\press\\plume_NN_<name>__theme-plume.jpg (1400 x 560, 2.5 : 1), shown only while the theme is worn.
-A copy of vows_banners.py with chocobo_lib.py's materials (2026-11-29).
+"""The Play page's banners for the Plume de Chocobo theme. Saved as assets\\press\\plume_NN_<name>__theme-plume.jpg
+(1400 x 560, 2.5 : 1), shown only while the theme is worn. Second version, 2026-11-29: the mounts are the banners.
 
-Usage:  python chocobo_banners.py [OUTDIR] [--sheet FILE] [--photos DIR] [names]
+Usage:  python chocobo_banners.py [OUTDIR] [--sheet FILE] [names]
         OUTDIR defaults to  ..\\..\\assets\\press
-        --photos defaults to  art-src  (PLUME_PHOTOS overrides it); art-src\\newart is looked in too. A page with none
-        of its pictures is skipped; the title card and the license need none.
 
 Pages:
-  00 title     drawn in code: "Plume de Chocobo", the song's title card (music by JØ and NOX)
-  01 stables   the official FFXI chocobo concept art and a chocobo mount in game
-  02 mounts    four mounts in game: Red Raptor, Wivre, Golden Bomb and the November campaign mount
-  03 license   drawn in code: a Chocobo License, as the key item
+  00 title     an open sky over the hills, the chocobo in a great brass window, the song's saddle tag (JØ and NOX)
+  01 stables   the stable wall: the chocobo concept art and a chocobo in game, framed and named
+  02 mounts    four mounts looking out of brass windows over the hills, a nameplate under each
+  03 ride      a chocobo ride in game across the whole page, a line in a leather tag
+  04 license   a Chocobo License as a stitched leather tag with the bearer's window
 
-The pictures are official FINAL FANTASY XI art and in-game pictures (c) SQUARE ENIX, framed like prints. No chocobo
-is drawn here: frames, medallions, lettering, the title card and the license are drawn in code (chocobo_lib.py).
-Needs Pillow + numpy."""
+Every mount is official FINAL FANTASY XI art or an in-game picture (c) SQUARE ENIX (chocobo_lib.MOUNTS). Nothing living
+is drawn here: sky, hills, wood, leather, brass and lettering are drawn in code (chocobo_lib.py). Needs Pillow + numpy."""
 import os
-import random
 import sys
 
 from PIL import Image, ImageDraw, ImageFilter
@@ -28,248 +24,198 @@ KIT = L.KIT
 OUT_W, OUT_H = 1400, 560
 S = 2
 W, H = OUT_W * S, OUT_H * S
-PHOTOS = os.environ.get('PLUME_PHOTOS', L.SRC)
-EXTS = ('.png', '.jpg', '.jpeg', '.bmp', '.webp')
-
-# name: (kind, [(photo file stem, crop, caption)], script title, small-caps line, last line)
-#   crop 'sketch': the concept art sheet, cut to the finished drawing on its right;  'full': the whole picture
-PAGES = {
-    '00_title': ('invitation', [], '', '', ''),
-    '01_stables': ('prints', [('ff11-chocobo', 'sketch', 'Chocobo'), ('Chocobo_mount', 'full', 'On the road')],
-                   'The Stables', 'CHOCOBO STABLES', 'Saddle up, the road is waiting'),
-    '02_mounts': ('prints', [('Login_Campain_Reward_-_Red_Raptor_Mount', 'full', 'Red Raptor'),
-                             ('Wivre_Mount', 'full', 'Wivre'), ('Golden_Bomb_Mount', 'full', 'Golden Bomb'),
-                             ('November_Login_Campaign_Mount', 'full', 'Into the hills')],
-                  'Mounts', "MOUNTS OF VANA'DIEL", 'Every road is shorter with a friend beneath you'),
-    '03_license': ('certificate', [], '', '', ''),
-}
-SKETCH_CROP = (0.3, 0.0, 1.0, 1.0)
 
 
-# ------------------------------------------------------------------ photos
-def photo_files():
-    found = {}
-    for folder in (os.path.join(PHOTOS, 'newart'), PHOTOS):
-        if os.path.isdir(folder):
-            for n in os.listdir(folder):
-                if n.lower().endswith(EXTS):
-                    found[os.path.splitext(n)[0].lower()] = os.path.join(folder, n)
-    return found
+def tag(w, h, seed, colour=L.LEATHER):
+    """A stitched leather panel with a rivet in each corner (for text)."""
+    r = int(min(w, h) * 0.08)
+    m = L.rounded((w, h), r)
+    img = L.masked(L.leather(w, h, colour, seed=seed), m)
+    edge = Image.new('RGBA', (w, h), (30, 14, 4, 0))
+    edge.putalpha(L.ring_mask((w, h), r, 0, S * 3).point(lambda v: int(v * 0.8)))
+    img.alpha_composite(edge)
+    inset = S * 12
+    img.alpha_composite(L.stitches((w, h), r, inset, S * 9, S * 2, L.STITCH))
+    rv = L.rivet(S * 9)
+    for x, y in ((inset * 0.5, inset * 0.5), (w - inset * 0.5, inset * 0.5), (inset * 0.5, h - inset * 0.5),
+                 (w - inset * 0.5, h - inset * 0.5)):
+        img.alpha_composite(rv, (int(x - rv.width / 2 + (r * 0.25 if x < w / 2 else -r * 0.25)), int(y - rv.height / 2)))
+    out = Image.new('RGBA', (w + S * 30, h + S * 30), (0, 0, 0, 0))
+    out.alpha_composite(L.shadow_of(Image.merge('RGBA', [m] * 4), S * 10, 160), (S * 18, S * 22))
+    out.alpha_composite(img, (S * 10, S * 10))
+    return out, S * 10
 
 
-def load_photo(stem, crop):
-    path = photo_files().get(stem.lower())
-    if not path:
-        return None
-    im = Image.open(path).convert('RGB')
-    w, h = im.size
-    if crop == 'sketch':
-        x0, y0, x1, y1 = SKETCH_CROP
-        im = im.crop((int(w * x0), int(h * y0), int(w * x1), int(h * y1)))
-    return im
-
-
-def print_frame(pic, fw, fh, angle, caption=''):
-    """A picture as a print: cropped to fill, a white border (deeper at the foot, with a caption in script), gold photo
-    corners, a soft shadow, a slight tilt."""
-    pic = L.cover(pic, fw, fh)
-    pic = pic.filter(ImageFilter.UnsharpMask(radius=2, percent=60, threshold=2))
-    b = int(min(fw, fh) * 0.05)
-    foot = int(fh * 0.2) if caption else b
-    card = Image.new('RGBA', (fw + b * 2, fh + b + foot), (252, 250, 244, 255))
-    card.paste(pic, (b, b))
-    d = ImageDraw.Draw(card)
-    d.rectangle((b - 1, b - 1, b + fw, b + fh), outline=(210, 200, 186, 255), width=1)
-    if caption:
-        t = L.script(caption, foot * 0.62, L.WINE_INK)
-        if t.width > fw:
-            t = L.fit_w(t, fw)
-        card.alpha_composite(t, ((card.width - t.width) // 2, b + fh + (foot - t.height) // 2))
-    corner = int(min(fw, fh) * 0.12)
-    m = Image.new('L', card.size, 0)
-    md = ImageDraw.Draw(m)
-    cw, ch = card.size
-    for (x, y, sx, sy) in ((0, 0, 1, 1), (cw - 1, 0, -1, 1), (0, ch - 1, 1, -1), (cw - 1, ch - 1, -1, -1)):
-        md.polygon([(x, y), (x + sx * corner, y), (x, y + sy * corner)], fill=255)
-    card.alpha_composite(L.masked(L.gold_fill(*card.size), m))
-    out = card.rotate(angle, Image.BICUBIC, expand=True)
-    pad = int(min(fw, fh) * 0.08)
-    canvas = Image.new('RGBA', (out.width + pad * 2, out.height + pad * 2), (0, 0, 0, 0))
-    canvas.alpha_composite(L.shadow_of(out, pad * 0.5, 140, (20, 30, 14)), (pad + pad // 3, pad + pad // 2))
-    canvas.alpha_composite(out, (pad, pad))
-    return canvas
-
-
-# ------------------------------------------------------------------ the page
-def album_page(seed):
-    img = L.card_stock(W, H, seed)
-    # a satin ribbon down one edge of the album and a gold rule round the page
-    rib = L.masked(L.satin(W, H, L.BURGUNDY, seed=seed), _band())
-    img.alpha_composite(rib)
-    img.alpha_composite(L.masked(L.gold_fill(W, H), L.ring_mask((W, H), S * 10, S * 14, S * 2)))
-    img.alpha_composite(L.lace_edge((W, H), S * 10, S * 20, S * 5, (255, 255, 255, 200)))
-    return img
-
-
-def _band():
-    m = Image.new('L', (W, H), 0)
-    ImageDraw.Draw(m).rectangle((0, 0, W, S * 10), fill=255)
-    ImageDraw.Draw(m).rectangle((0, H - S * 10, W, H), fill=255)
-    return m
-
-
-def text_block(title, line, last, width, lit=False):
-    """Script title, small-caps line, a flourish, an italic-ish last line, centred in `width`."""
-    parts = []
-    t = L.script(title, H * 0.2, L.WINE_INK)
-    if t.width > width:
-        t = L.fit_w(t, width)
-    parts.append((t, H * 0.02))
-    s = L.gilt(line, L.font(L.F_SC, H * 0.06), tracking=H * 0.012)
-    if s.width > width:
-        s = L.fit_w(s, width)
-    parts.append((s, H * 0.06))
-    parts.append(('rule', H * 0.05))
-    if last:
-        e = L.text_layer(last, L.font(L.F_SC_SEMI, H * 0.048), L.WINE_INK + (255,), tracking=H * 0.004)
-        if e.width > width:
-            e = L.fit_w(e, width)
-        parts.append((e, 0))
-    hgt = sum((p.height if p != 'rule' else int(H * 0.02)) + g for p, g in parts)
-    out = Image.new('RGBA', (width, int(hgt) + 4), (0, 0, 0, 0))
-    y = 0
-    for p, g in parts:
-        if p == 'rule':
-            L.flourish(out, width * 0.2, width * 0.8, y + H * 0.01, L.GOLD_DEEP + (255,), S * 1.2)
-            y += int(H * 0.02 + g)
+def stack(img, layers, cx, y, gap):
+    for layer in layers:
+        if layer is None:
+            y += gap
             continue
-        out.alpha_composite(p, ((width - p.width) // 2, int(y)))
-        y += p.height + g
+        img.alpha_composite(layer, (int(cx - layer.width / 2), int(y)))
+        y += layer.height + gap
+    return y
+
+
+def centred(img, layers, cx, top, bottom, gap):
+    """stack(), placed so the block sits in the middle between top and bottom."""
+    total = sum((gap if l is None else l.height + gap) for l in layers) - gap
+    return stack(img, layers, cx, top + max(0, (bottom - top - total) / 2), gap)
+
+
+def words(text, size, colour=L.STITCH):
+    t = L.text_layer(text, L.font(L.F_DISPLAY, size), colour + (255,), tracking=size * 0.03)
+    out = Image.new('RGBA', (t.width + S * 4, t.height + S * 4), (0, 0, 0, 0))
+    out.alpha_composite(L.shadow_of(t, S * 2, 200, (20, 10, 4)), (S * 2, S * 3))
+    out.alpha_composite(t, (0, 0))
     return out
 
 
-def page_prints(name, spec, flip):
-    """Two to four prints laid across the page, the text on the other side."""
-    kind, wants, title, line, last = spec
-    seed = sum(map(ord, name))
-    img = album_page(seed)
-    pics = [(load_photo(stem, crop), cap) for stem, crop, cap in wants]
-    pics = [(p, c) for p, c in pics if p is not None]
-    if not pics:
-        return None
-    area_x0, area_x1 = (W * 0.03, W * 0.62) if not flip else (W * 0.38, W * 0.97)
-    n = len(pics)
-    gap = W * 0.012
-    fw = int((area_x1 - area_x0 - gap * (n - 1)) / n * (0.92 if n > 2 else 0.9))
-    fh = int(fw * 0.76)
-    if fh > H * 0.6:
-        fh = int(H * 0.6)
-        fw = int(fh / 0.76)
-    angles = [-2.6, 1.8, -1.4, 2.2]
-    prints = [print_frame(p, fw, fh, angles[i % 4] * (1 if not flip else -1), cap) for i, (p, cap) in enumerate(pics)]
-    total = sum(p.width for p in prints) - int(fw * 0.06) * (n - 1)
-    x = area_x0 + (area_x1 - area_x0 - total) / 2
-    for i, pr in enumerate(prints):
-        dy = (H * 0.035) * (1 if i % 2 else -1)
-        img.alpha_composite(pr, (int(x), int((H - pr.height) / 2 + dy)))
-        x += pr.width - int(fw * 0.06)
-    tw = int(W * 0.31)
-    tb = text_block(title, line, last, tw)
-    tx = int(W * 0.655) if not flip else int(W * 0.035)
-    sl = L.seal(int(H * 0.15), 'feather', seed, foil=True)
-    top = int((H - tb.height - sl.height * 0.8) / 2)
-    img.alpha_composite(sl, (tx + (tw - sl.width) // 2, top))
-    img.alpha_composite(tb, (tx, top + int(sl.height * 0.8)))
+def nameplate(text, w):
+    """A small brass plate with the mount's name pressed in it."""
+    h = int(w * 0.2)
+    m = L.rounded((w, h), int(h * 0.3))
+    img = L.masked(L.brass(w, h), m)
+    ImageDraw.Draw(img).rounded_rectangle((S * 2, S * 2, w - S * 3, h - S * 3), radius=int(h * 0.25),
+                                          outline=(120, 84, 30, 255), width=S)
+    t = L.fit(lambda z: L.text_layer(text, L.font(L.F_DISPLAY, z), (70, 44, 14, 255), tracking=z * 0.04), w * 0.84, h * 0.7, h * 0.6)
+    img.alpha_composite(t, ((w - t.width) // 2, (h - t.height) // 2))
+    out = Image.new('RGBA', (w + S * 10, h + S * 10), (0, 0, 0, 0))
+    out.alpha_composite(L.shadow_of(img, S * 3, 170), (S * 4, S * 6))
+    out.alpha_composite(img, (S * 2, S * 2))
+    return out
+
+
+def frame_photo(pic, fw, fh):
+    """A picture in a deep wooden frame with a brass inner lip, hung on the wall."""
+    b = int(min(fw, fh) * 0.07)
+    out = Image.new('RGBA', (fw + S * 24, fh + S * 24), (0, 0, 0, 0))
+    m = Image.new('L', (fw, fh), 255)
+    out.alpha_composite(L.shadow_of(Image.merge('RGBA', [m] * 4), S * 10, 190), (S * 16, S * 20))
+    fr = L.leather(fw, fh, (96, 60, 32), seed=fw)
+    ImageDraw.Draw(fr).rectangle((0, 0, fw - 1, fh - 1), outline=(40, 22, 8, 255), width=S * 2)
+    inner = L.cover(pic.convert('RGB'), fw - b * 2, fh - b * 2).convert('RGBA')
+    fr.alpha_composite(inner, (b, b))
+    lip = Image.new('L', (fw, fh), 0)
+    ImageDraw.Draw(lip).rectangle((b - S * 3, b - S * 3, fw - b + S * 2, fh - b + S * 2), outline=255, width=S * 3)
+    fr.alpha_composite(L.masked(L.brass(fw, fh), lip))
+    out.alpha_composite(fr, (S * 6, S * 6))
+    return out
+
+
+# ------------------------------------------------------------------ the pages
+def page_title():
+    img = L.sky(W, H, seed=11)
+    img.alpha_composite(L.feathers((W, H), 34, 3, None, S * 5, S * 11, alpha=210))
+    d = int(H * 0.78)
+    win = L.window(d, 'chocobo_art')
+    img.alpha_composite(win, (int(W * 0.05), (H - win.height) // 2))
+    t, pad = tag(int(W * 0.5), int(H * 0.72), 12)
+    tx, ty = int(W * 0.46), int((H - t.height) / 2)
+    img.alpha_composite(t, (tx, ty))
+    cx = tx + t.width / 2
+    big = L.fit(lambda z: L.stamped('PLUME DE CHOCOBO', z, L.YELLOW, tracking=z * 0.05), W * 0.44, H * 0.2, H * 0.13)
+    centred(img, [words('Les Ailes de l’Envol', H * 0.06), big, None,
+                  words('a mount theme for the roads of Vana’diel', H * 0.042),
+                  words('music by JØ and NOX', H * 0.042), None,
+                  L.stamped('XI: Forever Offline', H * 0.06, L.YELLOW)], cx, ty + pad, ty + t.height - pad, H * 0.022)
     return img
 
 
-def page_invitation():
-    """The title card: the song's name on golden down, a green satin band, falling feathers, a big feather medallion."""
-    img = L.card_stock(W, H, 11)
-    img.alpha_composite(L.masked(L.satin(W, H, L.BURGUNDY, seed=11), _band()))
-    img.alpha_composite(L.masked(L.gold_fill(W, H), L.ring_mask((W, H), S * 10, S * 14, S * 2)))
-    img.alpha_composite(L.masked(L.gold_fill(W, H), L.ring_mask((W, H), S * 10, S * 22, S)))
-    img.alpha_composite(L.petals((W, H), 46, 3, None, S * 5, S * 11, alpha=210))
-    sl = L.seal(int(H * 0.5), 'feather', 7, foil=True)
-    img.alpha_composite(sl, (int(W * 0.06), (H - sl.height) // 2))
-    cx = W * 0.62
-    y = H * 0.1
-    for layer, gap in (
-            (L.script('Les Ailes de l’Envol', H * 0.1), H * 0.03),
-            (L.gilt('PLUME DE CHOCOBO', L.font(L.F_SC, H * 0.15), tracking=H * 0.02), H * 0.02),
-            ('rule', H * 0.05),
-            (L.text_layer('a mount theme for the roads of Vana’diel', L.font(L.F_SC_SEMI, H * 0.05), L.WINE_INK + (255,)), H * 0.02),
-            (L.text_layer('music by JØ and NOX', L.font(L.F_SC_SEMI, H * 0.05), L.WINE_INK + (255,)), H * 0.06),
-            (L.script('XI: Forever Offline', H * 0.09, L.GOLD_DEEP), 0)):
-        if layer == 'rule':
-            L.flourish(img, cx - W * 0.17, cx + W * 0.17, y, L.GOLD_DEEP + (255,), S * 1.5)
-            y += gap
-            continue
-        if layer.width > W * 0.5:
-            layer = L.fit_w(layer, int(W * 0.5))
-        img.alpha_composite(layer, (int(cx - layer.width / 2), int(y)))
-        y += layer.height + gap
+def page_stables():
+    img = L.planks(W, H, seed=21)
+    shade = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(shade).rectangle((0, 0, W, H * 0.06), fill=(20, 10, 2, 120))
+    img.alpha_composite(shade)
+    fh = int(H * 0.58)
+    art = L.mount_photo('chocobo_art')
+    art = art.crop((int(art.width * 0.3), 0, art.width, art.height))
+    x = int(W * 0.04)
+    for pic, name, fwid in ((art, 'Chocobo', int(fh * 0.95)), (L.mount_photo('chocobo'), 'On the road', int(fh * 1.3))):
+        fr = frame_photo(pic, fwid, fh)
+        img.alpha_composite(fr, (x, int(H * 0.1)))
+        np_ = nameplate(name, int(W * 0.13))
+        img.alpha_composite(np_, (int(x + (fr.width - np_.width) / 2), int(H * 0.1 + fr.height + H * 0.01)))
+        x += fr.width + int(W * 0.02)
+    t, pad = tag(int(W * 0.27), int(H * 0.62), 23)
+    tx = int(W * 0.965 - t.width)
+    ty = int((H - t.height) / 2)
+    img.alpha_composite(t, (tx, ty))
+    centred(img, [L.fit(lambda z: L.stamped('THE STABLES', z, L.YELLOW, tracking=z * 0.06), W * 0.23, H * 0.14, H * 0.11), None,
+                  words('Every chocobo in Vana’diel', H * 0.04), words('starts at a stable door.', H * 0.04), None,
+                  words('Saddle up:', H * 0.04), words('the road is waiting.', H * 0.04)],
+            tx + t.width / 2, ty + pad, ty + t.height - pad, H * 0.018)
     return img
 
 
-def page_certificate():
-    img = L.card_stock(W, H, 23)
-    img.alpha_composite(L.masked(L.satin(W, H, L.BURGUNDY, seed=23), _band()))
-    # a certificate on the page: a cream sheet with a double gold border and a laurel watermark
-    cw, ch = int(W * 0.7), int(H * 0.8)
-    sheet = L.card_stock(cw, ch, 24)
-    sheet.alpha_composite(L.masked(L.gold_fill(cw, ch), L.ring_mask((cw, ch), S * 4, S * 8, S * 2)))
-    sheet.alpha_composite(L.masked(L.gold_fill(cw, ch), L.ring_mask((cw, ch), S * 4, S * 14, S)))
-    wm = L.emblem('tracks', int(ch * 0.8))
-    lay = Image.new('RGBA', wm.size, L.GOLD + (0,))
-    lay.putalpha(wm.point(lambda v: int(v * 0.12)))
-    sheet.alpha_composite(lay, ((cw - wm.width) // 2, (ch - wm.height) // 2))
-    y = ch * 0.1
-    for layer, gap in (
-            (L.gilt('CHOCOBO LICENSE', L.font(L.F_SC, ch * 0.1), tracking=ch * 0.015), ch * 0.04),
-            (L.script('This is to certify that', ch * 0.08), ch * 0.05),
-            ('line', ch * 0.06),
-            (L.script('may ride the chocobos of Vana’diel', ch * 0.07), ch * 0.04),
-            ('line', ch * 0.08),
-            (L.text_layer('issued by the Chocobo Stables of San d’Oria, Bastok and Windurst',
-                          L.font(L.F_SC_SEMI, ch * 0.05), L.WINE_INK + (255,)), 0)):
-        if layer == 'line':
-            d = ImageDraw.Draw(sheet)
-            d.line([cw * 0.25, y + ch * 0.03, cw * 0.75, y + ch * 0.03], fill=L.WINE_INK + (200,), width=S)
-            y += ch * 0.03 + gap
-            continue
-        if layer.width > cw * 0.84:
-            layer = L.fit_w(layer, int(cw * 0.84))
-        sheet.alpha_composite(layer, (int((cw - layer.width) / 2), int(y)))
-        y += layer.height + gap
-    sheet = sheet.rotate(-1.2, Image.BICUBIC, expand=True)
-    img.alpha_composite(L.shadow_of(sheet, S * 10, 130, (20, 30, 14)), (int((W - sheet.width) / 2) + S * 6, int((H - sheet.height) / 2) + S * 8))
-    img.alpha_composite(sheet, (int((W - sheet.width) / 2), int((H - sheet.height) / 2)))
-    # the stable master's seal on the corner
-    sl = L.seal(int(H * 0.3), 'feather', 29, foil=True)
-    img.alpha_composite(sl, (int(W * 0.79), int(H * 0.58)))
+def page_mounts():
+    img = L.sky(W, H, seed=31)
+    head = L.fit(lambda z: L.stamped("MOUNTS OF VANA'DIEL", z, L.YELLOW, tracking=z * 0.06), W * 0.6, H * 0.14, H * 0.11)
+    img.alpha_composite(L.shadow_of(head, S * 6, 200, (10, 20, 40)), ((W - head.width) // 2 + S * 3, int(H * 0.05) + S * 4))
+    img.alpha_composite(head, ((W - head.width) // 2, int(H * 0.05)))
+    keys = ['raptor', 'wivre', 'bomb', 'crawler']
+    d = int(W * 0.2)
+    gap = (W - d * 4) / 5
+    for i, k in enumerate(keys):
+        win = L.window(d, k, zoom=1.0)
+        x = int(gap + i * (d + gap) - (win.width - d) / 2)
+        y = int(H * 0.25 + (i % 2) * H * 0.04)
+        img.alpha_composite(win, (x, y))
+        np_ = nameplate(L.MOUNT_NAMES[k], int(d * 0.8))
+        img.alpha_composite(np_, (int(x + (win.width - np_.width) / 2), y + win.height - S * 6))
     return img
+
+
+def page_ride():
+    pic = L.mount_photo('chocobo')
+    img = L.cover(pic, W, H, 0.6, 0.5).convert('RGBA')
+    fade = Image.new('L', (W, H), 0)
+    fd = ImageDraw.Draw(fade)
+    for x in range(int(W * 0.55)):
+        fd.line([x, 0, x, H], fill=int(200 * (1 - x / (W * 0.55)) ** 1.4))
+    dark = Image.new('RGBA', (W, H), (14, 34, 54, 0))
+    dark.putalpha(fade)
+    img.alpha_composite(dark)
+    img.alpha_composite(L.feathers((W, H), 18, 41, None, S * 5, S * 10, alpha=200))
+    t, pad = tag(int(W * 0.38), int(H * 0.5), 42)
+    tx, ty = int(W * 0.04), int((H - t.height) / 2)
+    img.alpha_composite(t, (tx, ty))
+    centred(img, [L.fit(lambda z: L.stamped('RIDE ON', z, L.YELLOW, tracking=z * 0.08), W * 0.3, H * 0.14, H * 0.12), None,
+                  words('Every road is shorter', H * 0.046), words('with a friend beneath you.', H * 0.046)],
+            tx + t.width / 2, ty + pad, ty + t.height - pad, H * 0.02)
+    return img
+
+
+def page_license():
+    img = L.planks(W, H, seed=51, colour=(104, 68, 40))
+    t, pad = tag(int(W * 0.72), int(H * 0.78), 52, colour=(176, 116, 62))
+    tx, ty = int((W - t.width) / 2), int((H - t.height) / 2)
+    img.alpha_composite(t, (tx, ty))
+    d = int(H * 0.46)
+    win = L.window(d, 'chocobo')
+    img.alpha_composite(win, (tx + pad + int(W * 0.04), int(ty + (t.height - win.height) / 2)))
+    cx = tx + pad + W * 0.04 + win.width + (t.width - pad * 2 - W * 0.04 - win.width) / 2
+    y = stack(img, [L.fit(lambda z: L.stamped('CHOCOBO LICENSE', z, L.YELLOW, tracking=z * 0.06), W * 0.4, H * 0.13, H * 0.11),
+                    None, words('The bearer may ride the chocobos of Vana’diel', H * 0.036)],
+              cx, ty + pad + H * 0.1, H * 0.03)
+    dd = ImageDraw.Draw(img)
+    for k in range(2):
+        yy = y + H * 0.06 + k * H * 0.1
+        dd.line([cx - W * 0.17, yy, cx + W * 0.17, yy], fill=L.STITCH + (220,), width=S * 2)
+    stack(img, [words('Chocobo Stables of San d’Oria · Bastok · Windurst', H * 0.03)], cx, y + H * 0.26, 0)
+    return img
+
+
+PAGES = {'00_title': page_title, '01_stables': page_stables, '02_mounts': page_mounts, '03_ride': page_ride,
+         '04_license': page_license}
 
 
 def build(out, names=None):
     made = []
-    flip = False
-    for name, spec in PAGES.items():
+    for name, fn in PAGES.items():
         if names and name not in names and name.split('_', 1)[1] not in names:
             continue
-        kind = spec[0]
-        if kind == 'invitation':
-            img = page_invitation()
-        elif kind == 'certificate':
-            img = page_certificate()
-        else:
-            img = page_prints(name, spec, flip)
-            flip = not flip
-            if img is None:
-                print('skipped', name, '(none of its pictures are in', PHOTOS + ')')
-                continue
         path = os.path.join(out, 'plume_%s__theme-plume.jpg' % name)
-        img.convert('RGB').resize((OUT_W, OUT_H), Image.LANCZOS).save(path, quality=90)
+        fn().convert('RGB').resize((OUT_W, OUT_H), Image.LANCZOS).save(path, quality=90)
         made.append(path)
         print(os.path.basename(path))
     return made
@@ -279,7 +225,7 @@ def sheet_of(paths, path):
     th = [Image.open(p).resize((700, 280), Image.LANCZOS) for p in paths]
     cols = 2
     rows = (len(th) + cols - 1) // cols
-    sheet = Image.new('RGB', (cols * 710 + 10, rows * 290 + 10), (24, 46, 28))
+    sheet = Image.new('RGB', (cols * 710 + 10, rows * 290 + 10), (18, 42, 66))
     for i, t in enumerate(th):
         sheet.paste(t, (10 + (i % cols) * 710, 10 + (i // cols) * 290))
     sheet.save(path, quality=88)
@@ -292,11 +238,7 @@ if __name__ == '__main__':
         i = args.index('--sheet')
         sheet_path = args[i + 1]
         del args[i:i + 2]
-    if '--photos' in args:
-        i = args.index('--photos')
-        PHOTOS = args[i + 1]
-        del args[i:i + 2]
-    out_dir = args[0] if args and not args[0].startswith(('0', '1')) and os.path.isdir(args[0]) else os.path.join(KIT, 'assets', 'press')
+    out_dir = args[0] if args and os.path.isdir(args[0]) else os.path.join(KIT, 'assets', 'press')
     names = [a for a in args if a != out_dir] or None
     paths = build(out_dir, names)
     if sheet_path and paths:
