@@ -273,7 +273,8 @@ do
         function e:getObjType() return isSquad and xi.objType.TRUST or xi.objType.PC end
         function e:getLocalVar(k) return (k == 'SQUAD_ID' and isSquad) and 7 or 0 end
         function e:getMaster() return owner end
-        function e:getMerit(m) return isSquad and 0 or 4 end
+        -- (squad ability checks) getMerit answers for a squad mate itself (the C++ binding: the owner's upgrades for the mate's job)
+        function e:getMerit(m) if isSquad then return owner:getMerit(m) end return 4 end
         function e:getWeaponSkillType() return xi.skill.MARKSMANSHIP end
         function e:hasItem() return hasCards end
         function e:addStatusEffect(id, p) self.added[#self.added + 1] = { id = id, p = p } end
@@ -294,7 +295,11 @@ do
 
     local src = readAll(SERVER_ROOT .. '/scripts/globals/job_utils/corsair.lua') or ''
     check(src:find('if not isSquadMate(actor) and not actor:delItem(data.cardAmmo, 1) then', 1, true), 'no card is taken from a squad Corsair')
-    check(select(2, src:gsub(':getMerit%(', '')) == 2, 'every merit goes through meritOf (the only getMerit calls are inside it)')
+    check(select(2, src:gsub(':getMerit%(', '')) == 1, 'every merit goes through meritOf (the only getMerit call is inside it)')
+    local lb = readAll(SERVER_ROOT .. '/src/map/lua/lua_base_entity.cpp') or ''
+    local gm = lb:match('auto CLuaBaseEntity::getMerit%(uint16 merit%) %-> int32(.-)\n}\n') or ''
+    check(gm:find('IsSquadMate(m_PBaseEntity)', 1, true) and gm:find('GetMeritValueFor(static_cast<xi::Merit>(merit), PMate)', 1, true),
+        'getMerit (C++): a squad mate gets its owner\'s merits for its own job and level')
 end
 
 -- ================================================================= the editor

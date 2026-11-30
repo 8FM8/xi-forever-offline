@@ -70,7 +70,8 @@ try {
     @{ n = 'enemy family and counts, v11 (test_gambits_feedback.lua)'; a = @('test_gambits_feedback.lua', $lua, $gl, $ja, $add, $Work, $Server) },
     @{ n = 'F12 WS gear set + F13 Summoner (test_gambits_smn_wsset.lua)'; a = @('test_gambits_smn_wsset.lua', $lua, $gl, $ja, $add, $Work, $Server) },
     @{ n = 'feedback B7-F24, v12 (test_gambits_feedback_b7.lua)'; a = @('test_gambits_feedback_b7.lua', $lua, $gl, $ja, $add, $Work, $Server) },
-    @{ n = 'Corsair: roll conditions, rolls for roles 0.4.5 (test_gambits_cor.lua)'; a = @('test_gambits_cor.lua', $lua, $gl, $ja, $add, $Work, $Server) }
+    @{ n = 'Corsair: roll conditions, rolls for roles 0.4.5 (test_gambits_cor.lua)'; a = @('test_gambits_cor.lua', $lua, $gl, $ja, $add, $Work, $Server) },
+    @{ n = 'squad ability checks and merits (test_squad_ability_checks.lua)'; a = @('test_squad_ability_checks.lua', $Server) }
         )
         foreach ($s in $suites) {
             $out = & $run.exe @pre @($s.a) 2>&1 | ForEach-Object { "$_" }
