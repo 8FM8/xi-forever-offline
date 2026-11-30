@@ -5126,7 +5126,10 @@ class App(tk.Tk):
             _names.migrate_gambits_names(HERE, cfg.get("ashita_dir", ""), log=self.say)
         except Exception as e:
             self.say(f"Could not rename the Gambits add-ons ({e}) - starting anyway.")
-        if cfg.get("mariadb_dir"):            # a player install: the kit's own MariaDB, started here (no Windows service)
+        # (2026-11-30, the user: "I want all the same updates in my game, I'm playing it") a dev install (its own MariaDB service,
+        # a self-built server) gets every kit update a player install gets at PLAY; only the database start and update differ
+        dev = not cfg.get("mariadb_dir")
+        if True:                              # a player install: the kit's own MariaDB, started here (no Windows service)
             import launcher_setup
             try:                              # a loader the server needs (e.g. after updating from an older launcher)
                 import launcher_update as lu
@@ -5178,31 +5181,29 @@ class App(tk.Tk):
                 launcher_setup.record_era_state(HERE, cfg.get("ffxi_client_dir", ""))
             except Exception:
                 pass
-            started = launcher_setup.start_portable(cfg)
+            started = None if dev else launcher_setup.start_portable(cfg)
             if started is not None:
                 self.db_proc = started
                 self.say("Database started.")
             try:                              # the map server stops at start when a trigger is missing
-                launcher_setup.ensure_triggers(cfg, cfg["server_dir"], log=self.say)
+                if not dev:                   # (a dev install's database is brought up to date by dbtool below)
+                    launcher_setup.ensure_triggers(cfg, cfg["server_dir"], log=self.say)
             except Exception as e:
                 self.say(f"Could not check the database triggers ({e}) - starting anyway.")
             try:                              # (2026-11-22) squad and guild shop tables a cut-short setup left out
-                if launcher_setup.ensure_module_tables(cfg, cfg["server_dir"], log=self.say):
+                if not dev and launcher_setup.ensure_module_tables(cfg, cfg["server_dir"], log=self.say):
                     self.say("Database: the missing tables are in place.")
             except Exception as e:
                 self.say(f"Could not check the add-on tables ({e}) - starting anyway.")
-        else:
-            import launcher_client
-            game = cfg.get("ffxi_client_dir")
-            if game:
-                try:
-                    launcher_client.hide_forever_in_packs(HERE, game, cfg.get("ashita_dir"), log=self.say)
-                except Exception as exc:
-                    self.say(f"Could not check texture packs for Forever gear ({exc}).")
-                launcher_client.apply_beta_gear(HERE, game, log=self.say)
+        if dev:
             svc = cfg.get("mariadb_service", "MariaDB")
             if not core.ensure_service(svc):
                 raise RuntimeError(f"The database service '{svc}' was not found or would not start.")
+            try:                              # (2026-11-30) the dev world's database follows the server's commits, as a player's does after an update
+                import launcher_devdb
+                launcher_devdb.update(cfg["server_dir"], log=self.say)
+            except Exception as e:
+                self.say(f"Could not update the database ({e}) - starting anyway.")
 
         if linux is not None and self.ashita:  # Linux: the game's Windows folder in Proton (made/registered once)
             self.say("Getting Proton ready...")
