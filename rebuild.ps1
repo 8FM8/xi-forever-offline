@@ -1,7 +1,8 @@
 # Rebuilds the server after code changes (much faster than setup.ps1: only changed files recompile).
 # Run in an ADMINISTRATOR PowerShell:  cd C:\FFXISOLO ; Set-ExecutionPolicy -Scope Process Bypass ; .\rebuild.ps1
-# Add -Reconfigure if new .cpp files were added.
-param([switch]$Reconfigure)
+# Add -Reconfigure if new .cpp files were added. Add -KeepGoing to compile every file and list all errors at once
+# (2026-11-29; with Ninja only).
+param([switch]$Reconfigure, [switch]$KeepGoing)
 $ErrorActionPreference = "Continue"
 $cfg = Get-Content "$PSScriptRoot\config.json" | ConvertFrom-Json
 $jobs = if ($cfg.build_jobs) { $cfg.build_jobs } else { 4 }
@@ -15,6 +16,7 @@ if (-not (Test-Path $vcvars)) { throw "Visual Studio C++ tools not found." }
 Get-Process xi_connect,xi_world,xi_search,xi_profile,xi_map -ErrorAction SilentlyContinue | Stop-Process -Force
 
 $bat = Join-Path $env:TEMP "rebuild_server.bat"
+$keepLine = if ($KeepGoing) { 'if "%GEN%"=="Ninja" (set XI_KEEP=-- -k 0) else (set XI_KEEP=)' } else { 'set XI_KEEP=' }
 $cfgLine = if ($Reconfigure) { 'cmake -S . -B build -G "%GEN%" -DCMAKE_BUILD_TYPE=Release' } else { 'rem (no reconfigure)' }
 @"
 @echo off
@@ -24,7 +26,8 @@ cd /d "$($cfg.server_dir)"
 set GEN=NMake Makefiles
 where ninja >nul 2>nul && set GEN=Ninja
 $cfgLine
-cmake --build build -j $jobs
+$keepLine
+cmake --build build -j $jobs %XI_KEEP%
 "@ | Set-Content -Encoding ASCII $bat
 cmd /c $bat
 if ($LASTEXITCODE -ne 0) { Write-Host "`nBUILD FAILED - send Claude the last 15 lines above." -ForegroundColor Red; exit 1 }
