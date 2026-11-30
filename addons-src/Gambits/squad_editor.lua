@@ -3359,7 +3359,9 @@ M.KIND_HELP     = {
         .. 'that element, its strongest -ga of any element. Nothing when it knows no -ga, so a single nuke rule below can act. '
         .. 'Hits every monster near the target: pair it with "Enemies: count".',
     burst  = 'The best spell for the open magic burst: an element of the skillchain, the enemy\'s weakest resistance, '
-        .. 'enough MP, not on recast, and a cast that ends before the window closes. Use it with "A magic burst is possible".',
+        .. 'enough MP, not on recast, and a cast that ends before the window closes. Use it with "A magic burst is possible". '
+        .. 'Elemental magic and elemental Ninjutsu (Katon ... Suiton) both burst; a mate with both uses its magic. A Summoner '
+        .. 'bursts with the Blood Pact "Burst pact" instead.',
 }
 
 -- The condition builder (Target -> Conditions -> Action): a subject, a comparison and a value. Each pair is one engine
@@ -3615,6 +3617,10 @@ function M.action_text(r)
 
     if r.name == nil or r.name == '' then
         return M.kind_label(r.kind) .. ': ?'
+    end
+
+    if r.kind == 'pact' and r.name == 'BURST' then
+        return 'Burst pact' -- (0.4.4: the magic pact of the open window's element)
     end
 
     if r.kind == 'burstcap' then
@@ -7533,8 +7539,14 @@ end
 
 -- (0.4.3) the Blood Pact choices of a Rule Set rule: names in the server's order and their labels "Claw (Garuda rage, Lv1)".
 -- pacts = the smp list (nil while it loads); a saved pact that is not in it stays selectable.
+M.BURST_PACT_LABEL = 'Burst pact (the window\'s element)'
 function M.pact_choices(pacts, current)
     local names, labels = {}, {}
+    -- (0.4.4, server cap pact2) BURST: the avatar's magic pact for the element the open skillchain window takes
+    if M.cap('pact2') or current == 'BURST' then
+        names[1], labels.BURST = 'BURST', M.BURST_PACT_LABEL
+    end
+
     for _, p in ipairs(pacts or {}) do
         names[#names + 1] = p.name
         labels[p.name] = string.format('%s (%s %s, Lv%d)%s', M.pretty(p.name), M.pretty(p.avatar), p.kind, p.level,
