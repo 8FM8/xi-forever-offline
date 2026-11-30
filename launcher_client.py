@@ -8,8 +8,9 @@
      (client-patches\\exp_bands.json; it replaces the older Chariot-only chariot_band.json), and the Forever Ring
      (Kupofried's Ring renamed, +67% / 24 hrs / 8000, 3 charges, a purple icon with a blue crystal; client-patches\\forever_ring.json),
      and the tutorial NPCs' lines (Alaune, Gulldago, Selele) in the three towns' English text files (client-patches\\tutorial_text.json).
-  3b. Forever weapons: Stringcutter (item 23030) and Carbuncle's Crescent (23031), their own items, icons and looks:
-     21 model files in ROM\\508, the file tables, and the English and Japanese item entries (weapons\\client_items.py).
+  3b. Forever weapons: Stringcutter (item 23030), Carbuncle's Crescent (23031), Ferrywake (23032) and ForeverPole (23033),
+     their own items, icons and looks: model files in ROM\\508, the file tables, and the English and Japanese item
+     entries (weapons\\client_items.py, weapons\\Ferrywake, weapons\\ForeverPole).
   4. Item stacks: today's stack sizes or the era's, to match the server (the "Modern item stacks" switch; stack_mode.py).
   5. Forever Beta Shirt (item 25725): its look (body model 399) and its item entry in ROM\\286\\73.DAT (forever_beta_shirt.py).
   6. Spells on squad mates: the party-only spells (Regen, Refresh, Erase, Curaga, Phalanx II, the Etudes, Wild Carrot,
@@ -235,23 +236,40 @@ def tutorial_text(kit, game, log=print):
     return text
 
 
+FOREVER_WEAPON_PACKAGES = [
+    ("", "Stringcutter and Carbuncle's Crescent"),     # weapons/ itself (2026-11-29)
+    ("Ferrywake", "Ferrywake"),                         # weapons/Ferrywake (2026-11-29)
+    ("ForeverPole", "ForeverPole"),                     # weapons/ForeverPole (2026-11-29, made as "Everwake")
+]
+
+
 def forever_weapons(kit, game, log=print):
-    """(2026-11-29) Stringcutter and Carbuncle's Crescent (made in another chat, brought into the kit). The kit's
-    weapons/client_items.py checks every file and entry first and writes nothing when one is taken by something else."""
+    """(2026-11-29) XI: Forever Offline's own weapons, each package in its own folder under <kit>/weapons with its
+    client_items.py (made in another chat, brought into the kit). Each one checks every file and entry first and
+    writes nothing when one is taken by something else."""
+    import importlib.util
     from pathlib import Path
-    folder = os.path.join(kit, "weapons")
-    if not os.path.exists(os.path.join(folder, "client_items.py")):
-        return None
-    if folder not in sys.path:
-        sys.path.insert(0, folder)
-    import client_items
-    try:
-        if not client_items.plan(Path(game)):
-            return None
-        client_items.run(Path(game), "install")
-    except (OSError, ValueError) as problem:
-        return "Forever weapons: not added to the game files (%s)." % problem
-    return "Forever weapons: Stringcutter and Carbuncle's Crescent are in the game files."
+    done, problems = [], []
+    for sub, label in FOREVER_WEAPON_PACKAGES:
+        script = os.path.join(kit, "weapons", sub, "client_items.py")
+        if not os.path.exists(script):
+            continue
+        spec = importlib.util.spec_from_file_location("xifo_weapons_" + (sub or "first").lower(), script)
+        module = importlib.util.module_from_spec(spec)
+        try:
+            spec.loader.exec_module(module)
+            if not module.plan(Path(game)):
+                continue
+            module.run(Path(game), "install")
+            done.append(label)
+        except (OSError, ValueError) as problem:
+            problems.append("%s (%s)" % (label, problem))
+    text = []
+    if done:
+        text.append("Forever weapons: " + ", ".join(done) + " in the game files.")
+    if problems:
+        text.append("Forever weapons not added: " + "; ".join(problems) + ".")
+    return " ".join(text) or None
 
 
 # ----- 4. Item stacks -----

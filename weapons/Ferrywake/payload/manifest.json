@@ -1,0 +1,131 @@
+{
+  "models": [
+    {
+      "n": 21,
+      "fid": 72667,
+      "model": 780,
+      "race": "Hume male",
+      "hand": "main",
+      "old_v": 0,
+      "old_f": 0,
+      "sha256": "18cb88c61025e518f57cf3dd24194fb5850b2c7938cc2a9f87382cfe7aa5f131"
+    },
+    {
+      "n": 22,
+      "fid": 74203,
+      "model": 780,
+      "race": "Hume female",
+      "hand": "main",
+      "old_v": 0,
+      "old_f": 0,
+      "sha256": "19cfe1de2e539925e131edb1470bbf196f4b5d236c9b58471c2da423fd66f583"
+    },
+    {
+      "n": 23,
+      "fid": 75739,
+      "model": 780,
+      "race": "Elvaan male",
+      "hand": "main",
+      "old_v": 0,
+      "old_f": 0,
+      "sha256": "0a8daadcb7408d84d206c0e52c4fe36035629e056f68782b0096da062d7f7cc9"
+    },
+    {
+      "n": 24,
+      "fid": 77275,
+      "model": 780,
+      "race": "Elvaan female",
+      "hand": "main",
+      "old_v": 0,
+      "old_f": 0,
+      "sha256": "e75fedba42f8b4a576622aa57df7105dc7e19142c99b430fe603d95fb98ecbc0"
+    },
+    {
+      "n": 25,
+      "fid": 78811,
+      "model": 780,
+      "race": "Tarutaru (both)",
+      "hand": "main",
+      "old_v": 0,
+      "old_f": 0,
+      "sha256": "1e5d8baf3401c0ebbdcfcab56ee3a36862164f34893ae3376974da4d4bc3ca2c"
+    },
+    {
+      "n": 26,
+      "fid": 80347,
+      "model": 780,
+      "race": "Mithra",
+      "hand": "main",
+      "old_v": 0,
+      "old_f": 0,
+      "sha256": "42d5788ed7b4f412b39b639266503ee8793524809580da7015bcb1e66210b895"
+    },
+    {
+      "n": 27,
+      "fid": 81883,
+      "model": 780,
+      "race": "Galka",
+      "hand": "main",
+      "old_v": 0,
+      "old_f": 0,
+      "sha256": "da2c1112ac563eada7149ace0c404155602fb95478691bd02ad964e18afcb516"
+    }
+  ],
+  "protected": [
+    {
+      "fid": 8600,
+      "path": "ROM/30/53.DAT",
+      "old_overlay": "18cb88c61025e518f57cf3dd24194fb5850b2c7938cc2a9f87382cfe7aa5f131"
+    },
+    {
+      "fid": 11776,
+      "path": "ROM/35/29.DAT",
+      "old_overlay": "19cfe1de2e539925e131edb1470bbf196f4b5d236c9b58471c2da423fd66f583"
+    },
+    {
+      "fid": 14952,
+      "path": "ROM/39/125.DAT",
+      "old_overlay": "0a8daadcb7408d84d206c0e52c4fe36035629e056f68782b0096da062d7f7cc9"
+    },
+    {
+      "fid": 18128,
+      "path": "ROM/44/98.DAT",
+      "old_overlay": "e75fedba42f8b4a576622aa57df7105dc7e19142c99b430fe603d95fb98ecbc0"
+    },
+    {
+      "fid": 21304,
+      "path": "ROM/49/59.DAT",
+      "old_overlay": "1e5d8baf3401c0ebbdcfcab56ee3a36862164f34893ae3376974da4d4bc3ca2c"
+    },
+    {
+      "fid": 24704,
+      "path": "ROM/54/55.DAT",
+      "old_overlay": "42d5788ed7b4f412b39b639266503ee8793524809580da7015bcb1e66210b895"
+    },
+    {
+      "fid": 27880,
+      "path": "ROM/59/25.DAT",
+      "old_overlay": "da2c1112ac563eada7149ace0c404155602fb95478691bd02ad964e18afcb516"
+    }
+  ],
+  "items": [
+    {
+      "id": 23032,
+      "language": "en",
+      "path": "ROM/118/108.DAT",
+      "fid": 75,
+      "offset": 34037760,
+      "blank": "28f73bac04a3a054d4904678df37dbf7ce1de798cb53163988f729c4cddde6b9",
+      "item": "66166fbf581f66a63fc6e5c3bc0f725aa6e08bd650d9f6bec72d85dd6d407e61"
+    },
+    {
+      "id": 23032,
+      "language": "ja",
+      "path": "ROM/0/6.DAT",
+      "fid": 6,
+      "offset": 34037760,
+      "blank": "6dd0e8242c5e1821850def8757b7ea613b44149765f6cddfe4fa2b4c74684766",
+      "item": "72eec005e616eb6d20b43235746d78acf22c50a05348fb8fd087082ce6317973"
+    }
+  ]
+}
