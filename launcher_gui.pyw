@@ -4794,7 +4794,7 @@ class App(tk.Tk):
                                    "installer puts in an older version). Show the steps?\n\nNo = play anyway.", parent=self):
                 PolUpdateGuide(self)
                 return
-        if IS_WINDOWS and self.cfg.get("game_registry_needed") and not self.register_game():
+        if IS_WINDOWS and (self.cfg.get("game_registry_needed") or self.game_unregistered()) and not self.register_game():
             return
         if not getattr(self, "age_checked", False) and self.game_too_old():
             return
@@ -4919,6 +4919,20 @@ class App(tk.Tk):
             return True
         return False
 
+    def game_unregistered(self):
+        """(2026-11-30, Tranelli: a game folder copied from a Steam Deck, "xi could not open") True when Windows has no
+        PlayOnline FFXI folder at all (no installer ever ran on this PC) but the chosen game folder is a real game: it is
+        registered once, like a game from our own download. A PC with an installed game keeps using the copy switch."""
+        try:
+            import launcher_game as lg
+            ffxi = self.cfg.get("ffxi_client_dir", "")
+            if not ffxi or not os.path.isfile(os.path.join(ffxi, "FFXiMain.dll")):
+                return False
+            reg = lg.registry()
+            return not any(reg.get(rf"SOFTWARE\{key}\InstallFolder", "0001") for key in lg.LANG_KEY.values())
+        except Exception:
+            return False
+
     def register_game(self):
         """(2026-11-24) A game that came from XI: Forever Offline's own download (no Square Enix installer) is registered
         with Windows once, here, before its first start: PlayOnline's folders and COM classes (launcher_game.registry_text).
@@ -4929,12 +4943,12 @@ class App(tk.Tk):
                 done = True
             else:
                 reg_file = lg.write_registry_file(HERE, self.cfg.get("ashita_dir", ""), self.cfg["ffxi_client_dir"],
-                                                  self.cfg["pol_dir"])
+                                                  self.cfg.get("pol_dir") or lg.viewer_dir(self.cfg))
                 marker = reg_file + ".done"
                 if os.path.exists(marker):
                     os.remove(marker)
-                messagebox.showinfo("One more step", "FINAL FANTASY XI is downloaded. Windows needs to know where it is, "
-                                    "once: Windows will ask for permission next. Choose Yes.", parent=self)
+                messagebox.showinfo("One more step", "Windows needs to know where FINAL FANTASY XI is, once: "
+                                    "Windows will ask for permission next. Choose Yes.", parent=self)
                 run_elevated(["register", reg_file])
                 for _ in range(120):
                     if os.path.exists(marker):
