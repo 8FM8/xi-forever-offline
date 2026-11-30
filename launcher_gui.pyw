@@ -5111,7 +5111,8 @@ class App(tk.Tk):
             self.say(f"Could not tidy the old update downloads ({e}).")
         try:                                  # downloads/<id> folders an install left behind (nothing touched them for 7 days)
             if not cfg.get("keep_downloads"):
-                tp.prune_downloads(HERE, log=self.say)
+                import launcher_thirdparty as tp_prune   # (2026-11-29, Decimation's log: 'tp' is imported later in this method, so it was unset here)
+                tp_prune.prune_downloads(HERE, log=self.say)
         except Exception as e:
             self.say(f"Could not tidy the old downloads ({e}).")
 
