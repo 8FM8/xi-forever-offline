@@ -179,11 +179,12 @@ for name in ("GambitsRevamped", "SquadsRevamped"):
     open(os.path.join(kit, "addons-src", name, name + ".lua"), "w").write("-- shell")
 os.makedirs(os.path.join(ash, "addons"), exist_ok=True)
 rv.apply(kit, ash)
-ok(rv.state(ash, "gambits") == "shell" and rv.state(ash, "squads") == "shell" and rv.detected(ash) == [], "shells alone are not packages")
-ok("/addon load GambitsRevamped" in active(ash) and "/addon load SquadsRevamped" in active(ash), "the shells load at start")
-rv.apply(kit, ash)
-ok(active(ash).count("/addon load GambitsRevamped") == 1, "twice does not add them twice")
-ok(rv.to_ask(kit, ash) == [], "shells alone are never asked about")
+# (2026-11-30) both shells are removed (REMOVED_SHELLS): an updated kit's leftover addons-src copy never comes back in
+ok(not os.path.isdir(os.path.join(ash, "addons", "GambitsRevamped")) and not os.path.isdir(os.path.join(ash, "addons", "SquadsRevamped")),
+   "removed shells are never copied in again")
+ok("/addon load GambitsRevamped" not in active(ash) and "/addon load SquadsRevamped" not in active(ash), "nor loaded at start")
+ok(rv.detected(ash) == [] and rv.to_ask(kit, ash) == [], "nothing to ask without a package")
+os.makedirs(os.path.join(ash, "addons", "GambitsRevamped"))
 open(os.path.join(ash, "addons", "GambitsRevamped", "gr_editor.lua"), "w").write("-- package")
 open(os.path.join(kit, "addons-src", "GambitsRevamped", "GambitsRevamped.lua"), "w").write("-- shell again")
 open(os.path.join(ash, "addons", "GambitsRevamped", "GambitsRevamped.lua"), "w").write("-- the package main file")
