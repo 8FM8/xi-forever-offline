@@ -240,6 +240,7 @@ FOREVER_WEAPON_PACKAGES = [
     ("", "Stringcutter and Carbuncle's Crescent"),     # weapons/ itself (2026-11-29)
     ("Ferrywake", "Ferrywake"),                         # weapons/Ferrywake (2026-11-29)
     ("ForeverPole", "ForeverPole"),                     # weapons/ForeverPole (2026-11-29, made as "Everwake")
+    ("FOXI_Polo", "FOXI Polo"),                         # weapons/FOXI_Polo (2026-11-30): body piece 25723, model 500
 ]
 
 

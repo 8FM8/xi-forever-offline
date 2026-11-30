@@ -57,7 +57,8 @@ ITEM_FIX = {"Beastmens Seal": "Beastmen's Seal", "Kindreds Seal": "Kindred's Sea
 # (2026-11-29, the user: "let's make them rewards for ventures") XI: Forever Offline's own weapons, found only on
 # ventures: one find at most per venture, FOREVER_PER_HOUR a hour (12 hours: 18%), either weapon. Rolled with its own
 # random stream, so every other part of a venture (and every venture planned before) comes out the same.
-FOREVER_WEAPONS = {23030: "Stringcutter", 23031: "Carbuncle's Crescent", 23032: "Ferrywake"}   # Ferrywake: 2026-11-29 evening
+FOREVER_WEAPONS = {23030: "Stringcutter", 23031: "Carbuncle's Crescent", 23032: "Ferrywake",   # Ferrywake: 2026-11-29 evening
+                   25723: "FOXI Polo"}                                                         # (2026-11-30) the FOXI Polo too
 FOREVER_PER_HOUR = 0.015
 
 _DATA = None
