@@ -279,3 +279,7 @@ drawdistance.json
 # (2026-11-29) the two Forever weapons ship their own model files
 !/weapons/payload/models/*.DAT
 !/weapons/payload/models/*.dat
+# (2026-11-30, Quaiton and the ChatGPT chat: Ferrywake and ForeverPole showed as "." level 127 on players' PCs) every
+# weapon package ships its model files too; without them the launcher skips the weapon, item name and icon included
+!/weapons/*/payload/models/*.DAT
+!/weapons/*/payload/models/*.dat

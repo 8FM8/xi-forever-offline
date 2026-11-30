@@ -21,6 +21,21 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
+# (2026-11-30, blitz: no Corsair Bullets on the auction house) Aht Urhgan weapons and ammo whose item numbers sit above
+# weapon_max_id; the range above it also holds later items, so these are named one by one (as the grips are)
+TOAU_WEAPON_IDS = frozenset({
+    18235,  # Corsair Bullet
+    18254,  # Tiphia Sting
+    18405, 18406,  # Jadagna, Jadagna +1
+    18681,  # Aht Urhgan Dart
+    18687,  # Hexagun +1
+    18704, 18705,  # Darksteel Hexagun, +1
+    18707,  # Fire Bomblet
+    18715, 18716,  # Mars's Hexagun, +1
+    18723,  # Steel Bullet
+    18848, 18849,  # Brass Jadagna, +1
+})
+
 DEFAULTS = {
     "seller_name": "AHBot",
     "cycle_seconds": 60,
@@ -286,7 +301,8 @@ def in_era(itemid, equipment, level, ilevel, su_level, era):
         # (2026-11-28, Albe: no grips at all) grips and straps came with Aht Urhgan and sit above the weapon range:
         # Brass Grip (19009) to the elemental grips (Dark Grip, 19038)
         return (era["armor_min_id"] <= itemid <= era["armor_max_id"] or (16000 <= itemid <= era["weapon_max_id"])
-                or (era.get("grip_min_id", 19009) <= itemid <= era.get("grip_max_id", 19038)))
+                or (era.get("grip_min_id", 19009) <= itemid <= era.get("grip_max_id", 19038))
+                or itemid in TOAU_WEAPON_IDS)
     if era.get("stock_all_visible", True):
         return True
     return itemid <= era["other_max_id"]

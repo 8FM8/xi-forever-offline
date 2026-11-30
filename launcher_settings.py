@@ -63,8 +63,10 @@ S("bot_gates", "world", "Bot players", SWITCH, "Use the town gates",
 S("bots_head_start", "world", "Bot players", SWITCH, "One-time head start",
   tip="The starting bots get a few months of history - levels 1-75 (most 10-30), subjobs, crafts, gil, gear - as if the "
       "server had been running a while. Used at your next PLAY, then this switch goes away.")
-S("crowds_chat_ai", "world", "AI chat", SWITCH, "Town and bot chatter",
-  tip="Your local Ollama model writes some of the small talk (runs quietly in the background).")
+S("crowds_chat_ai", "world", "AI chat", SWITCH, "AI-written town and bot chatter",
+  tip="Your local Ollama model writes some of the small talk (runs quietly in the background). Off = towns and bots "
+      "still chat with their built-in lines; Town crowds > Crowd chat turns the crowds' chat off. "
+      "(2026-11-30, Quaiton: \"turned it off, still talking\")")
 S("squad_chat", "world", "AI chat", SWITCH, "Squad mates talk",
   tip="Squad mates answer you in party chat with the local AI (Ollama), each with their own personality.")
 S("events", "world", "Seasonal events", CHOICE, "", options=(("By date", "By date"), ("Always on", "Always on"), ("Off", "Off")),
