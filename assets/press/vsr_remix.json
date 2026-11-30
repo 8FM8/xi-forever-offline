@@ -1,6 +1,6 @@
 {
   "name": "VSR Remix",
-  "about": "VSR, VanaSync Radio, for everyone (the user, 2026-11-30): the three VSR themes (VSR Original, VSR After Dark, VSR Underground) remixed into one that every player can pick, with or without VanaSync. Street colours from VSR Original with violet in the buttons' tint; its banners take turns between the three grades of J-NULL's own VSR artwork (copies of the other themes' banners, art-src\\scripts\\vsr_banners.py). The other three stay offered only while the vanasync add-on is on. Its song is 'Chocobo Drift (Chopped and Screwed)', J-NULL × NOX's VSR track 02 screwed by Valoredge (vsr_chocobo_drift_chopped_and_screwed.mp3, the user, 2026-11-30); the original 'Chocobo Drift' is track 02 of the VSR album in VanaSync. Not the standard look: nobody wears it without picking it.",
+  "about": "VSR, VanaSync Radio, for everyone (the user, 2026-11-30): the three VSR themes (VSR Original, VSR After Dark, VSR Underground) remixed into one that every player can pick, with or without VanaSync. Street colours from VSR Original; its buttons are graffiti throw-ups after J-NULL's VSR artwork (assets\\press\\vsr_remix-ui, drawn by art-src\\scripts\\vsr_buttons.py, the user, 2026-11-30), and the few pictures that folder lacks keep the violet tint; its banners take turns between the three grades of J-NULL's own VSR artwork (copies of the other themes' banners, art-src\\scripts\\vsr_banners.py). The other three stay offered only while the vanasync add-on is on. Its song is 'Chocobo Drift (Instrumental Remix)', J-NULL × NOX's own remix of VSR track 02 (vsr_chocobo_drift_instrumental_remix.mp3, the user, 2026-11-30); the original 'Chocobo Drift' is track 02 of the VSR album in VanaSync. Not the standard look: nobody wears it without picking it.",
   "colours": {
     "BG": "#121212",
     "PANEL": "#1c1c1c",
@@ -20,6 +20,7 @@
     "GREY": "#8a8a8a"
   },
   "art": {
+    "folder": "vsr_remix-ui",
     "ramp": [
       [
         0,
@@ -40,6 +41,6 @@
     ],
     "mix": 0.55
   },
-  "sound": "vsr_chocobo_drift_chopped_and_screwed.mp3",
+  "sound": "vsr_chocobo_drift_instrumental_remix.mp3",
   "vanasync": "Also in VanaSync (the vanasync add-on on OPTIONS > Addons): the original Chocobo Drift on the album Straight Outta Vana'diel, three more VSR themes, and the VSR player look."
 }

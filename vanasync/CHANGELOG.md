@@ -36,7 +36,7 @@ Synchronization Fix; VSR: Straight Outta Vana'diel; VSR launcher release. Full r
 - **Straight Outta Vana'diel** (J-NULL × NOX), track 01 of the VSR album: its own album (A002), never part of Melodies of
   Forever or any other album, and "Straight Outta Vana'diel (Launcher Version)" in the Launcher Collection. One file (the
   launcher's), two places. Track 02, **Chocobo Drift**, is on the album too.
-- **Chocobo Drift (Chopped and Screwed)**, J-NULL × NOX screwed by Valoredge: the song of the launcher's VSR Remix theme,
+- **Chocobo Drift (Instrumental Remix)**, J-NULL × NOX's own remix: the song of the launcher's VSR Remix theme,
   in the Launcher Collection as "(Launcher Version)"; not part of the VSR album.
 
 ## 0.5.0 · The Launcher Collection (2026-11-29)

@@ -112,8 +112,8 @@ Not done: Favorites / Shuffle / Import labels have no counterpart control in Van
 - **Chocobo Drift** (J, 12:53 PM: "under the Straight Outta Vana'diel album as track 2"): A002 track 02, bundled in
   `battle-pack\VSR 02 - Chocobo Drift.mp3` (byte for byte). His "VSR 02 Chocobo Drift" cover now joins the banners
   (`vsr_06_chocobo_drift__theme-*`, `vsr_00_chocobo_drift__theme-vsr_remix` first in VSR Remix).
-- **Chocobo Drift (Chopped and Screwed)**, J-NULL × NOX screwed by Valoredge (the user): VSR Remix's song
-  (`assets\presssr_chocobo_drift_chopped_and_screwed.mp3`, byte for byte), credited in `music.json`; the Launcher
+- **Chocobo Drift (Instrumental Remix)**, J-NULL × NOX's own remix (sent 30 Nov, it replaced an earlier version): VSR
+  Remix's song (`assets\press\vsr_chocobo_drift_instrumental_remix.mp3`, byte for byte), credited in `music.json`; the Launcher
   Collection lists it as "(Launcher Version)". Not part of J's album. Host checked end to end: A002 = 01 Straight Outta
   Vana'diel, 02 Chocobo Drift; L001 = both launcher songs with their themes.
 - Banners (15): J's own artwork, framed whole (nothing cut) and graded per theme by `art-src\scripts\vsr_banners.py`:
