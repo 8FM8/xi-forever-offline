@@ -1880,7 +1880,25 @@ M.TEMPLATES = {
         },
     } },
     COR = { {
+        -- (0.4.5) with the server's roll conditions and rolls for party roles (cap cor1)
         name = 'Basic Corsair',
+        needsCap = 'cor1',
+        about = 'Double-Up like a player: again on the roll\'s unlucky number, and again while the roll is below 7 (1-6: '
+            .. 'at most a 1 in 6 bust), so it stops on 7 or more. Chaos Roll (level 14, attack) for the melee members only, '
+            .. 'Hunter\'s Roll (11, accuracy) for everyone, then ranged attacks. Double-Up comes first: a new roll would end '
+            .. 'the chance to Double-Up the last one. A Rule Set replaces the squad\'s automatic ranged attacks, so the ranged '
+            .. 'attack rule must stay in it.',
+        rules = {
+            { on = true, target = 'SELF', cond = 'ROLL_UNLUCKY', kind = 'ja', name = 'DOUBLE_UP' },
+            { on = true, target = 'SELF', cond = 'ROLL_BELOW', arg = '7', kind = 'ja', name = 'DOUBLE_UP' },
+            { on = true, target = 'MELEE', cond = 'NOT_STATUS', arg = 'CHAOS_ROLL', kind = 'ja', name = 'CHAOS_ROLL' },
+            { on = true, target = 'SELF', cond = 'NOT_STATUS', arg = 'HUNTERS_ROLL', kind = 'ja', name = 'HUNTERS_ROLL' },
+            { on = true, target = 'TARGET', cond = 'ALWAYS', kind = 'ranged' },
+        },
+    }, {
+        -- (an older server: no roll conditions)
+        name = 'Basic Corsair',
+        withoutCap = 'cor1',
         about = 'Two rolls for the party: Chaos Roll (level 14, attack) and Hunter\'s Roll (11, accuracy) when they are not '
             .. 'on, then ranged attacks. Double-Up is not used. A Rule Set replaces the squad\'s automatic ranged attacks, so '
             .. 'the ranged attack rule must stay in it.',
@@ -1910,7 +1928,9 @@ M.TEMPLATES = {
 function M.templates_for(job)
     local out = {}
     for _, t in ipairs(M.TEMPLATES[job or ''] or {}) do
-        if t.needsCap == nil or (M.cap and M.cap(t.needsCap)) then
+        -- (0.4.5) withoutCap: the version of a template for a server without that cap (Basic Corsair before cor1)
+        local hasCap = function(c) return M.cap ~= nil and M.cap(c) end
+        if (t.needsCap == nil or hasCap(t.needsCap)) and (t.withoutCap == nil or not hasCap(t.withoutCap)) then
             out[#out + 1] = t
         end
     end
@@ -3404,6 +3424,10 @@ M.SUBJECTS = {
     -- (F20, server version 12) an effect Erase can remove now (Erase's own check: the Erasable flag and a duration, so a
     -- permanent effect never makes the rule repeat). Offered only when the catalog describes it (catm "jmfs").
     { key = 'ERASE',   label = 'Erasable debuff', ops = { { 'has one (Erase can remove it)', 'ERASABLE' } } },
+    -- (0.4.5, Corsair) the roll a Double-Up is for: below a number you choose, below its lucky number, or on its unlucky
+    -- number. Offered for Corsair Rule Sets (and a mate with Corsair as its support job) when the catalog describes them.
+    { key = 'ROLL',    label = 'Phantom Roll', ops = { { 'below', 'ROLL_BELOW' }, { 'below its lucky number', 'ROLL_BELOW_LUCKY' },
+                                                       { 'is its unlucky number', 'ROLL_UNLUCKY' } }, default = 9, jobs = { COR = true } },
     -- (job expansion) the advanced conditions: offered only with "More conditions" ticked (a saved rule with one is
     -- always shown)
     { key = 'SKILLCHAIN', label = 'Skillchain', ops = { { 'a magic burst is possible', 'MB_AVAILABLE' },
@@ -3468,6 +3492,9 @@ M.SUBJECT_HELP = {
     RANDOM     = 'True with this chance (in percent) each time the rule is checked.',
     ERASE      = 'True while the target has an effect Erase can remove now: an erasable debuff that wears off by itself. A '
         .. 'permanent effect does not count, so an Erase rule never repeats on something it cannot remove.',
+    ROLL       = 'The Corsair\'s last roll, while it may still Double-Up (target Self). Choose the number to stop on: Roll below 9 '
+        .. '-> Double-Up goes again until the roll is 9 or more (a roll over 11 is a bust). "Below its lucky number" stops on the '
+        .. 'lucky number (or past it); "is its unlucky number" goes again on the unlucky one.',
 }
 
 -- Status effects offered first in the picker (any other effect can be typed; the server checks the name)
@@ -3523,6 +3550,9 @@ M.COND_LABELS = {
     PARTY_COUNT        = { 'Party members', 'pcount' },
     ENEMY_COUNT        = { 'Enemies', 'ecount' },
     ERASABLE           = { 'Has an erasable debuff' },   -- (F20, server version 12)
+    ROLL_BELOW         = { 'Roll below', '' },           -- (0.4.5, Corsair)
+    ROLL_BELOW_LUCKY   = { 'Roll below its lucky number' },
+    ROLL_UNLUCKY       = { 'Roll is its unlucky number' },
 }
 
 local ROMAN = { I = true, II = true, III = true, IV = true, V = true, VI = true }
@@ -4376,11 +4406,14 @@ function M.set_condition(r, slot, cond, cat)
 
     r[ck] = cond
     local so, sn = old and M.SUBJECT_OF[old], M.SUBJECT_OF[cond]
-    if so and sn and so.subj == sn.subj then
+    local spec = cat and cat.conds and cat.conds[cond]
+    local oldSpec = cat and cat.conds and cat.conds[old]
+    -- (0.4.5) another comparison of the same subject keeps the value, unless it takes another kind of value (Phantom Roll:
+    -- "below 9" has a number, "below its lucky number" none)
+    if so and sn and so.subj == sn.subj and (oldSpec and oldSpec.kind) == (spec and spec.kind) then
         return
     end
 
-    local spec = cat and cat.conds and cat.conds[cond]
     if spec and spec.kind == 'r' then
         local v = sn and sn.subj.default or spec.lo
         r[ak] = string.format('%d', math.max(spec.lo, math.min(spec.hi, v)))
@@ -4411,6 +4444,17 @@ end
 -- (job expansion) advanced = true also offers the advanced subjects (skillchain, level, timer, random)
 -- (F22) of: the slot's subject ('SELF', 'ENEMY' or nil = the rule's target). An enemy-only subject fits the target Enemy or
 -- the subject Its enemy; a subject that does not read anyone (Always, counts, the party tank ...) only fits the target.
+-- (0.4.5) a subject for some jobs only (jobs = { COR = true }): the Rule Set's job, or the mate's main or support job
+function M.subject_job_ok(subj)
+    if subj.jobs == nil then
+        return true
+    end
+
+    local m = M.mate()
+    return (S.draft ~= nil and subj.jobs[S.draft.job or ''] == true)
+        or (m ~= nil and (subj.jobs[m.job or ''] == true or subj.jobs[m.sub or ''] == true))
+end
+
 function M.subjects_for(slot, target, cat, advanced, of)
     local out = {}
     for _, subj in ipairs(M.SUBJECTS) do
@@ -4422,7 +4466,7 @@ function M.subjects_for(slot, target, cat, advanced, of)
 
         local enemyOk = not subj.enemyOnly or of == 'ENEMY' or (of == nil and target == 'TARGET')
         if reported and not (subj.key == 'ALWAYS' and slot >= 2) and enemyOk and not (of ~= nil and subjectless)
-            and (advanced or not subj.advanced) then
+            and (advanced or not subj.advanced) and M.subject_job_ok(subj) then
             out[#out + 1] = subj
         end
     end
