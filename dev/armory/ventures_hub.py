@@ -184,9 +184,10 @@ class Ventures:
             j = pending.get(f"{ch['name'].lower()}|{m['slot']}")
             if j:
                 m["job"], m["sjob"], m["pending"] = j["job"], j["sjob"], True
-                lv = (m.get("levels") or {}).get(str(j["job"]))
-                if lv:
-                    m["level"], m["exp"] = lv, 0
+                # (2026-11-30, Dugahst, FalconX51: a mate switched to its support job went out at the main job's level)
+                # a job the launcher sent no level for has never been levelled: level 1
+                if isinstance(m.get("levels"), dict):
+                    m["level"], m["exp"] = m["levels"].get(str(j["job"])) or 1, 0
         return mates
 
     def phone(self, owner, camps=False):
@@ -224,7 +225,9 @@ class Ventures:
                 s = _num(s, 0, 31, -1)
                 if s not in want:
                     want.append(s)
-            mates = [m for m in self._effective(owner, ch, now) if m["slot"] in want]
+            # (2026-11-30, Dugahst) with a job change from the app still waiting for the launcher, the mate goes out on its
+            # new job and that job's level (the launcher applies the change before the venture's result)
+            mates = [m for m in self._with_jobs(owner, ch, self._effective(owner, ch, now)) if m["slot"] in want]
             if not mates or len(mates) != len(want):
                 return {"error": "Pick one or more of this character's squad mates."}
             out_now = {s for v in lst if v["char"].lower() == ch["name"].lower() and now < v["end"] for s in v["slots"]}

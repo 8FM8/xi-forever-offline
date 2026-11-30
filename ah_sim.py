@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import random
+import re
 import sys
 import time
 
@@ -461,7 +462,33 @@ def eligible_items(conn, settings, price_data=None):
         else:
             cap = None
         items[itemid] = Item(itemid, name, stack_size, basesell, level, equipment, fair, stack_fair, source, cap)
+    hq_floor(items)
     return items
+
+
+# (2026-11-30, Art-Machine: "NQ 2,000,000, HQ 12,000") an HQ item sells to NPCs for about what its NQ does, so one with no
+# market price of its own was estimated from that and could list far below its NQ. Such a "+1" (or "+2") is now never
+# below HQ_STEP x the version one step down. A market, famous or NPC price of its own is left as it is: some HQs really
+# are cheaper than their NQ (the NQ is a crafting ingredient).
+HQ_STEP = 2.0
+_HQ_NAME = re.compile(r"^(.*)_\+([1-3])$")
+
+
+def hq_floor(items):
+    by_name = {it.name: it for it in items.values()}
+    for step in (1, 2, 3):
+        for it in items.values():
+            m = _HQ_NAME.match(it.name or "")
+            if not m or int(m.group(2)) != step or it.source in ("horizon", "famous", "npc"):
+                continue
+            below = by_name.get(m.group(1) if step == 1 else "%s_+%d" % (m.group(1), step - 1))
+            if below is None:
+                continue
+            floor = int(below.fair * HQ_STEP)
+            if floor > it.fair:
+                it.fair, it.source = floor, "hq"
+                if it.stack_fair and below.stack_fair:
+                    it.stack_fair = max(it.stack_fair, int(below.stack_fair * HQ_STEP))
 
 
 def target_depth(item, stock):
@@ -725,7 +752,7 @@ def report(items, settings):
         sources[it.source] = sources.get(it.source, 0) + 1
     names = {"horizon": "HorizonXI market price", "estimate": "estimated from similar items' Horizon prices",
              "npc": "an NPC shop's price (the market price was higher)", "famous": "famous item price (ah_famous_prices.json)",
-             "formula": "vendor-price formula (no price file)", "fallback": "fallback price (no vendor or market price)"}
+             "formula": "vendor-price formula (no price file)", "hq": "twice the price of the item one quality step down", "fallback": "fallback price (no vendor or market price)"}
     lines = [f"Items that would be stocked: {len(items)}"]
     for key, count in sorted(sources.items()):
         lines.append(f"  priced by {names.get(key, key)}: {count}")

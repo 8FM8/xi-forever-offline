@@ -21,9 +21,10 @@ KIT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, KIT)
 import forever_beta_shirt as fbs                     # shared: game files, DXT3 encoder, item record helpers
 
-VERSION = 6                       # bump when the design changes, so installs rebuild (2: black accents, 3: Track Pants,
+VERSION = 7                       # bump when the design changes, so installs rebuild (2: black accents, 3: Track Pants,
                                   # 4: leave legs and socks alone; 5: dye the Mithra donor's opaque knit panels;
-                                  # 6: purple sneakers, and feet model 517 emptied like the Track Pants' own)
+                                  # 6: purple sneakers, and feet model 517 emptied like the Track Pants' own;
+                                  # 7: the dye stays on the sneaker (Galka's grey socks were dyed in patches))
 ITEM_ID = 23868
 TEMPLATES = [(27325, "Track Pants"), (25911, "Denim Pants")]   # the first one the item file holds (its icon, and the
                                   # client then knows the feet slot is blocked); the Denim Pants are sure to be there
@@ -213,10 +214,29 @@ def shoes(name):
 SHOE_PURPLE = 196
 
 
+def shoe_columns(grey, w, h):
+    """(2026-11-30, Ricc: \"Galka forever shoes have holes in their socks\") how far the sneaker reaches across the
+    texture. It sits at the left: the first block of grey columns (76 of 256 for most races, 72 of 128 for Tarutaru).
+    Galka's socks are grey too, so its grey runs across the whole texture; then the usual 30% is the sneaker."""
+    px = grey.load()
+    end = 0
+    for x in range(w):
+        if sum(1 for y in range(h) if px[x, y]) <= h * 0.05:
+            break
+        end = x + 1
+    return end if 0 < end < w * 0.6 else int(w * 0.31)
+
+
 def purple_shoes(img):
     a = img.getchannel("A")
     H, S, V = img.convert("RGB").convert("HSV").split()
     grey = ImageChops.multiply(S.point(lambda v: 255 if v < 48 else 0), V.point(lambda v: 255 if v > 40 else 0))
+    w, h = img.size
+    cols = shoe_columns(grey, w, h)
+    from PIL import ImageDraw
+    shoe = Image.new("L", img.size, 0)
+    ImageDraw.Draw(shoe).rectangle((0, 0, cols - 1, h - 1), fill=255)
+    grey = ImageChops.multiply(grey, shoe)
     light = ImageChops.multiply(grey, V.point(lambda v: 255 if v > 225 else 0))
     c = lambda v: Image.new("L", img.size, v)
     H2 = Image.composite(c(SHOE_PURPLE), H, grey)

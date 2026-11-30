@@ -348,6 +348,10 @@ class RulesPage(SettingsPage):
     page, title, subtitle = "rules", "Rules", "How fast and how forgiving. 1x is the era's own pace."
 
     def build_top(self):
+        # (2026-11-30, Zerikferil; the user: Hardcore stays one fixed rule set) say so where the switches are
+        tk.Label(self.body, text="Iron, Steel, Silver and Randomized characters play by their mode's own rules: "
+                 "these settings are for your other characters.", bg=BG, fg=GOLD, font=(UI_FONT, 9), anchor="w",
+                 justify="left").pack(fill="x", pady=(6, 0))
         row = tk.Frame(self.body, bg=BG)
         row.pack(fill="x", pady=(12, 0))
         self.preset_cards = {}
