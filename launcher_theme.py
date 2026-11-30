@@ -199,6 +199,24 @@ def key_of(name):
     return (stem if cut < 0 else stem[:cut]).strip().lower()
 
 
+_ADDON_ON = {}
+
+
+def addon_on(name):
+    """(2026-11-30, the user: the VSR themes only show while VanaSync is on) True while the add-on `name` is switched on at
+    OPTIONS > Addons. Asked once per launcher run (a theme change needs a restart anyway); any problem counts as off."""
+    if name not in _ADDON_ON:
+        try:
+            cfg = config()
+            import launcher_core
+            ashita = cfg.get("ashita_dir")
+            _ADDON_ON[name] = bool(ashita) and os.path.isdir(ashita) and name in launcher_core.ScriptManager(
+                ashita, cfg.get("ashita_boot", launcher_core.DEFAULT_BOOT)).enabled("addon")
+        except Exception:
+            _ADDON_ON[name] = False
+    return _ADDON_ON[name]
+
+
 def looks():
     """Every theme there is to pick today: each .json in assets\\press with a "colours" table whose date, if its name has one, has not
     passed. The limited-time ones (dated) first, then the others, by name."""
@@ -216,6 +234,8 @@ def looks():
         key = key_of(name)
         if not isinstance(look, dict) or not isinstance(look.get("colours"), dict) or not key or key == DEFAULT or any(key == other["key"] for other in found):
             continue
+        if isinstance(look.get("needs_addon"), str) and not addon_on(look["needs_addon"].strip().lower()):
+            continue                                  # (2026-11-30) e.g. the VSR themes: only while the vanasync add-on is on
         look["colours"] = {k: v.lower() for k, v in look["colours"].items() if is_colour(v)}
         look["file"], look["key"], look["id"], look["until"] = name, key, os.path.splitext(name)[0].lower(), until(name)
         if not isinstance(look.get("name"), str) or not look["name"].strip():
@@ -1019,6 +1039,14 @@ def add_page(app, tabs):
         card.note("It plays once when the launcher opens and stops when the game starts.", wrap=wrap)
         if credit:
             page.music_credit = card.note(credit, color=w.FG, wrap=wrap)
+        vanasync = (LOOK or {}).get("vanasync")                      # (2026-11-30, J's VSR release) where else the song plays
+        if isinstance(vanasync, str) and vanasync.strip():
+            line = tk.Frame(card.body, bg=w.PANEL)
+            line.pack(fill="x", pady=(6, 0))
+            tk.Label(line, text=_words(vanasync, 200), bg=w.PANEL, fg=w.DIM, font=(w.UI_FONT, 9), anchor="w", justify="left",
+                     wraplength=wrap - 160).pack(side="left")
+            if callable(getattr(app, "go", None)):
+                w.button(line, "Addons", lambda: app.go("Addons"), small=True).pack(side="right")
         c.changed.append(lambda: page.music_var.get() != c.music_on and page.music_var.set(c.music_on))
     if last:
         words = (f"After {last} {event['name']} goes away by itself." if len(c.themes) > 2

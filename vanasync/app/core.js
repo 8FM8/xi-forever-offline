@@ -88,16 +88,84 @@ export function settings(raw = {}) {
     volume: Object.fromEntries(["battle", "exploration", "album", "ambience"]
       .map(key => [key, number(raw.volume?.[key], key === "ambience" ? 0.4 : 0.8, 0, 1)])),
     keys,
-    // (0.4.0) the window follows what the player shows; the Resonance Music Box skin is optional, Classic stays
+    // (0.4.0) the window follows what the player shows
     fitWindow: raw.fitWindow !== false,
-    theme: THEMES.includes(raw.theme) ? raw.theme : "classic",
-    hud: hudSettings(raw.hud)
+    // (0.6.0, J's Crystal Resonance handoff) the look: Music Box for fresh installs and for the old default blue
+    // (Classic), once; a look chosen on purpose stays. skinVersion makes the migration run once and never again.
+    theme: skinOf(raw), skinVersion: SKIN_MIGRATION,
+    hud: hudSettings(raw.hud),
+    // (0.6.0, J's NOX Has Concerns handoff) sound: a source preference for Game Sync (Forever = everything as before),
+    // loudness levelling (off unless chosen), and the zone track picking up where it was after a fight
+    profile: PROFILES.includes(raw.profile) ? raw.profile : "forever",
+    level: raw.level === true,
+    resume: raw.resume !== false,
+    // (0.6.0, J's VSR handoff) VSR's street labels and its Radio splash: cosmetic, both off unless chosen
+    vsrLabels: raw.vsrLabels === true, vsrSplash: raw.vsrSplash === true,
+    jokes: raw.jokes !== false        // Crayon NOX's one-liners in the in-game icon's hover text (only with NOX)
   };
+}
+
+// (0.6.0) The looks, in the title bar's fixed order: Resonance Music Box, Crystal Resonance, Crayon NOX, VSR. Classic
+// (the original blue) is kept only as the fallback a missing look falls back to; it is no longer offered.
+export const SKINS = ["musicbox", "crystal", "nox", "vsr"];
+export const SKIN_NAMES = { musicbox: "Resonance Music Box", crystal: "Crystal Resonance", nox: "Crayon NOX",
+  vsr: "VSR (VanaSync Radio)", classic: "Classic" };
+export const SKIN_SWATCH = { musicbox: "#94633E", crystal: "#51C9FF", nox: "#DED2B9", vsr: "#C7F83E" };
+export const SKIN_MIGRATION = 1;
+function skinOf(raw) {
+  const theme = typeof raw.theme === "string" ? raw.theme : "";
+  if ((Number(raw.skinVersion) || 0) >= SKIN_MIGRATION) return THEMES.includes(theme) ? theme : "musicbox";
+  return SKINS.includes(theme) ? theme : "musicbox";      // fresh, or the old default blue: Music Box (once)
+}
+// The skin the in-game icon wears: the window's (the usual), or one chosen for it under In-game icon
+export function hudSkin(prefs) {
+  const own = prefs.hud?.skin;
+  if (SKINS.includes(own)) return own;
+  return SKINS.includes(prefs.theme) ? prefs.theme : "musicbox";
+}
+
+// (0.6.0) Mode colours (the same in the window and the icon): Sync sapphire, Radio amber, Playlist amethyst, Manual
+// emerald; paused and not started dim grey, not connected crimson. VSR has its own street palette.
+export const MODE_COLOURS = { sync: "#51C9FF", radio: "#EAB64F", playlist: "#B18AFF", manual: "#55DBA1",
+  paused: "#A0A8B5", inactive: "#A0A8B5", disconnected: "#EE6868" };
+export const VSR_COLOURS = { sync: "#23D5ED", radio: "#C7F83E", playlist: "#C18AFF", manual: "#FF672B",
+  paused: "#A0A8B5", inactive: "#A0A8B5", disconnected: "#EE6868" };
+
+// (0.6.0, J's NOX Has Concerns handoff) Sound profiles: which sources Game Sync may play. They are preferences, not
+// modes: Playlist, Radio and music chosen by hand keep exactly what was chosen. A slot nobody changed follows the
+// profile; a slot you changed yourself (Track assignments, Mount Music, a Mog House's own choice) always wins.
+//   forever    Melodies of Forever: every assignment as it is (the behaviour before 0.6.0, and the default)
+//   classic    Vanilla: the game's own music in Game Sync
+//   hybrid     per slot, the game's own or the VanaSync track, chosen once per zone visit (no rerolls)
+//   community  only tracks from a community set; the game's own otherwise (none are in the catalog yet)
+//   personal   only your own imports; the game's own otherwise
+// Never a random song for a slot: when the profile has nothing for it, the game's own music plays.
+export const PROFILES = ["forever", "classic", "hybrid", "community", "personal"];
+export const PROFILE_NAMES = { forever: "Forever", classic: "Classic", hybrid: "Hybrid", community: "Community",
+  personal: "Personal" };
+function flip(text) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return ((h >>> 0) & 1) === 1;
+}
+// The track a Game Sync slot plays under the profile: the id ("" when the slot is empty, as before), or null for the
+// game's own music. ctx: { defaults, library, visit, seed }
+export function profileTrack(prefs, slot, ctx = {}, id = prefs.slots[slot]) {
+  const profile = PROFILES.includes(prefs.profile) ? prefs.profile : "forever";
+  if (profile === "forever") return id || "";
+  if (!id) return null;
+  if (ctx.defaults && id !== (ctx.defaults[slot] || "")) return id;        // chosen by you: always
+  const track = ctx.library?.tracks?.[id];
+  if (profile === "hybrid") return flip(slot + "|" + (ctx.zone ?? 0) + "|" + (ctx.visit ?? 0) + "|" + (ctx.seed ?? 0))
+    ? id : null;
+  if (profile === "community") return track?.community === true ? id : null;
+  if (profile === "personal") return track?.origin === "import" ? id : null;
+  return null;                                                             // classic
 }
 
 // (0.4.0, In-Game Integration phase I) what the in-game icon may do. Position and size live in the add-on (per
 // character); the player only keeps the choices. Every field has a safe default, so older settings simply gain them.
-export const THEMES = ["classic", "musicbox"];
+export const THEMES = ["musicbox", "crystal", "nox", "vsr", "classic"];
 export function hudSettings(raw = {}) {
   raw = raw && typeof raw === "object" ? raw : {};
   return {
@@ -110,6 +178,7 @@ export function hudSettings(raw = {}) {
     quietInCombat: raw.quietInCombat !== false,   // no note during a fight
     hideInCutscene: raw.hideInCutscene !== false, // the icon steps aside in cutscenes
     strictLock: raw.strictLock === true,          // Shift no longer moves or sizes the icon
+    skin: ["musicbox", "crystal", "nox", "vsr"].includes(raw.skin) ? raw.skin : "auto",   // (0.6.0) follows the window
     reset: Math.floor(number(raw.reset, 0, 0, 1e6))   // raised by "Reset position and size"
   };
 }
@@ -126,8 +195,17 @@ export class CombatState {
   endedAt = null;
   fishedAt = null;     // when the character was last seen fishing (casts have short gaps between them)
   rodeAt = null;       // (2026-11-29) when the character was last seen riding
+  visit = 0;           // (0.6.0) counts zone changes: a zone visit (Hybrid's choices, the zone track's place)
 
   update(snapshot, now) {
+    // (0.6.0, J's Battle Synchronization fix) add-on 0.6.0 says when a fight really is on ("battle": engaged with a
+    // monster fighting you or your party, and while party combat goes on); older add-ons only say "engaged"
+    // (the battle field itself is not kept: a later update built from this state says "engaged" again)
+    if (typeof snapshot.battle === "boolean") {
+      const { battle, ...rest } = snapshot;
+      snapshot = { ...rest, drawn: snapshot.engaged === true, engaged: battle };
+    }
+    if ((snapshot.zone ?? this.game.zone) !== this.game.zone) this.visit++;
     if (this.game.engaged && !snapshot.engaged) this.endedAt = now;
     if (snapshot.engaged) this.endedAt = null;
     // a fight, a cutscene or another zone ends the fishing hold (casting again starts it again)
@@ -162,9 +240,11 @@ export class CombatState {
 
 // The music for the Mog House the character is in: that house's own choice, else "All Mog Houses", else the bundled
 // Mog House theme. "native" is the game's own music. null outside a Mog House.
-export function zoneMusic(prefs, game) {
+export function zoneMusic(prefs, game, ctx = null) {
   if (!game.mog) return null;
-  const choice = prefs.zones["mog:" + game.zone] || prefs.zones.mog || prefs.slots.moghouse;
+  const own = prefs.zones["mog:" + game.zone] || prefs.zones.mog;
+  // (0.6.0) the bundled default follows the sound profile; a house's own choice or "All Mog Houses" always wins
+  const choice = own || (ctx ? profileTrack(prefs, "moghouse", ctx) ?? "native" : prefs.slots.moghouse);
   return { key: "zone/mog", id: choice === "native" ? "" : choice || "", native: choice === "native" || !choice };
 }
 
@@ -179,6 +259,9 @@ export function select(prefs, state, now, emergency = false, ctx = {}) {
   const nativeBattle = "native" + kind[0].toUpperCase() + kind.slice(1);
   const native = battle ? nativeBattle : "exploration";
   const stack = [];
+  // (0.6.0) what the sound profile needs to know: the bundled defaults, the library, this zone visit
+  const sound = { defaults: ctx.defaults, library: ctx.library, zone: state.game.zone, visit: state.visit ?? 0,
+    seed: ctx.seed ?? 0 };
   const add = (key, id, channel, ownership, match = null, loop = true, position = 0) => {
     stack.push({ key, id, channel, ownership, match, loop, position });
   };
@@ -212,14 +295,16 @@ export function select(prefs, state, now, emergency = false, ctx = {}) {
     // a fight (Game Sync, or a playlist / Radio set to switch to battle music)
     if (prefs.mode !== "Off") {
       const match = battle && prefs.sync ? "battle-shared-timeline" : null;
-      if (battle && prefs.mode === "Resonance") add(kind, prefs.slots[kind], "battle", "custom", match);
+      const id = battle && prefs.mode === "Resonance" ? profileTrack(prefs, kind, sound) : null;
+      if (id !== null) add(kind, id, "battle", "custom", match);
       add(native, prefs.slots[native], battle ? "battle" : "exploration", "native", match);
     }
   } else {
     // Game Sync out of a fight: fishing, a mount, the Ventures window, a Mog House, else the game's own music
     const activity = state.activity(now);
-    const zone = zoneMusic(prefs, state.game);
-    if (activity) add("activity/" + activity, prefs.slots[activity], "activity", "custom");
+    const zone = zoneMusic(prefs, state.game, sound);
+    const tune = activity ? profileTrack(prefs, activity, sound) : null;
+    if (activity && tune !== null) add("activity/" + activity, tune, "activity", "custom");
     else if (zone && !zone.native) add(zone.key, zone.id, "zone", "custom");
     if (prefs.mode !== "Off" || activity || (zone && !zone.native))
       add(native, prefs.slots[native], "exploration", "native");
@@ -376,7 +461,15 @@ export function nowPlayingText(playing, paused = false) {
 // chosen, from the plan the player really follows (never guessed from a track name). key: the playing target's key
 // ("" when nothing of VanaSync's plays); live: the game is connected; listName: the playlist's name.
 const ACTIVITY_NAMES = { fishing: "Fishing Music", venture: "Venture Music", mount: "Mount Music" };
-export function playbackReason({ listen, key = "", channel = "", live = false, paused = false, listName = "",
+export function playbackReason(args) {
+  const text = reasonText(args);
+  // (0.6.0) a sound profile other than Forever says so where it decides (Game Sync), in the same line
+  const profile = PROFILE_NAMES[args.profile];
+  return text && profile && args.profile !== "forever" && args.listen === "game" && !args.emergency && !args.paused
+    ? text + " • " + profile + " profile" : text;
+}
+
+function reasonText({ listen, key = "", channel = "", live = false, paused = false, listName = "",
   zoneName = "", enabled = true, emergency = false }) {
   if (!enabled) return "";
   if (emergency) return "The game's own music • You chose Game music only";

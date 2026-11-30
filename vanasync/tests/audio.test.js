@@ -139,3 +139,65 @@ test("non-matched transitions use explicit saved position and channel gain", asy
   assert.equal(mixer.live.audio.volume, 0.37);
   mixer.stop();
 });
+
+// ---------- (0.6.0, J's NOX Has Concerns handoff) ----------
+test("a crossfade cut short by another fades the first track out instead of stopping it dead", async () => {
+  const { mixer } = setup(async () => audio());
+  const catalog = { a: true, b: true, c: true };
+  await mixer.reconcile([target("a")], catalog, 0);
+  const first = mixer.live.audio;
+  await mixer.reconcile([target("b")], catalog, 0.4);      // A fading out ...
+  await delay(40);
+  await mixer.reconcile([target("c")], catalog, 0.4);      // ... C arrives: A keeps fading (briefly), B fades out
+  assert.equal(first.disposed, 0);
+  assert.equal(mixer.tails.length, 1);
+  await delay(600);
+  assert.equal(first.disposed, 1);
+  assert.equal(mixer.tails.length, 0);
+  assert.equal(mixer.live.target.key, "c");
+  mixer.stop();
+});
+
+test("a cut (no fade, e.g. a cutscene) drops everything still fading at once", async () => {
+  const { mixer } = setup(async () => audio());
+  const catalog = { a: true, b: true, c: true };
+  await mixer.reconcile([target("a")], catalog, 0);
+  await mixer.reconcile([target("b")], catalog, 0.5);
+  await mixer.reconcile([target("c")], catalog, 0);
+  assert.equal(mixer.tails.length, 0);
+  assert.equal(mixer.outgoing, null);
+  mixer.stop();
+});
+
+test("loudness levelling only lowers, never raises, and settles without a jump", async () => {
+  const { mixer } = setup(async () => audio());
+  mixer.setVolume({ battle: 1 });
+  await mixer.reconcile([target("a")], { a: true }, 0);
+  assert.equal(mixer.live.audio.volume, 1);
+  mixer.setTrim({ a: 0.5 });
+  const right = mixer.live.audio.volume;
+  assert.ok(right > 0.9, "no sudden drop: " + right);       // it ramps
+  await delay(1700);
+  assert.ok(Math.abs(mixer.live.audio.volume - 0.5) < 0.02, String(mixer.live.audio.volume));
+  mixer.setTrim({ a: 3 });                                    // more than 1 is clamped at the file's own level
+  await delay(1700);
+  assert.equal(mixer.live.audio.volume, 1);
+  mixer.stop();
+});
+
+test("a primed track is handed to the deck that plays it", async () => {
+  const opened = [];
+  const made = [];
+  const mixer = new Mixer({ changed() {}, error() {}, ended() {} }, async (t, signal, ready) => {
+    opened.push(ready);
+    return ready ?? audio();
+  }, id => { const a = audio(); a.id = id; made.push(id); return a; });
+  mixer.prime(["x", "y", "z"]);
+  assert.deepEqual(made, ["x", "y"]);                        // at most two
+  await mixer.reconcile([target("x")], { x: true }, 0);
+  assert.equal(opened[0]?.id, "x");
+  assert.equal(mixer.primed.has("x"), false);
+  mixer.prime([]);
+  assert.equal(mixer.primed.size, 0);
+  mixer.stop();
+});

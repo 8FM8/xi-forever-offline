@@ -1,5 +1,5 @@
 {
-  "_about": "VanaSync's shared catalog (2026-11-27, J's Radio handoff). Every bundled track belongs to one numbered set. group: gameplay (Battle Themes, activities, zone music: never in Radio) or album (artist and community albums: Radio may shuffle them). role says what a gameplay track is for. id: the first 32 hex digits of the file's sha256, as battle-pack.json seeds it. title/artist here are the approved credit and win over the file's own tags. New sets: add them here (and their files to battle-pack.json); the player lists them without any change to its code. (2026-11-29, J's Mount Music and catalog handoffs) Gameplay sets carry \"album\": \"Melodies of Forever\" and the credit \"J-NULL & NOX\"; titles read \"Title (where or when it plays)\". Mount Music: the default is the track the battle-pack manifest gives slot \"mount\" (Plume de Chocobo (Les Ailes de l'Envol), the authoritative final, id a81fc81a...); the original Plume de Chocobo stays as an alternative. The default is chosen by that id, never by which package came last.",
+  "_about": "VanaSync's shared catalog (2026-11-27, J's Radio handoff). Every bundled track belongs to one numbered set. group: gameplay (Battle Themes, activities, zone music: never in Radio) or album (artist and community albums: Radio may shuffle them). role says what a gameplay track is for. id: the first 32 hex digits of the file's sha256, as battle-pack.json seeds it. title/artist here are the approved credit and win over the file's own tags. New sets: add them here (and their files to battle-pack.json); the player lists them without any change to its code. (2026-11-29, J's Mount Music and catalog handoffs) Gameplay sets carry \"album\": \"Melodies of Forever\" and the credit \"J-NULL & NOX\"; titles read \"Title (where or when it plays)\". Mount Music: the default is the track the battle-pack manifest gives slot \"mount\" (Plume de Chocobo (Les Ailes de l'Envol), the authoritative final, id a81fc81a...); the original Plume de Chocobo stays as an alternative. The default is chosen by that id, never by which package came last. (0.6.0) A002 Straight Outta Vana'diel (VSR) is its own album: its track's file is read from the launcher's folder (battle-pack.json \"from\": \"launcher\"), so the kit holds the song once.",
   "version": 2,
   "sets": [
     {
@@ -122,6 +122,21 @@
       "name": "Resonance of Vana'diel",
       "artist": "JØ × NOX",
       "tracks": []
+    },
+    {
+      "id": "A002",
+      "group": "album",
+      "name": "Straight Outta Vana'diel",
+      "artist": "J-NULL × NOX",
+      "about": "(0.6.0, J's VSR launcher release) VSR, VanaSync Radio: an independent album of ten planned tracks by J-NULL × NOX. Its own set: never part of Melodies of Forever (gameplay sets), Resonance of Vana'diel (A001) or any other album. Track 01 is the recording J sent as 'VSR 01 — Straight Outta Jeuno', retitled by him; one recording, no Jeuno entry. The same file is the launcher's VSR theme song (assets\\\\press\\\\vsr_straight_outta_vanadiel.mp3), which also shows in the Launcher Collection as 'Straight Outta Vana\\'diel (Launcher Version)'. Tracks 02-10: add them here with no:, nothing else changes.",
+      "tracks": [
+        {
+          "no": 1,
+          "id": "e3f3d0941f526aa4f133afc727cfa922",
+          "title": "Straight Outta Vana'diel",
+          "artist": "J-NULL × NOX"
+        }
+      ]
     }
   ]
 }

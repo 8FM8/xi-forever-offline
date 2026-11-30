@@ -1,0 +1,42 @@
+{
+  "name": "VSR Underground",
+  "about": "VSR underground: worn concrete, faded paint and halftone, the lime turned down. Only offered while the vanasync add-on is switched on (\"needs_addon\": \"vanasync\", 2026-11-30, the user): with it off the Theme page does not show it and a PC that had picked it wears the standard look. Its song is J-NULL × NOX's 'Straight Outta Vana'diel' (vsr_straight_outta_vanadiel.mp3), track 01 of the VSR album, which VanaSync also plays (album Straight Outta Vana'diel, and 'Straight Outta Vana'diel (Launcher Version)' in its Launcher Collection: one file, two places). Its banners are J's own VSR artwork, framed by art-src\\scripts\\vsr_banners.py; the buttons are the usual ones tinted (\"art\": \"ramp\"). Original art only: no logo, character or picture from another game.",
+  "needs_addon": "vanasync",
+  "colours": {
+    "BG": "#161513",
+    "PANEL": "#201e1b",
+    "PANEL2": "#2b2925",
+    "FG": "#e6e1d6",
+    "DIM": "#a49e92",
+    "BORDER": "#8f8a7e",
+    "LINE": "#3a3732",
+    "OFF": "#66625a",
+    "GOLD": "#c7f83e",
+    "GOLD_LIT": "#dcff7a",
+    "GOLD_DIM": "#5f7a1a",
+    "PARCH": "#e6e1d6",
+    "ACCENT": "#ff672b",
+    "GREEN": "#8bbf4a",
+    "RED": "#d9542b",
+    "GREY": "#7a766d"
+  },
+  "art": {
+    "ramp": [
+      [
+        0,
+        "#161513"
+      ],
+      [
+        0.55,
+        "#8f8a7e"
+      ],
+      [
+        1,
+        "#ece6d8"
+      ]
+    ],
+    "mix": 0.65
+  },
+  "sound": "vsr_straight_outta_vanadiel.mp3",
+  "vanasync": "Also in VanaSync (the vanasync add-on): the album Straight Outta Vana'diel, and this song in its Launcher Collection."
+}

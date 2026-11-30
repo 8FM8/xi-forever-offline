@@ -245,3 +245,246 @@ body.scrolls { overflow-y: auto; }
 #library-section > label.library-search { display: flex; flex-direction: row; justify-content: flex-start;
   align-items: center; text-align: left; gap: .5em; margin: .6em 0 0; }
 #library-section > label.library-search input { flex: 1; width: auto; }
+
+/* ==========================================================================================================
+   (0.6.0) Looks: J's Crystal Resonance, NOX Has Concerns and VSR handoffs.
+   Four looks, chosen with the squares in the title bar (fixed order and colours: Music Box #94633E, Crystal
+   #51C9FF, Crayon NOX #DED2B9, VSR #C7F83E). The original blue (Classic) stays only as the fallback. Everything is
+   drawn by CSS and inline SVG (no picture holds a control or a label), so text stays sharp at any scale and DPI and
+   every control keeps its focus ring. --mode is the mode colour (Sync, Radio, Playlist, Manual) or the status colour
+   (paused, not started, not connected), set by the player from its own state.
+   ========================================================================================================== */
+:root { --mode: #51C9FF; --mode-live: #51C9FF; }
+b[data-vsr] { font-weight: inherit; }
+header { position: relative; }
+
+/* the squares: before the window controls, never dragging the window */
+.skins { display: flex; gap: 5px; align-items: center; flex: none; }
+.skin { width: 16px; height: 16px; min-height: 0; padding: 0; border-radius: 3px; border: 1px solid #0008;
+  box-shadow: inset 0 0 0 1px #fff3; cursor: pointer; }
+/* fixed colours: never the look's own button colour, never the mode */
+#drag .skin[data-skin="musicbox"] { background: #94633E !important; }
+#drag .skin[data-skin="crystal"] { background: #51C9FF !important; }
+#drag .skin[data-skin="nox"] { background: #DED2B9 !important; }
+#drag .skin[data-skin="vsr"] { background: #C7F83E !important; }
+#drag .skin { min-height: 0 !important; padding: 0 !important; box-shadow: inset 0 0 0 1px #fff4 !important; }
+.skin:hover, .skin[data-skin]:hover { border-color: #fff; color: inherit; }
+.skin[aria-checked="true"] { outline: 2px solid #fff; outline-offset: 2px; }
+.skin:focus-visible { outline: 2px dashed #fff; outline-offset: 3px; }
+@media (max-width: 380px) { .skins { gap: 3px; } .skin { width: 13px; height: 13px; } .brand p { display: none; } }
+
+/* the crystal V logo (Music Box, Crystal, NOX, VSR; Classic keeps its letter) */
+.emblem .logo, .emblem .eq, header .nox { display: none; }
+:root:not([data-theme="classic"]) .emblem .logo { display: block; width: 40px; height: 40px; position: relative; z-index: 1; }
+:root:not([data-theme="classic"]) .emblem .letter { display: none; }
+.logo .vinyl, .logo .phones { display: none; }
+.logo .f-out { fill: var(--logo-b, #6ebfe8); }
+.logo .f-a { fill: var(--logo-a, #bfe9ff); }
+.logo .f-b { fill: var(--logo-c, #2a6fa8); }
+.logo .f-c, .logo .f-d { fill: var(--logo-top, #e8f8ff); }
+.logo .edge { fill: none; stroke: var(--logo-edge, #e2bd6f); stroke-width: 1.4; stroke-linejoin: round; }
+.logo .gem { fill: var(--mode); stroke: #fff9; stroke-width: .6; transition: fill .3s ease; }
+:root[data-status="disconnected"] .logo .gem { fill: #EE6868; }
+.emblem { transition: box-shadow .3s ease, border-color .3s ease; }
+
+/* the progress line (a playlist or Radio song with a known length) */
+#progress { height: 4px; margin: 6px 0 2px; border-radius: 2px; background: #ffffff1a; overflow: hidden; }
+#progress-bar { display: block; height: 100%; width: 0; background: var(--mode); transition: width .9s linear, background .3s ease; }
+
+/* the badge says mode and status in words; its edge carries the colour */
+#listen-badge { border-color: var(--mode); transition: border-color .3s ease, color .3s ease; }
+.vsr-only, .nox-only { display: none !important; }
+:root[data-theme="vsr"] .vsr-only { display: flex !important; }
+:root[data-hud-skin="nox"] .nox-only { display: flex !important; }
+
+#splash { position: fixed; inset: 0; z-index: 5; display: grid; place-content: center; text-align: center;
+  pointer-events: none; background: #191919d9; color: #EEEAE0; }
+#splash b { font: italic 900 64px/1 Impact, "Arial Black", sans-serif; color: #C7F83E; letter-spacing: .04em;
+  -webkit-text-stroke: 3px #191919; text-shadow: 5px 5px 0 #FF672B; transform: rotate(-6deg); }
+#splash span { font: 800 15px/1.4 system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; margin-top: 12px; }
+@media (prefers-reduced-motion: no-preference) { #splash { animation: vs-splash .9s ease-out both; } }
+@keyframes vs-splash { 0% { opacity: 0; transform: scale(1.08); } 15% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Music Box: the V in brass, its gem showing the mode */
+:root[data-theme="musicbox"] { --logo-a: #f4d68c; --logo-b: #c79a4b; --logo-c: #7a5622; --logo-top: #fff1c4; --logo-edge: #3b2314; }
+:root[data-theme="musicbox"] .emblem .logo { width: 34px; height: 34px; margin-top: -6px; }
+:root[data-theme="musicbox"] .logo .gem { stroke: #3b2314; }
+
+/* ---------------------------------------------------------------- Crystal Resonance: midnight navy, crystal */
+:root[data-theme="crystal"] {
+  --gold: #9fe3ff; --line: #2b4766; --soft: #b8cbe0; --silver: #c9d6e6; --panel: #0f2440cc;
+  --logo-a: #d9f5ff; --logo-b: #51c9ff; --logo-c: #1e5f9a; --logo-top: #f4fcff; --logo-edge: #e8f3ff;
+  color: #e8f3ff;
+  background: radial-gradient(110% 70% at 50% -10%, #173a63 0%, #0b1829 55%, #070f1b 100%);
+}
+:root[data-theme="crystal"] #player {
+  background: linear-gradient(180deg, #11284a 0%, #0b1829 60%, #0a1524 100%);
+  border: 1px solid #7f98b8; border-radius: 14px;
+  box-shadow: 0 0 0 1px #0b1829, 0 0 0 2px #c9d6e655, 0 18px 50px #000b, inset 0 1px 0 #ffffff22;
+}
+:root[data-theme="crystal"] header { border-bottom: 1px solid #c9d6e633;
+  background: linear-gradient(180deg, #ffffff0d, #0000); border-radius: 14px 14px 0 0; }
+:root[data-theme="crystal"] .brand h1 { color: #eaf6ff; font-family: Georgia, serif; letter-spacing: .03em;
+  text-shadow: 0 0 14px color-mix(in srgb, var(--mode) 45%, transparent); }
+:root[data-theme="crystal"] .brand p { color: #a9c3dc; }
+:root[data-theme="crystal"] .emblem { border: 1px solid var(--silver); background: radial-gradient(circle at 50% 40%, #173a63, #081322 72%);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--mode) 50%, transparent), inset 0 0 8px #000a; }
+:root[data-theme="crystal"] .logo .gem { stroke: #fff; }
+:root[data-theme="crystal"] .logo .f-out { fill: var(--mode); transition: fill .3s ease; }
+:root[data-theme="crystal"] .display { background: #0f2440b3; border-block: 1px solid #c9d6e626; }
+:root[data-theme="crystal"] #track { color: #f1f9ff; }
+:root[data-theme="crystal"] #deck { background: #0b1829; border-radius: 0 0 14px 14px; }
+:root[data-theme="crystal"] input, :root[data-theme="crystal"] select, :root[data-theme="crystal"] button {
+  background: #10223c; color: #eaf6ff; border-color: #3c5a80; }
+:root[data-theme="crystal"] button:hover, :root[data-theme="crystal"] button[aria-pressed="true"] { border-color: var(--mode-live); color: #fff; }
+:root[data-theme="crystal"] button.primary { background: linear-gradient(180deg, #2f86c8, #1c5a95); border-color: #9fe3ff; color: #fff; }
+:root[data-theme="crystal"] .segments { border-color: #3c5a80; }
+:root[data-theme="crystal"] .segments button { border-right-color: #3c5a80; }
+:root[data-theme="crystal"] .segments button[aria-checked="true"] { background: #173a63; color: #fff; box-shadow: inset 0 -2px 0 var(--mode-live); }
+:root[data-theme="crystal"] summary { color: #bfe9ff; }
+:root[data-theme="crystal"] details, :root[data-theme="crystal"] footer { border-top-color: #c9d6e626; }
+:root[data-theme="crystal"] #help-pop, :root[data-theme="crystal"] #quick { background: #0d1f37; border-color: #7f98b8; color: #eaf6ff; }
+:root[data-theme="crystal"] input[type="checkbox"], :root[data-theme="crystal"] input[type="range"] { accent-color: #51c9ff; }
+:root[data-theme="crystal"] button:focus-visible, :root[data-theme="crystal"] input:focus-visible,
+:root[data-theme="crystal"] select:focus-visible, :root[data-theme="crystal"] summary:focus-visible { outline-color: #9fe3ff; }
+:root[data-theme="crystal"] form.credit, :root[data-theme="crystal"] .confirm { border-color: #3c5a80; background: #0d1f37; }
+
+/* ---------------------------------------------------------------- Crayon NOX: graphite, crayon, lined paper */
+:root[data-theme="nox"] {
+  --gold: #1f6f8b; --line: #6b6b6b; --soft: #4a4a4a; --graphite: #3a3a3a; --cyan: #2bb7d6; --paper: #f4efe3;
+  --logo-a: #9ae6f5; --logo-b: #2bb7d6; --logo-c: #17788f; --logo-top: #d9f6fc; --logo-edge: #2b2b2b;
+  color: #2b2b2b; color-scheme: light;
+  background: #cfc6b2;
+}
+:root[data-theme="nox"] #player {
+  background:
+    linear-gradient(90deg, #0000 38px, #e2777766 38px 40px, #0000 40px),
+    repeating-linear-gradient(180deg, #0000 0 25px, #8fb9d455 25px 26px),
+    radial-gradient(#0000000a 1px, #0000 1.5px) 0 0 / 7px 7px,
+    var(--paper);
+  border: 0; border-radius: 6px 12px 8px 14px; box-shadow: 3px 6px 0 #0000002e;
+}
+/* the hand-drawn border: a graphite line with a wobble (the filter touches only this line, never the text) */
+:root[data-theme="nox"] #player::before { content: ""; position: absolute; inset: 2px; pointer-events: none;
+  border: 2.5px solid var(--graphite); border-radius: 9px 14px 7px 16px / 14px 8px 15px 9px; filter: url(#vs-crayon); }
+:root[data-theme="nox"] header { padding-left: 50px; }
+:root[data-theme="nox"] .brand h1 { font: 700 30px "Segoe Print", "Comic Sans MS", "Bradley Hand", cursive; color: #2b2b2b;
+  transform: rotate(-1.5deg); }
+:root[data-theme="nox"] .brand p { font-family: "Segoe Print", "Comic Sans MS", cursive; color: #555; }
+:root[data-theme="nox"] .emblem { border: 0; background: none; box-shadow: none; filter: url(#vs-crayon); }
+:root[data-theme="nox"] .logo .f-out { fill: var(--mode); transition: fill .3s ease; }
+:root[data-theme="nox"] .logo .edge { stroke-width: 2; }
+:root[data-theme="nox"] header .nox { display: block; width: 40px; height: 40px; flex: none; filter: url(#vs-crayon); }
+.nox path, .nox circle { fill: none; stroke: #2b2b2b; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.nox .head { fill: #f7f3ea; }
+.nox .hair { stroke-width: 1.8; }
+.nox .eyes-open circle { fill: #2b2b2b; }
+.nox text { font: 700 8px "Segoe Print", "Comic Sans MS", cursive; fill: #2bb7d6; stroke: none; }
+.nox .eyes-sleep, .nox .eyes-lost, .nox .arms { display: none; }
+:root[data-status="inactive"] .nox .eyes-open { display: none; }
+:root[data-status="inactive"] .nox .eyes-sleep { display: inline; }
+:root[data-status="disconnected"] .nox .eyes-open { display: none; }
+:root[data-status="disconnected"] .nox .eyes-lost { display: inline; }
+:root[data-status="paused"] .nox .arms { display: inline; }
+:root[data-theme="nox"] .display { background: #0000; border-block: 2px dashed #3a3a3a55; }
+:root[data-theme="nox"] #track { color: #1a1a1a; font-family: "Segoe Print", "Comic Sans MS", cursive; }
+:root[data-theme="nox"] .signal, :root[data-theme="nox"] #artist, :root[data-theme="nox"] #transport-status,
+:root[data-theme="nox"] #connection, :root[data-theme="nox"] label, :root[data-theme="nox"] .hint,
+:root[data-theme="nox"] #reason-text.reason { color: #3f3f3f; }
+:root[data-theme="nox"] input, :root[data-theme="nox"] select, :root[data-theme="nox"] button {
+  background: #fffdf6; color: #222; border: 1.5px solid #3a3a3a; border-radius: 5px 8px 4px 9px / 8px 4px 9px 5px; }
+:root[data-theme="nox"] .skin { border: 1.5px solid #3a3a3a; }
+:root[data-theme="nox"] .skin[aria-checked="true"] { outline-color: #2bb7d6; }
+:root[data-theme="nox"] button:hover, :root[data-theme="nox"] button[aria-pressed="true"] { border-color: #2bb7d6; color: #0f5e70; }
+:root[data-theme="nox"] button.primary { background: #bff0fa; border-color: #2b2b2b; color: #111; font-weight: 700; }
+:root[data-theme="nox"] .segments { border: 1.5px solid #3a3a3a; }
+:root[data-theme="nox"] .segments button { border-right: 1.5px solid #3a3a3a; border-radius: 0; }
+:root[data-theme="nox"] .segments button[aria-checked="true"] { background: #d6f4fa; color: #0f5e70;
+  box-shadow: inset 0 -3px 0 var(--mode-live); }
+:root[data-theme="nox"] summary { color: #0f5e70; font-family: "Segoe Print", "Comic Sans MS", cursive; }
+:root[data-theme="nox"] summary span, :root[data-theme="nox"] footer span { color: #555; }
+:root[data-theme="nox"] details, :root[data-theme="nox"] footer { border-top: 1.5px dashed #3a3a3a66; }
+:root[data-theme="nox"] #help-pop, :root[data-theme="nox"] #quick, :root[data-theme="nox"] form.credit,
+:root[data-theme="nox"] .confirm { background: #fffbef; color: #222; border: 1.5px solid #3a3a3a; }
+:root[data-theme="nox"] input[type="checkbox"], :root[data-theme="nox"] input[type="range"] { accent-color: #2bb7d6; }
+:root[data-theme="nox"] button:focus-visible, :root[data-theme="nox"] input:focus-visible,
+:root[data-theme="nox"] select:focus-visible, :root[data-theme="nox"] summary:focus-visible { outline: 2px solid #1386a3; }
+:root[data-theme="nox"] .tag, :root[data-theme="nox"] #listen-badge { color: #333; }
+:root[data-theme="nox"] .empty { color: #8a5a00; }
+:root[data-theme="nox"] .missing, :root[data-theme="nox"] .saved[data-failed="true"] { color: #b3261e; }
+:root[data-theme="nox"] .saved { color: #2e6b2e; }
+:root[data-theme="nox"] #progress { background: #3a3a3a22; height: 6px; filter: url(#vs-crayon); }
+:root[data-theme="nox"] li[aria-current="true"] { color: #0f5e70; }
+
+/* ---------------------------------------------------------------- VSR: VanaSync Radio, street graffiti */
+:root[data-theme="vsr"] {
+  --lime: #C7F83E; --orange: #FF672B; --cyan: #23D5ED; --ink: #191919; --sticker: #EEEAE0;
+  --gold: #C7F83E; --line: #3a3a3a; --soft: #d7d3c8;
+  --logo-a: #e9ffb0; --logo-b: #C7F83E; --logo-c: #6f9c0e; --logo-top: #fbffe8; --logo-edge: #191919;
+  color: #EEEAE0;
+  background: radial-gradient(#ffffff0f 1px, #0000 1.6px) 0 0 / 8px 8px, linear-gradient(160deg, #262626, #121212);
+}
+:root[data-theme="vsr"] #player {
+  background: radial-gradient(#C7F83E14 1.2px, #0000 1.8px) 0 0 / 9px 9px, #1c1c1c;
+  border: 3px solid #0b0b0b; border-radius: 4px;
+  clip-path: polygon(0 10px, 10px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+  box-shadow: 6px 6px 0 #FF672B, 0 18px 40px #000c;
+}
+:root[data-theme="vsr"] header { background: linear-gradient(100deg, #C7F83E 0 62%, #23D5ED 62% 63.5%, #191919 63.5%);
+  border-bottom: 3px solid #0b0b0b; }
+:root[data-theme="vsr"] .brand h1 { font: italic 900 30px/1 Impact, "Arial Black", sans-serif; color: #191919;
+  letter-spacing: .03em; text-shadow: 2px 2px 0 #EEEAE0; transform: skew(-6deg); }
+:root[data-theme="vsr"] .brand p { color: #191919; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; font-size: .7rem; }
+:root[data-theme="vsr"] .emblem { position: relative; border: 3px solid #191919; background: #191919; border-radius: 50%;
+  box-shadow: 3px 3px 0 #FF672B; overflow: visible; }
+:root[data-theme="vsr"] .logo { overflow: visible; }
+:root[data-theme="vsr"] .logo .vinyl, :root[data-theme="vsr"] .logo .phones { display: inline; }
+.logo .vinyl circle { fill: #111; stroke: #2a2a2a; }
+.logo .vinyl .groove { fill: none; stroke: #3a3a3a; stroke-width: .8; }
+.logo .vinyl .label { fill: var(--mode); stroke: none; transition: fill .3s ease; }
+.logo .phones path { fill: none; stroke: #EEEAE0; stroke-width: 3.2; stroke-linecap: round; }
+.logo .phones rect { fill: #FF672B; stroke: #191919; stroke-width: 1.5; }
+:root[data-theme="vsr"] .logo .crystal { transform: scale(.78); transform-origin: 24px 26px; }
+:root[data-theme="vsr"] .logo .edge { stroke-width: 2.2; }
+:root[data-theme="vsr"] .logo .vinyl { transform-origin: 24px 24px; }
+:root[data-theme="vsr"] .emblem .eq { display: flex; position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%);
+  gap: 2px; height: 9px; align-items: flex-end; z-index: 2; }
+.emblem .eq i { width: 3px; height: 4px; background: var(--mode); border: 1px solid #191919; }
+:root[data-theme="vsr"]:not([data-mode="radio"]) .emblem .eq { display: none; }
+:root[data-theme="vsr"][data-fight="true"] .emblem { box-shadow: 3px 3px 0 #FF672B, 0 0 0 3px #FF672B99; }
+:root[data-theme="vsr"][data-status="disconnected"] .logo .phones path { stroke-dasharray: 4 3; stroke: #EE6868; }
+:root[data-theme="vsr"] .display { background: #141414; border-block: 3px solid #0b0b0b; }
+:root[data-theme="vsr"] #track { font: italic 800 1.25rem/1.2 system-ui, sans-serif; color: #fff; text-transform: none; }
+:root[data-theme="vsr"] #progress { height: 7px; background: #2a2a2a; border-radius: 0; }
+:root[data-theme="vsr"] #progress-bar { background: var(--mode); filter: url(#vs-spray); }
+:root[data-theme="vsr"] #deck { background: #191919; }
+:root[data-theme="vsr"] input, :root[data-theme="vsr"] select, :root[data-theme="vsr"] button {
+  background: #232323; color: #EEEAE0; border: 2px solid #0b0b0b; border-radius: 2px; box-shadow: 2px 2px 0 #000; }
+:root[data-theme="vsr"] .skin { border: 2px solid #191919; box-shadow: none; }
+:root[data-theme="vsr"] button:hover, :root[data-theme="vsr"] button[aria-pressed="true"] { border-color: #C7F83E; color: #C7F83E; }
+:root[data-theme="vsr"] button.primary { background: #FF672B; color: #191919; border-color: #191919; font-weight: 900;
+  text-transform: uppercase; box-shadow: 3px 3px 0 #C7F83E; }
+:root[data-theme="vsr"] .segments { border: 2px solid #0b0b0b; border-radius: 2px; }
+:root[data-theme="vsr"] .segments button { border: 0; border-right: 2px solid #0b0b0b; box-shadow: none; font-weight: 700; }
+:root[data-theme="vsr"] .segments button[aria-checked="true"] { background: var(--mode-live); color: #191919; box-shadow: none; }
+:root[data-theme="vsr"] summary { color: #C7F83E; font-weight: 900; text-transform: uppercase; letter-spacing: .05em; font-style: italic; }
+:root[data-theme="vsr"] details, :root[data-theme="vsr"] footer { border-top: 2px solid #2e2e2e; }
+:root[data-theme="vsr"] #help-pop, :root[data-theme="vsr"] #quick { background: #EEEAE0; color: #191919; border: 3px solid #191919;
+  border-radius: 2px; box-shadow: 4px 4px 0 #FF672B; }
+:root[data-theme="vsr"] #quick button { background: #fff; color: #191919; }
+:root[data-theme="vsr"] input[type="checkbox"], :root[data-theme="vsr"] input[type="range"] { accent-color: #C7F83E; box-shadow: none; }
+:root[data-theme="vsr"] button:focus-visible, :root[data-theme="vsr"] input:focus-visible,
+:root[data-theme="vsr"] select:focus-visible, :root[data-theme="vsr"] summary:focus-visible { outline: 3px solid #23D5ED; outline-offset: 2px; }
+:root[data-theme="vsr"] #listen-badge { border-width: 2px; font-weight: 800; }
+:root[data-theme="vsr"] form.credit, :root[data-theme="vsr"] .confirm { background: #232323; border: 2px solid #0b0b0b; }
+:root[data-theme="vsr"] li[aria-current="true"] { color: #C7F83E; }
+
+/* motion: only while it means something, never when the system asks for less */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme="vsr"][data-status="playing"] body.playing .logo .vinyl { animation: vs-spin 2.4s linear infinite; }
+  :root[data-theme="vsr"][data-mode="radio"][data-status="playing"] body.playing .emblem .eq i { animation: vs-eq .8s ease-in-out infinite alternate; }
+  .emblem .eq i:nth-child(2) { animation-delay: -.3s !important; } .emblem .eq i:nth-child(3) { animation-delay: -.55s !important; }
+  .emblem .eq i:nth-child(4) { animation-delay: -.15s !important; }
+}
+@keyframes vs-spin { to { transform: rotate(360deg); } }
+@keyframes vs-eq { from { height: 3px; } to { height: 9px; } }

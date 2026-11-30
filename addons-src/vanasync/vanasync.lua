@@ -29,14 +29,31 @@
     shows or hides the player window. The player is the only authority; the icon only asks (each snapshot may carry one
     request, "req", until the host acknowledges it) and shows what the player reports back in each reply ("hud").
 
-    Commands: /vanasync [status|open|hud [reset]|restore|fade <time>|debug]   (/vsync works too)
+    (0.6.0, 2026-11-30, J's Battle Synchronization fix) when a fight starts, from what Ashita really shows (no made-up
+    threat API):
+      threat   a monster that is fighting (its status is 1, engaged) and claimed by the character or anyone in the
+               party or alliance (its claim id is one of their server ids). Monsters someone else claimed, and fights
+               nearby that are nobody's in the party, do not count.
+      battle   starts when the character is engaged (status 1) AND there is a threat, whichever comes first; a party
+               pull while the character is already engaged starts it at once. Once on, it stays on while any threat
+               remains, also after the character disengages (party combat goes on), and ends EXIT seconds after the
+               last threat (no flicker between two monsters; a target swap changes nothing). Death, zoning and logging
+               out end it at once.
+      /vanasync battle aggro   also start battle music when a monster fights the character or the party before the
+               character draws (closer to the game's own music, which starts on aggro too; not yet checked in game,
+               so off by default). /vanasync battle exit <seconds> sets EXIT (0 to 5, default 1).
+    A change of battle is sent at once (not at the next snapshot), and when the player says VanaSync would replace this
+    fight's music ("battle": true in its replies) the game's own battle music is quieted the moment the fight starts,
+    so its intro does not play first; if VanaSync does not take over within PREMUTE seconds, the music comes back.
+
+    Commands: /vanasync [status|open|hud [reset]|restore|fade <time>|battle [aggro|exit <s>]|debug]   (/vsync works too)
     (open brings the player window back after it was closed;
      restore toggles: keep the game's own music on no matter what)
 ]]
 
 addon.name    = 'vanasync'
 addon.author  = 'XI: Forever Offline (VanaSync by JØ × NOX)'
-addon.version = '0.4.0'
+addon.version = '0.6.0'
 addon.desc    = 'Plays VanaSync battle music and hands the game music back when it stops.'
 addon.link    = 'https://xiforever.com'
 
@@ -63,7 +80,17 @@ local REPEAT, BURST, BURST_EVERY, GIVE_BACK_FOR = 1.0, 2.0, 0.25, 3.0
 local settings = {
     fade = 30,         -- 0x060 fade time (client units; tune on the PC)
     debug = false,
+    aggro = false,     -- (0.6.0) battle music on a threat before the character draws (off: engaged AND threat)
+    exit = 1.0,        -- (0.6.0) seconds after the last threat before battle music ends
 }
+local PREMUTE = 2.5        -- (0.6.0) seconds the game's battle music stays quiet waiting for VanaSync to take over
+local battle_on = false    -- (0.6.0) the fight, as the player is told
+local threat_gone = nil    -- when the last threat went away (nil: there is one, or no fight)
+local replaces = false     -- the player says a fight now would get VanaSync's battle music
+local premute_until = 0
+local sent_battle = nil
+local THREAT_EVERY = 0.1
+local threat_now, threat_at = false, -10
 
 local udp = nil
 local last_send, last_reply = 0, 0
@@ -155,19 +182,60 @@ local function venture_window_open()
     return theirs == nil or mine == nil or theirs == mine
 end
 
+-- (0.6.0) a monster fighting the character or the party: a living monster (spawn flag 0x10), engaged (status 1),
+-- whose claim is the server id of the character or of anyone in the party or alliance
+local MONSTERS = 0x400     -- the entity indices monsters use (0 .. 1023)
+local function party_threat(party, ids)
+    local ent = AshitaCore:GetMemoryManager():GetEntity()
+    for i = 1, MONSTERS - 1 do
+        local flags = ent:GetSpawnFlags(i)
+        if flags ~= nil and bit.band(flags, 0x10) ~= 0 and ent:GetStatus(i) == 1 and (ent:GetHPPercent(i) or 0) > 0 then
+            local claim = ent:GetClaimStatus(i) or 0
+            if claim ~= 0 and ids[claim] then return true end
+        end
+    end
+    return false
+end
+
+local function in_battle(drawn, threat, status, now)
+    if status == 2 or status == 3 then          -- dead (a wipe too): over at once
+        battle_on, threat_gone = false, nil
+        return false
+    end
+    if not battle_on then
+        if threat and (drawn or settings.aggro) then battle_on, threat_gone = true, nil end
+    elseif threat then
+        threat_gone = nil
+    else
+        threat_gone = threat_gone or now
+        if now - threat_gone >= settings.exit then battle_on, threat_gone = false, nil end
+    end
+    return battle_on
+end
+
 local function snapshot()
     local mm = AshitaCore:GetMemoryManager()
     local party = mm:GetParty()
     local members, alliance = 0, false
+    local ids = {}
     for i = 0, 17 do
         if party:GetMemberIsActive(i) == 1 then
             members = members + 1
             if i >= 6 then alliance = true end
+            local sid = tonumber(party:GetMemberServerId(i)) or 0
+            if sid > 0 then ids[sid] = true end
         end
     end
     local player = GetPlayerEntity()
     local status = player and player.Status or 0
     local zone = party:GetMemberZone(0) or 0
+    -- the monster list is looked at ten times a second at most (a frame-by-frame scan is not needed for music)
+    local now = socket.gettime()
+    if now - threat_at >= THREAT_EVERY then
+        local okThreat, found = pcall(party_threat, party, ids)
+        threat_now, threat_at = okThreat and found == true, now
+    end
+    local threat = threat_now
     return {
         v = 1,
         engaged = status == 1,
@@ -179,14 +247,17 @@ local function snapshot()
         venture = venture_open,
         mog = mog and zone ~= FERETORY,
         mount = RIDING[status] == true,
+        threat = threat,
+        battle = in_battle(status == 1, threat, status, now),
     }
 end
 
 local function encode(t, open)
     return ('{"v":1,"engaged":%s,"cutscene":%s,"members":%d,"alliance":%s,"zone":%d,"fishing":%s,"venture":%s,'
-        .. '"mog":%s,"mount":%s,"addon":"%s"%s%s}'):format(
+        .. '"mog":%s,"mount":%s,"threat":%s,"battle":%s,"addon":"%s"%s%s}'):format(
         tostring(t.engaged), tostring(t.cutscene), t.members, tostring(t.alliance), t.zone,
         tostring(t.fishing == true), tostring(t.venture == true), tostring(t.mog == true), tostring(t.mount == true),
+        tostring(t.threat == true), tostring(t.battle == true),
         addon.version,
         open and ',"open":true' or '',
         hud and hud.snapshotExtra() or '')
@@ -228,6 +299,7 @@ ashita.events.register('d3d_present', 'vanasync_tick', function()
         if not data then break end
         last_reply = now
         own = data:find('"own":%s*true') ~= nil
+        replaces = data:find('"battle":%s*true') ~= nil       -- (0.6.0)
         if hud then pcall(hud.onReply, data, now) end
     end
 
@@ -237,15 +309,24 @@ ashita.events.register('d3d_present', 'vanasync_tick', function()
         venture_open = ok and open == true
     end
 
-    if now - last_send >= SEND_EVERY then
+    -- (0.6.0) the fight is looked at every frame (the monster list ten times a second), and a change goes out at once
+    -- instead of at the next snapshot. Logged out or between zones: no fight carries over.
+    if not in_world() then battle_on, threat_gone = false, nil end
+    local due = now - last_send >= SEND_EVERY
+    local ok, state = pcall(snapshot)
+    if ok and (due or state.battle ~= sent_battle) then
         last_send = now
-        local ok, state = pcall(snapshot)
-        if ok then
-            udp:send(encode(state, ask_open > 0))
-            if ask_open > 0 then ask_open = ask_open - 1 end
-            if was_engaged ~= nil and state.engaged ~= was_engaged then burst_until = now + BURST end
-            was_engaged = state.engaged
+        udp:send(encode(state, ask_open > 0))
+        if ask_open > 0 then ask_open = ask_open - 1 end
+        if was_engaged ~= nil and state.battle ~= was_engaged then burst_until = now + BURST end
+        if state.battle and sent_battle == false and replaces and not hold and now - last_reply < OWNER_TIMEOUT then
+            premute_until = now + PREMUTE          -- quiet the game's own battle intro while VanaSync's starts
+            set_music_volume(SILENT, 0, true)
+            if settings.debug then msg('battle: game music quieted for VanaSync') end
         end
+        if not state.battle then premute_until = 0 end
+        was_engaged = state.battle
+        sent_battle = state.battle
     end
 
     if hud then
@@ -253,7 +334,7 @@ ashita.events.register('d3d_present', 'vanasync_tick', function()
         pcall(hud.draw, now, player and player.Status or 0, in_world())
     end
 
-    if own and not hold and now - last_reply < OWNER_TIMEOUT then
+    if (own or now < premute_until) and not hold and now - last_reply < OWNER_TIMEOUT then
         gave_at = nil
         if volume ~= SILENT then
             set_music_volume(SILENT)
@@ -278,6 +359,7 @@ end)
 ashita.events.register('packet_in', 'vanasync_zone', function(e)
     if e.id == 0x000A then
         volume = nil; gave_at = nil
+        battle_on, threat_gone, premute_until = false, nil, 0    -- (0.6.0) a new zone: no fight carries over
         local data = e.data
         local state = type(data) == 'string' and #data > 0x80 and data:byte(0x80 + 1) or nil
         mog = state == 1 or state == 5
@@ -308,6 +390,20 @@ ashita.events.register('command', 'vanasync_command', function(e)
             msg('Opening the VanaSync player. Give it a few seconds.')
         else
             msg('VanaSync is not running. It starts with the world while this add-on is switched on in the launcher.')
+        end
+    elseif sub == 'battle' then
+        local what = (args[3] or ''):lower()
+        if what == 'aggro' then
+            settings.aggro = not settings.aggro
+            msg('Battle music on a threat before you draw: ' .. (settings.aggro and 'on' or 'off') .. '.')
+        elseif what == 'exit' and tonumber(args[4]) then
+            settings.exit = math.max(0, math.min(5, tonumber(args[4])))
+            msg(('Battle music ends %.1f s after the last threat.'):format(settings.exit))
+        else
+            local ok, state = pcall(snapshot)
+            msg(('Battle %s; threat %s; engaged %s; aggro start %s; exit %.1f s.'):format(
+                ok and tostring(state.battle) or '?', ok and tostring(state.threat) or '?',
+                ok and tostring(state.engaged) or '?', settings.aggro and 'on' or 'off', settings.exit))
         end
     elseif sub == 'fade' and tonumber(args[3]) then
         settings.fade = tonumber(args[3])

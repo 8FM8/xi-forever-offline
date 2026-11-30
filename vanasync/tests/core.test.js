@@ -329,10 +329,10 @@ test("a removed import leaves queues and Radio but keeps its playlist place", ()
 
 test("new settings arrive with safe defaults and older settings keep everything", () => {
   const old = settings({ mode: "Resonance", volume: { battle: 0.5 }, listen: "radio" });
-  assert.equal(old.theme, "classic");
+  assert.equal(old.theme, "musicbox");   // (0.6.0) the old default blue becomes Music Box
   assert.equal(old.fitWindow, true);
   assert.deepEqual(old.hud, { show: true, badge: true, glow: false, toast: false, toastSeconds: 4, artist: true,
-    quietInCombat: true, hideInCutscene: true, strictLock: false, reset: 0 });
+    quietInCombat: true, hideInCutscene: true, strictLock: false, reset: 0, skin: "auto" });
   assert.equal(old.mode, "Resonance");
   assert.equal(old.volume.battle, 0.5);
   assert.equal(old.listen, "radio");
@@ -341,8 +341,8 @@ test("new settings arrive with safe defaults and older settings keep everything"
   assert.equal(chosen.fitWindow, false);
   assert.equal(chosen.hud.toastSeconds, 10);
   assert.equal(chosen.hud.reset, 2);
-  assert.equal(settings({ theme: "neon" }).theme, "classic");
-  assert.deepEqual(THEMES, ["classic", "musicbox"]);
+  assert.equal(settings({ theme: "neon" }).theme, "musicbox");
+  assert.deepEqual(THEMES, ["musicbox", "crystal", "nox", "vsr", "classic"]);
   assert.deepEqual(hudSettings(null).show, true);
 });
 
@@ -366,4 +366,125 @@ test("library search: every word must match, case does not matter", () => {
   assert.equal(matchesSearch("Launcher Roots (Launcher Version) — JØ", "roots jø"), true);
   assert.equal(matchesSearch("Roots (Launcher Version)", "plume"), false);
   assert.equal(matchesSearch("anything", "  "), true);
+});
+
+// ---------- (0.6.0) J's NOX Has Concerns, Crystal Resonance, Battle Synchronization and VSR handoffs ----------
+import { SKINS, hudSkin, profileTrack, PROFILES, playbackReason as reason060, zoneMusic as zoneMusic060 }
+  from "../app/core.js";
+
+test("looks: fresh installs and the old default blue get Music Box once; a chosen look stays; reruns change nothing", () => {
+  assert.deepEqual(SKINS, ["musicbox", "crystal", "nox", "vsr"]);
+  assert.equal(settings({}).theme, "musicbox");
+  assert.equal(settings({ theme: "classic" }).theme, "musicbox");
+  for (const skin of ["musicbox", "nox"]) assert.equal(settings({ theme: skin }).theme, skin);
+  const once = settings({ theme: "classic" });
+  assert.equal(once.skinVersion, 1);
+  assert.deepEqual(settings(once), once);                     // rerunning the migration is harmless
+  // after the migration, Classic is kept as the compatibility fallback if it is what the settings hold
+  assert.equal(settings({ theme: "classic", skinVersion: 1 }).theme, "classic");
+  assert.equal(settings({ theme: "gone", skinVersion: 1 }).theme, "musicbox");
+});
+
+test("the in-game icon follows the player's look unless it has its own", () => {
+  assert.equal(hudSkin(settings({ theme: "nox" })), "nox");
+  assert.equal(hudSkin(settings({ theme: "nox", hud: { skin: "vsr" } })), "vsr");
+  assert.equal(hudSkin(settings({ theme: "classic", skinVersion: 1 })), "musicbox");
+  assert.equal(settings({ hud: { skin: "neon" } }).hud.skin, "auto");
+});
+
+test("sound settings: safe defaults, nothing forced on an upgrade", () => {
+  const old = settings({ mode: "Resonance", fade: 2 });
+  assert.equal(old.profile, "forever");
+  assert.equal(old.fade, 2);
+  assert.equal(old.level, false);
+  assert.equal(old.resume, true);
+  assert.equal(old.vsrLabels, false);
+  assert.equal(old.vsrSplash, false);
+  assert.equal(settings({ profile: "loud" }).profile, "forever");
+  assert.deepEqual(PROFILES, ["forever", "classic", "hybrid", "community", "personal"]);
+});
+
+const DEF = { solo: "b".repeat(32), party: "c".repeat(32), alliance: "d".repeat(32), fishing: "e".repeat(32),
+  moghouse: "f".repeat(32), mount: "a".repeat(32) };
+const LIB = { tracks: { [DEF.solo]: { origin: "bundled" }, [DEF.fishing]: { origin: "bundled" },
+  ["9".repeat(32)]: { origin: "import" }, ["8".repeat(32)]: { origin: "bundled", community: true } } };
+function sync(profile, extra = {}) {
+  return settings({ mode: "Resonance", listen: "game", profile, slots: { ...DEF, ...extra.slots }, zones: extra.zones });
+}
+
+test("Forever is exactly the behaviour before 0.6.0", () => {
+  const state = new CombatState();
+  combat(state, 0, { engaged: true });
+  const a = select(sync("forever"), state, 0, false, { defaults: DEF, library: LIB });
+  const b = select(settings({ mode: "Resonance", listen: "game", slots: DEF }), state, 0);
+  assert.deepEqual(a.stack, b.stack);
+  assert.equal(a.stack[0].id, DEF.solo);
+});
+
+test("Classic plays the game's own music in Game Sync; your own choices still play", () => {
+  const state = new CombatState();
+  combat(state, 0, { engaged: true });
+  const ctx = { defaults: DEF, library: LIB };
+  assert.equal(select(sync("classic"), state, 0, false, ctx).stack.some(t => t.channel === "battle" && t.ownership === "custom"), false);
+  const mine = "9".repeat(32);
+  assert.equal(select(sync("classic", { slots: { solo: mine } }), state, 0, false, ctx).stack[0].id, mine);
+  combat(state, 1, { engaged: false, fishing: true });
+  assert.equal(select(sync("classic"), state, 60000, false, ctx).stack.some(t => t.key === "activity/fishing"), false);
+  // a Mog House's own choice wins; the bundled default follows the profile
+  combat(state, 2, { fishing: false, mog: true, zone: 230 });
+  state.forgetFishing();
+  assert.equal(zoneMusic060(sync("classic"), state.game, ctx).native, true);
+  assert.equal(zoneMusic060(sync("classic", { zones: { mog: mine } }), state.game, ctx).id, mine);
+  // Radio, Playlist and music chosen by hand keep their choice whatever the profile
+  const hand = settings({ ...sync("classic"), listen: "fishing" });
+  assert.equal(select(hand, state, 3, false, ctx).stack[0].id, DEF.fishing);
+});
+
+test("Hybrid: one choice per slot per zone visit, no rerolls within a visit", () => {
+  const state = new CombatState();
+  combat(state, 0, { engaged: true, zone: 100 });
+  const picks = new Set();
+  for (let seed = 0; seed < 40; seed++) {
+    const ctx = { defaults: DEF, library: LIB, seed };
+    const first = select(sync("hybrid"), state, 0, false, ctx).stack[0];
+    for (let again = 0; again < 5; again++)
+      assert.deepEqual(select(sync("hybrid"), state, again, false, ctx).stack[0], first);
+    picks.add(first.ownership);
+  }
+  assert.deepEqual([...picks].sort(), ["custom", "native"]);   // both happen across visits
+  const before = state.visit;
+  combat(state, 1, { zone: 101 });
+  assert.equal(state.visit, before + 1);
+});
+
+test("Community and Personal play only their own sources, else the game's own (never a random song)", () => {
+  const p = sync("personal");
+  assert.equal(profileTrack(p, "solo", { defaults: DEF, library: LIB }), null);
+  assert.equal(profileTrack(p, "solo", { defaults: DEF, library: LIB }, "9".repeat(32)), "9".repeat(32));
+  const c = sync("community", { slots: { solo: DEF.solo } });
+  assert.equal(profileTrack(c, "solo", { defaults: { ...DEF, solo: "8".repeat(32) }, library: LIB }, "8".repeat(32)),
+    "8".repeat(32));
+  assert.equal(profileTrack(c, "solo", { defaults: DEF, library: LIB }), null);
+});
+
+test("the reason line names a profile other than Forever, in Game Sync only", () => {
+  const base = { listen: "game", key: "solo", channel: "battle", live: true, enabled: true };
+  assert.equal(reason060({ ...base, profile: "forever" }), "Battle Music • Automatically selected");
+  assert.equal(reason060({ ...base, profile: "hybrid" }), "Battle Music • Automatically selected • Hybrid profile");
+  assert.equal(reason060({ ...base, listen: "playlist", channel: "album", profile: "hybrid", listName: "Mine" }),
+    "Playlist • Mine • Manual selection");
+});
+
+test("battle: add-on 0.6.0's battle signal decides; an older add-on's engaged works as before", () => {
+  const state = new CombatState();
+  state.update({ ...state.game, engaged: true, battle: false, threat: false }, 0);
+  assert.equal(state.phase(0, 5), "exploration");          // weapon drawn, nothing fighting: no battle music yet
+  state.update({ ...state.game, engaged: true, battle: true, threat: true }, 100);
+  assert.equal(state.phase(100, 5), "combat");
+  assert.equal(state.game.drawn, true);
+  state.update({ ...state.game, engaged: false, battle: false }, 200);
+  assert.equal(state.phase(300, 5), "grace");
+  const old = new CombatState();
+  old.update({ ...old.game, engaged: true }, 0);
+  assert.equal(old.phase(0, 5), "combat");
 });

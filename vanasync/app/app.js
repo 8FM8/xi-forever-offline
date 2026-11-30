@@ -1,9 +1,11 @@
 import { SLOTS, KEYS, LISTEN, MOG_HOUSES, settings, CombatState, select, nextAlbum, trackTitle, queueOf,
   newPlaylistId, radioPool, radioEligible, matchesSearch, Radio, credit, windowTitle, nowPlayingText, FISHING_HOLD, MOUNT_HOLD,
-  playbackReason, isRemoved, activeQueue, hudSettings } from "/core.js";
+  playbackReason, isRemoved, activeQueue, hudSettings, SKINS, SKIN_NAMES, hudSkin, MODE_COLOURS, VSR_COLOURS,
+  PROFILE_NAMES, profileTrack } from "/core.js";
 import { Mixer } from "/audio.js";
+import { Leveller } from "/loudness.js";
 
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 const $ = id => document.getElementById(id);
 const storageKey = "vanasync.settings.v1";
 const game = new CombatState();
@@ -40,7 +42,9 @@ const HELP = {
   removeTrack: "Takes the song out of VanaSync's lists, menus, Radio and playlists. Your own MP3 file is not deleted or changed. Restore brings it back with its credits and playlist places.",
   removed: "Songs you took out of the library. Restore brings one back where it was. Importing the same file again restores it too.",
   fitWindow: "The window grows and shrinks with the sections you open, and never runs off your screen. Turn it off to size the window yourself.",
-  theme: "Resonance Music Box: walnut, brass and parchment; the box closes when you collapse the player. Classic is the original look.",
+  theme: "Four looks, in the title bar: Resonance Music Box (walnut and brass), Crystal Resonance (midnight navy and crystal), Crayon NOX (NOX's notebook) and VSR (VanaSync Radio). A look never interrupts the music. The in-game icon follows the player's look unless you pick one for it under In-game icon.",
+  profile: "Where Game Sync takes its music from. Forever: Melodies of Forever (as before). Classic: the game's own music. Hybrid: some of each, chosen once per zone visit. Community: community tracks only. Personal: your own imports only. Anything you chose yourself (Track assignments, Mount Music, a Mog House's music) always plays. Playlist, Radio and music chosen by hand are not affected. With nothing to play for a moment, the game's own music plays: never a random song.",
+  level: "Plays loud tracks a little quieter so they sit near the same loudness (-16 LUFS). Each track is measured once on this PC. Your files are never changed, and nothing is ever made louder than it is.",
   hud: "A small icon in the game shows what VanaSync plays. Click it to show or hide this player; right-click for quick controls. Shift + drag moves it, Shift + mouse wheel sizes it. Needs the vanasync add-on 0.4.0.",
   launcher: "The songs the launcher plays, as one album, each marked Launcher. They arrive and update with the launcher by themselves; a song VanaSync already had stays as it is, and this album has its own copy. Not added to zones or other Radio albums unless you choose so.",
   toast: "A short note in the game when the track changes: title, artist and what is playing. Off by default."
@@ -71,6 +75,9 @@ let lastNowPlaying = null;
 let undo = null;             // a deleted playlist, for a few seconds
 let librarySearch = "";     // (0.5.0) what the Music library search box holds
 const radio = new Radio();
+let zoneMemo = null;        // (0.6.0) where a zone / activity track was when something (a fight) took over
+const hybridSeed = Math.floor(Math.random() * 1e9);   // (0.6.0) Hybrid's choices: new each session, fixed per visit
+const leveller = new Leveller(() => applyTrim());
 const radioState = { position: 0, paused: true };   // Radio starts paused after a restart: press Play
 
 let defaults = {};
@@ -86,6 +93,13 @@ try {
 }
 await loadLibrary();
 
+try {
+  // (0.6.0) the settings as they were before 0.6.0's one-time look migration, kept once (rolling back is: put this
+  // copy back under vanasync.settings.v1, or simply run 0.5.0 again: it ignores everything 0.6.0 added)
+  const before = localStorage.getItem(storageKey);
+  if (before && !before.includes('"skinVersion"') && localStorage.getItem(storageKey + ".before-0.6.0") === null)
+    localStorage.setItem(storageKey + ".before-0.6.0", before);
+} catch { /* nothing to keep */ }
 try {
   const stored = JSON.parse(localStorage.getItem(storageKey));
   prefs = settings({ ...(liveLaunch && !stored ? { mode: "Resonance" } : {}),
@@ -159,6 +173,7 @@ const music = new Mixer({
     selected = target;
     if (target) lastPlayed = target;
     log("Music changed", { source: target?.ownership ?? "silence", channel: target?.channel ?? "" });
+    applyTrim();
     renderStatus();
   },
   ended(target) {
@@ -199,10 +214,53 @@ function radioContext() {
 }
 
 function plan(now = performance.now()) {
-  return select(prefs, game, now, emergency, { queue: queue(), radio: radioContext() });
+  const chosen = select(prefs, game, now, emergency, { queue: queue(), radio: radioContext(), defaults, library,
+    seed: hybridSeed });
+  if (zoneMemo && (!prefs.resume || zoneMemo.visit !== game.visit || zoneMemo.profile !== prefs.profile)) zoneMemo = null;
+  if (zoneMemo) for (const target of chosen.stack)
+    if (target.key === zoneMemo.key && target.id === zoneMemo.id) target.position = zoneMemo.position;
+  return chosen;
+}
+
+// (0.6.0) what will probably play next, loading quietly: the battle theme in Game Sync (or with a list's battle
+// switch on), and the next song of a playlist or Radio
+function primeNext() {
+  const ids = [];
+  const battleOn = prefs.listen === "game" || (prefs.listen === "playlist" && prefs.interrupt)
+    || (prefs.listen === "radio" && prefs.radioInterrupt);
+  if (battleOn && prefs.mode === "Resonance") {
+    const kind = plan().kind;
+    const id = profileTrack(prefs, kind, { defaults, library, zone: game.game.zone, visit: game.visit, seed: hybridSeed });
+    if (id && catalog[id] && selected?.id !== id) ids.push(id);
+  }
+  if (prefs.listen === "playlist" && !prefs.paused) {
+    const list = queue();
+    if (list.length > 1) ids.push(list[(prefs.cursor + 1) % list.length]);
+  } else if (prefs.listen === "radio" && !radioState.paused) {
+    const next = radio.round[radio.index + 1];
+    if (next) ids.push(next);
+  }
+  music.prime(ids.filter(id => catalog[id]));
+}
+
+// (0.6.0) loudness levelling: the gains of what plays and what is primed (measured once each, in the background)
+function applyTrim() {
+  if (!prefs.level) return music.setTrim({});
+  const ids = new Set([selected?.id, ...music.primed.keys()].filter(id => id && catalog[id]));
+  music.setTrim(leveller.gains([...ids].map(id => [id, catalog[id]])));
+}
+
+// (0.6.0, J's NOX Has Concerns handoff) the zone track's place, kept while it plays, so after a fight it picks up
+// where it was: only in the same zone visit, for the same track and the same sound profile
+function rememberZone() {
+  if (!prefs.resume || !selected || !["zone", "activity"].includes(selected.channel)) return;
+  const position = music.position(selected.key);
+  if (Number.isFinite(position)) zoneMemo = { key: selected.key, id: selected.id, visit: game.visit,
+    profile: prefs.profile, position };
 }
 
 function checkpoint() {
+  rememberZone();
   if (prefs.listen === "playlist" && !prefs.paused && selected?.channel === "album"
       && selected.key === "album/" + prefs.cursor && selected.id === queue()[prefs.cursor]) {
     const position = music.position(selected.key);
@@ -249,6 +307,7 @@ function reconcile(retry = false) {
     if (game.game.cutscene && selected && selected.key !== "cutscene") music.stop();
     music.reconcile(stack, catalog, fade, retry);
     ambience.reconcile(chosen.ambience ? [chosen.ambience] : [], catalog, fade, retry);
+    primeNext();
   }
   renderStatus();
 }
@@ -277,7 +336,6 @@ function renderStatus() {
   $("phase").textContent = game.game.cutscene ? "Cutscene" : phaseNames[phase];
   $("indicator").dataset.phase = game.game.cutscene ? "" : phase;
   $("arrangement").textContent = phase === "exploration" ? "" : kind[0].toUpperCase() + kind.slice(1);
-  $("listen-badge").textContent = listenNames[prefs.listen];
   const playing = playingCredit();
   // paused: the track Playlist / Radio stopped on (only that list's own track, never one from somewhere else)
   const own = { playlist: "album", radio: "radio" }[prefs.listen];
@@ -313,7 +371,7 @@ function renderStatus() {
   const reasonText = playbackReason({ listen: prefs.listen, key: playing ? selected.key : "",
     channel: playing ? selected.channel : "", live, paused: !!paused, listName: activePlaylist()?.name
       || library.sets.find(set => "set:" + set.id === prefs.active)?.name || "", zoneName: mogHouse?.name ?? "",
-    enabled, emergency });
+    enabled, emergency, profile: prefs.profile });
   if ($("reason-text").textContent !== reasonText) $("reason-text").textContent = reasonText;
   $("reason").hidden = !reasonText;
   $("reason").dataset.go = playing && selected.key.startsWith("activity/mount") ? "mount"
@@ -326,6 +384,8 @@ function renderStatus() {
   const shown = playing ? windowTitle(playing) : paused ? windowTitle(paused, true) : "VanaSync";
   if (document.title !== shown) document.title = shown;
   writeNowPlaying(playing ? nowPlayingText(playing) : paused ? nowPlayingText(paused, true) : "");
+  renderLook(phase, !!playing);
+  renderProgress();
   renderConnection();
   $("position").textContent = clock(prefs.position);
   const now = radio.current();
@@ -367,13 +427,28 @@ function owning() {
   return enabled && !emergency && !pending && selected?.ownership === "custom";
 }
 
+// (0.6.0, J's Battle Synchronization fix) whether a fight starting now would get VanaSync's battle music (Game Sync,
+// or a list whose battle switch is on, with VanaSync battle themes and a track ready). The add-on uses it to quiet the
+// game's own battle music the moment a fight starts, before the first reply that says VanaSync plays; it gives the
+// music back by itself when no such reply comes.
+function replacesBattle() {
+  if (!live || !enabled || emergency || prefs.mode !== "Resonance") return false;
+  if (!(prefs.listen === "game" || (prefs.listen === "playlist" && prefs.interrupt && !prefs.paused)
+      || (prefs.listen === "radio" && prefs.radioInterrupt && !radioState.paused))) return false;
+  const id = profileTrack(prefs, plan().kind, { defaults, library, zone: game.game.zone, visit: game.visit, seed: hybridSeed });
+  return !!(id && catalog[id] && !failed.has(plan().kind + ":" + id));
+}
+
+let lastBattle = null;
 async function reportOwner() {
   const own = live && owning();
-  if (own === lastOwn && !own) return;
+  const battle = replacesBattle();
+  if (own === lastOwn && !own && battle === lastBattle) return;
   lastOwn = own;
+  lastBattle = battle;
   try {
     await fetch("/api/owner", { method: "POST", headers: { "X-VanaSync": "1",
-      "Content-Type": "application/json" }, body: JSON.stringify({ own }) });
+      "Content-Type": "application/json" }, body: JSON.stringify({ own, battle }) });
   } catch {
     lastOwn = null;
   }
@@ -1058,7 +1133,28 @@ function renderSettings() {
   // (0.4.0) look, window and the in-game icon
   document.documentElement.dataset.theme = prefs.theme;
   document.documentElement.dataset.open = String(!prefs.collapsed);
-  $("theme").value = prefs.theme;
+  for (const button of document.querySelectorAll("[data-skin]")) {
+    const on = button.dataset.skin === prefs.theme;
+    button.setAttribute("aria-checked", String(on));
+    button.tabIndex = on || (!SKINS.includes(prefs.theme) && button.dataset.skin === "musicbox") ? 0 : -1;
+  }
+  $("tagline").textContent = prefs.theme === "vsr" ? "Tune in. Zone out." : "Attune yourself to the world.";
+  // (0.6.0) VSR's street labels: cosmetic only; the controls keep their usual accessible names
+  const street = prefs.theme === "vsr" && prefs.vsrLabels;
+  for (const node of document.querySelectorAll("[data-vsr]")) {
+    node.dataset.std ??= node.textContent;
+    const text = street ? node.dataset.vsr : node.dataset.std;
+    if (node.textContent !== text) node.textContent = text;
+    if (street) node.setAttribute("aria-label", node.dataset.std); else node.removeAttribute("aria-label");
+  }
+  $("profile").value = prefs.profile;
+  $("level").checked = prefs.level;
+  $("resume").checked = prefs.resume;
+  $("vsr-labels").checked = prefs.vsrLabels;
+  $("vsr-splash").checked = prefs.vsrSplash;
+  $("hud-skin").value = prefs.hud.skin;
+  $("jokes").checked = prefs.jokes;
+  document.documentElement.dataset.hudSkin = hudSkin(prefs);
   $("fit-window").checked = prefs.fitWindow;
   const hud = prefs.hud;
   for (const [id, key] of hudBoxes) $(id).checked = hud[key];
@@ -1182,6 +1278,7 @@ function setListen(value) {
   if (!LISTEN.includes(value)) return;
   checkpoint();
   prefs.listen = value;
+  if (value === "radio" && prefs.listen !== "radio" && prefs.theme === "vsr" && prefs.vsrSplash) splash();
   if (value === "radio") {
     syncRadio();
     if (radioPool(prefs, library).length) radioState.paused = false;
@@ -1390,7 +1487,10 @@ async function reportHud() {
     playing: !!playing, started: enabled && !emergency, title: shown?.title ?? "", artist: shown?.artist ?? "",
     source: playing ? hudSource(selected.id) : paused ? hudSource(lastPlayed.id) : "",
     context: hudContext(), combat: !!game.game.engaged, track: hudTrack,
-    volume: Math.round((prefs.volume[channel] ?? 0) * 100), settings: prefs.hud };
+    volume: Math.round((prefs.volume[channel] ?? 0) * 100), settings: prefs.hud,
+    // (0.6.0) the icon's look, the sound profile (shown in its hover text) and NOX's remarks
+    skin: hudSkin(prefs), profile: prefs.profile === "forever" ? "" : PROFILE_NAMES[prefs.profile] ?? "",
+    jokes: prefs.jokes };
   const text = JSON.stringify(report);
   const now = performance.now();
   if (text === hudSent && now - hudSentAt < 1000) return;
@@ -1435,12 +1535,111 @@ function renderHudState() {
   $("hud-state").textContent = !live ? "" : (game.game.addon || "") >= "0.4.0" ? "Connected" : "Needs add-on 0.4.0";
 }
 
+// ---------- (0.6.0) the look follows the player's state ----------
+// The mode colours the logo's gem, the accents and the progress line; paused and not started dim it, no game
+// connection turns it crimson. A status is never shown by colour alone: the badge says it in words too.
+let lookKey = "";
+function lookState() {
+  if (!enabled || emergency) return "inactive";
+  if (liveLaunch && !live) return "disconnected";
+  return isPaused() ? "paused" : "playing";
+}
+function renderLook(phase, playing) {
+  const mode = hudMode();
+  const status = lookState();
+  const palette = prefs.theme === "vsr" ? VSR_COLOURS : MODE_COLOURS;
+  const fight = phase === "combat" && live;
+  const key = [prefs.theme, prefs.listen, mode, status, playing, fight].join("|");
+  if (key === lookKey) return;                 // nothing changed: no restyle
+  lookKey = key;
+  const root = document.documentElement;
+  root.dataset.mode = mode;
+  root.dataset.status = status;
+  root.dataset.fight = String(fight);
+  root.style.setProperty("--mode", status === "playing" ? palette[mode] : palette[status]);
+  root.style.setProperty("--mode-live", palette[mode]);
+  const words = { paused: "Paused", inactive: "Not started", disconnected: "Not connected" }[status];
+  const marks = { paused: "\u23F8 ", inactive: "\u25CB ", disconnected: "\u26A0 " }[status] ?? "";
+  $("listen-badge").textContent = marks + listenNames[prefs.listen] + (words ? " · " + words : "");
+}
+function renderProgress() {
+  const bar = $("progress");
+  const shown = selected && (selected.channel === "album" || selected.channel === "radio")
+    && music.duration(selected.key);
+  bar.hidden = !shown;
+  if (shown) $("progress-bar").style.width = Math.min(100, 100 * (music.position(selected.key) ?? 0)
+    / music.duration(selected.key)).toFixed(2) + "%";
+}
+let splashTimer;
+function splash() {
+  const box = $("splash");
+  box.hidden = false;
+  clearTimeout(splashTimer);
+  splashTimer = setTimeout(() => { box.hidden = true; }, 900);
+}
+
 // ---------- wiring ----------
 
-$("theme").onchange = () => {
-  prefs.theme = $("theme").value;
+// (0.6.0) the look: one click on a square in the title bar; the arrow keys move between them. Nothing about playback
+// changes (the plan is the same, so nothing restarts).
+function setSkin(skin) {
+  if (!SKINS.includes(skin) || skin === prefs.theme) return;
+  prefs.theme = skin;
+  log("Look changed", { look: skin });
   apply();
+  reportHud();
   fitSoon(true);
+}
+for (const button of document.querySelectorAll("[data-skin]")) {
+  button.onclick = () => setSkin(button.dataset.skin);
+  button.onkeydown = event => {
+    const order = [...document.querySelectorAll("[data-skin]")];
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = order[(order.indexOf(button) + step + order.length) % order.length];
+    setSkin(next.dataset.skin);
+    next.focus();
+  };
+  button.onpointerdown = event => event.stopPropagation();   // a click on a square never drags the window
+}
+$("profile").onchange = () => {
+  checkpoint();
+  prefs = settings({ ...prefs, profile: $("profile").value });
+  log("Sound profile", { profile: prefs.profile });
+  apply(false);
+  reportHud();
+};
+$("level").onchange = () => {
+  prefs.level = $("level").checked;
+  apply();
+  applyTrim();
+};
+$("resume").onchange = () => {
+  prefs.resume = $("resume").checked;
+  if (!prefs.resume) zoneMemo = null;
+  apply();
+};
+$("sound-reset").onclick = () => {
+  checkpoint();
+  prefs = settings({ ...prefs, profile: "forever", fade: 0.8, level: false, resume: true });
+  leveller.reset();
+  zoneMemo = null;
+  apply(false);
+  applyTrim();
+  notice("Sound settings are back to how they started: Forever, a 0.8 second crossfade, loudness as recorded.");
+};
+for (const [id, key] of [["vsr-labels", "vsrLabels"], ["vsr-splash", "vsrSplash"], ["jokes", "jokes"]]) {
+  $(id).onchange = () => {
+    prefs[key] = $(id).checked;
+    apply();
+    reportHud();
+  };
+}
+$("hud-skin").onchange = () => {
+  prefs.hud = hudSettings({ ...prefs.hud, skin: $("hud-skin").value });
+  apply();
+  reportHud();
 };
 $("library-search").oninput = event => {   // (0.5.0) search the library's titles
   librarySearch = event.currentTarget.value;

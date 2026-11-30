@@ -19,6 +19,14 @@
     shown as if it were live. In Game Sync one small badge may show what the game is doing (battle, fishing, mount,
     ventures, Mog House) when the game itself says so.
 
+    (0.6.0, J's Crystal Resonance, NOX Has Concerns and VSR handoffs) the icon wears the player's look (or the one chosen
+    for it under In-game icon): skins\<look>\icons and skins\<look>\badges; a picture a look lacks falls back to the
+    Music Box one. The hover text is a small card in the look's colours: VANASYNC · MODE in the mode's colour (Sync
+    sapphire, Radio amber, Playlist amethyst, Manual emerald; paused grey, not connected crimson, with the last mode
+    still named), then the track, the artist and a click hint. It appears after a short pause, fades in, stays on the
+    screen, never takes a click and goes at once when the mouse leaves. Crayon NOX may add one of NOX's remarks after the
+    facts (More settings > In-game icon). One icon, at most one badge, as before.
+
     Where it is and how big is kept per character (config\addons\vanasync\<Name>_<id>.txt); everything else is chosen
     in the player (More settings > In-game icon). /vanasync hud shows or hides it, /vanasync hud reset puts it back.
 ]]
@@ -59,6 +67,10 @@ H.lastTrack = nil
 H.drag = nil
 H.menuOpen = false
 H.vol = { 0 }
+H.hoverAt = nil      -- (0.6.0) when the mouse came onto the icon (the card waits a moment)
+H.cardSize = { 0, 0 }
+H.lastMode = nil     -- (0.6.0) the last mode the player reported, named while not connected
+H.viewCache = nil
 H.say = function(text) print(('\30\81[VanaSync]\30\01 %s'):format(text)) end
 
 -------------------------------------------------------------------------------- a small JSON reader
@@ -268,6 +280,15 @@ H.texture = texture
 
 function H.release() TEX = {} end
 
+-- (0.6.0) a picture in the icon's look, else the Music Box one (the original set)
+function H.art(skin, path)
+    if skin and skin ~= 'musicbox' and H.SKINS[skin] then
+        local own = 'skins\\' .. skin .. '\\' .. path
+        if texture(own) then return own end
+    end
+    return path
+end
+
 local function color(r, g, b, a)
     local function byte(v) return math.floor(math.max(0, math.min(1, v)) * 255 + 0.5) end
     if has('GetColorU32') then
@@ -282,33 +303,84 @@ H.ICONS = { sync = 'icons\\sync.png', radio = 'icons\\radio.png', playlist = 'ic
 H.BADGES = { battle = 'badges\\battle.png', fishing = 'badges\\fishing.png', mount = 'badges\\mount.png',
              venture = 'badges\\venture.png', mog = 'badges\\mog.png' }
 local CONTEXT_TEXT = { battle = 'In battle', fishing = 'Fishing', mount = 'Riding', venture = 'Ventures window open', mog = 'In a Mog House' }
+local MODE_NAME = { sync = 'SYNC', radio = 'RADIO', playlist = 'PLAYLIST', manual = 'MANUAL' }
+-- (0.6.0) the mode colours, the same as the player's (VSR has its street palette)
+local function hex(h) return { tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255 } end
+local COLOURS = { sync = hex('51C9FF'), radio = hex('EAB64F'), playlist = hex('B18AFF'), manual = hex('55DBA1'),
+                  paused = hex('A0A8B5'), inactive = hex('A0A8B5'), disconnected = hex('EE6868') }
+local VSR_COLOURS = { sync = hex('23D5ED'), radio = hex('C7F83E'), playlist = hex('C18AFF'), manual = hex('FF672B'),
+                      paused = hex('A0A8B5'), inactive = hex('A0A8B5'), disconnected = hex('EE6868') }
+-- (0.6.0) each look's card: background, border, text; light cards get a darker accent so it stays readable
+H.CARDS = {
+    musicbox = { bg = { 0.98, 0.95, 0.86, 0.97 }, border = hex('C79A4B'), text = hex('2C1C0E'), light = true, round = 6 },
+    crystal  = { bg = { 0.043, 0.094, 0.161, 0.95 }, border = hex('C9D6E6'), text = hex('EAF6FF'), light = false, round = 8 },
+    nox      = { bg = { 0.96, 0.94, 0.89, 0.98 }, border = hex('3A3A3A'), text = hex('222222'), light = true, round = 3 },
+    vsr      = { bg = { 0.93, 0.92, 0.88, 0.98 }, border = nil, text = hex('191919'), light = true, round = 2 },
+}
+-- (0.6.0) NOX's remarks (Crayon NOX only, optional; always after the facts)
+local JOKES = { sync = 'I know where we are.', radio = 'I have excellent taste.', playlist = 'I organized things.',
+                manual = 'Fine. You choose.', battle = 'I have concerns.', fishing = 'Still waiting.',
+                mount = 'This is transportation.', paused = 'Well?', disconnected = 'J? Hello?' }
+H.SKINS = { musicbox = true, crystal = true, nox = true, vsr = true }
 
 -- the picture, the overlays and the text for this moment; `connected`: replies are arriving
 function H.view(now)
     local s = H.state
     local connected = now - H.replyAt < H.REPLY_FRESH
-    if not connected or s == nil or s.page == false then
-        return { icon = 'icons\\unknown.png', dim = true, warn = true,
-                 lines = { 'VanaSync', connected and 'The player window is closed. Click to open it.' or 'Not connected to the VanaSync player.' } }
-    end
-    local v = { lines = {} }
-    if not s.started then
-        v.icon = 'icons\\dormant.png'
-        v.lines = { 'VanaSync · ' .. (s.label ~= '' and s.label or 'not started'), 'Music not started. Click to open the player.' }
+    local live = connected and s ~= nil and s.page ~= false
+    -- (0.6.0) the same answer until something changes: no new tables every frame
+    local c = H.viewCache
+    if c and c.state == s and c.live == live then return c.view end
+    local v = H.build(s, live, connected)
+    H.viewCache = { state = s, live = live, view = v }
+    return v
+end
+
+function H.build(s, live, connected)
+    local skin = (s and H.SKINS[s.skin] and s.skin) or H.skin or 'musicbox'
+    H.skin = skin
+    local palette = skin == 'vsr' and VSR_COLOURS or COLOURS
+    local jokes = skin == 'nox' and s ~= nil and s.jokes == true
+    if not live then
+        -- not connected: the last mode stays named (and drawn, dimmed) with a crimson mark; nothing old is shown as live
+        local last = H.lastMode
+        local v = { icon = H.art(skin, last and ('icons\\' .. last .. '.png') or 'icons\\unknown.png'), dim = true, warn = true,
+                    accent = palette.disconnected, head = 'VANASYNC · NOT CONNECTED' }
+        v.lines = { connected and 'The player window is closed.' or 'The VanaSync player is not answering.' }
+        if last then v.lines[#v.lines + 1] = 'Last mode: ' .. (MODE_NAME[last] or last):lower() end
+        v.hint = connected and 'Click to open the player' or 'Start the world with VanaSync on'
+        if jokes then v.joke = JOKES.disconnected end
         return v
     end
-    v.icon = H.ICONS[s.mode] or 'icons\\unknown.png'
+    local v = { lines = {} }
+    if MODE_NAME[s.mode] then H.lastMode = s.mode end
+    if not s.started then
+        v.icon = H.art(skin, 'icons\\dormant.png')
+        v.accent = palette.inactive
+        v.head = 'VANASYNC · NOT STARTED'
+        v.lines = { s.label ~= '' and ('Mode: ' .. s.label) or 'Music not started' }
+        v.hint = 'Click to open the player'
+        return v
+    end
+    v.icon = H.art(skin, H.ICONS[s.mode] or 'icons\\unknown.png')
     v.paused = s.paused == true
     v.dim = v.paused
     v.glow = s.set and s.set.glow and s.playing
-    if s.mode == 'sync' and s.set and s.set.badge and H.BADGES[s.context] then v.badge = H.BADGES[s.context] end
-    v.lines[1] = 'VanaSync · ' .. (s.label ~= '' and s.label or (s.mode or 'music'))
-    if s.title ~= '' then v.lines[#v.lines + 1] = s.title end
-    if s.artist ~= '' and (not s.set or s.set.artist) then v.lines[#v.lines + 1] = 'by ' .. s.artist end
-    if s.source ~= '' then v.lines[#v.lines + 1] = s.source end
-    if s.mode == 'sync' and CONTEXT_TEXT[s.context] then v.lines[#v.lines + 1] = CONTEXT_TEXT[s.context] end
-    if v.paused then v.lines[#v.lines + 1] = 'Paused'
-    elseif not s.playing then v.lines[#v.lines + 1] = 'The game\'s own music is playing' end
+    if s.mode == 'sync' and s.set and s.set.badge and H.BADGES[s.context] then v.badge = H.art(skin, H.BADGES[s.context]) end
+    if v.paused then v.pauseMark = H.art(skin, 'badges\\pause.png') end
+    v.accent = v.paused and palette.paused or palette[s.mode] or palette.sync
+    v.head = 'VANASYNC · ' .. (MODE_NAME[s.mode] or (s.label ~= '' and s.label:upper()) or 'MUSIC') .. (v.paused and ' · PAUSED' or '')
+    if s.label ~= '' and s.mode == 'manual' then v.head = v.head .. ' (' .. s.label .. ')' end
+    if s.title ~= '' then v.title = s.title end
+    if s.artist ~= '' and (not s.set or s.set.artist) then v.lines[#v.lines + 1] = s.artist end
+    if s.mode == 'sync' and CONTEXT_TEXT[s.context] then v.lines[#v.lines + 1] = CONTEXT_TEXT[s.context]
+    elseif s.source ~= '' then v.lines[#v.lines + 1] = s.source end
+    if s.profile and s.profile ~= '' and s.mode == 'sync' then v.lines[#v.lines + 1] = s.profile .. ' profile' end
+    if not v.paused and not s.playing then v.lines[#v.lines + 1] = 'The game\'s own music is playing' end
+    v.hint = skin == 'vsr' and 'Click to tune in.' or 'Click to open player'
+    if jokes then
+        v.joke = (v.paused and JOKES.paused) or (s.mode == 'sync' and JOKES[s.context]) or JOKES[s.mode]
+    end
     return v
 end
 
@@ -353,6 +425,75 @@ end
 local function clampPlace(x, y, size)
     local w, h = displaySize()
     return math.max(0, math.min(w - size, x)), math.max(0, math.min(h - size, y))
+end
+
+-- (0.6.0) the hover card in the look's colours: a small window that takes no input and no focus, placed beside the
+-- icon and kept on the screen. Without the styling calls (an older ImGui) the plain tooltip above is used.
+local CARD_HAS = { 'PushStyleColor', 'PopStyleColor', 'PushStyleVar', 'PopStyleVar', 'SetNextWindowPos', 'Begin', 'End',
+                   'TextUnformatted', 'GetWindowSize' }
+local function canCard()
+    for _, name in ipairs(CARD_HAS) do if not has(name) then return false end end
+    return G('ImGuiCol_WindowBg') ~= nil and G('ImGuiCol_Text') ~= nil and G('ImGuiCol_Border') ~= nil
+end
+
+local function card(view, x, y, size, alpha, extra)
+    local skin = H.skin or 'musicbox'
+    local style = H.CARDS[skin] or H.CARDS.musicbox
+    local accent = view.accent or COLOURS.sync
+    local shade = style.light and 0.58 or 1        -- a lighter card needs a darker accent to stay readable
+    local a = { accent[1] * shade, accent[2] * shade, accent[3] * shade, alpha }
+    local border = style.border or accent
+    if not canCard() then
+        local lines = { view.head or 'VanaSync' }
+        if view.title then lines[#lines + 1] = view.title end
+        for _, l in ipairs(view.lines) do lines[#lines + 1] = l end
+        if view.joke then lines[#lines + 1] = view.joke end
+        lines[#lines + 1] = view.hint or ''
+        for _, l in ipairs(extra) do lines[#lines + 1] = l end
+        return tooltip(lines)
+    end
+    local w, h = displaySize()
+    local cw, ch = H.cardSize[1], H.cardSize[2]
+    local left = x + size + 10
+    if cw > 0 and left + cw > w - 4 then left = x - cw - 10 end      -- no room on the right: the left side
+    local top = math.max(4, math.min(h - math.max(ch, 40) - 4, y))
+    imgui.SetNextWindowPos({ math.max(4, left), top }, G('ImGuiCond_Always') or 1)
+    local colours, vars = 0, 0
+    local function col(name, c) if G(name) and pcall(imgui.PushStyleColor, G(name), c) then colours = colours + 1 end end
+    local function var(name, v) if G(name) and pcall(imgui.PushStyleVar, G(name), v) then vars = vars + 1 end end
+    col('ImGuiCol_WindowBg', { style.bg[1], style.bg[2], style.bg[3], style.bg[4] * alpha })
+    col('ImGuiCol_Border', { border[1], border[2], border[3], alpha })
+    col('ImGuiCol_Text', { style.text[1], style.text[2], style.text[3], alpha })
+    var('ImGuiStyleVar_WindowRounding', style.round)
+    var('ImGuiStyleVar_WindowBorderSize', skin == 'vsr' and 3 or 1.5)
+    var('ImGuiStyleVar_WindowPadding', { 10, 8 })
+    local flags = flagsOf({ 'ImGuiWindowFlags_NoTitleBar', 'ImGuiWindowFlags_NoResize', 'ImGuiWindowFlags_NoScrollbar',
+        'ImGuiWindowFlags_NoCollapse', 'ImGuiWindowFlags_AlwaysAutoResize', 'ImGuiWindowFlags_NoSavedSettings',
+        'ImGuiWindowFlags_NoFocusOnAppearing', 'ImGuiWindowFlags_NoInputs', 'ImGuiWindowFlags_NoNav',
+        'ImGuiWindowFlags_NoMove' })
+    if imgui.Begin('##vanasync_card', { true }, flags) then
+        local wrap = has('PushTextWrapPos') and pcall(imgui.PushTextWrapPos, 260)
+        if pcall(imgui.PushStyleColor, G('ImGuiCol_Text'), a) then
+            pcall(imgui.TextUnformatted, view.head or 'VANASYNC')
+            imgui.PopStyleColor(1)
+        end
+        if view.title then pcall(imgui.TextUnformatted, view.title) end
+        for _, l in ipairs(view.lines) do pcall(imgui.TextUnformatted, l) end
+        if view.joke then pcall(imgui.TextUnformatted, '"' .. view.joke .. '"') end
+        if view.hint then
+            if pcall(imgui.PushStyleColor, G('ImGuiCol_Text'), { style.text[1], style.text[2], style.text[3], 0.65 * alpha }) then
+                pcall(imgui.TextUnformatted, view.hint)
+                for _, l in ipairs(extra) do pcall(imgui.TextUnformatted, l) end
+                imgui.PopStyleColor(1)
+            end
+        end
+        if wrap and has('PopTextWrapPos') then pcall(imgui.PopTextWrapPos) end
+        local cwNow, chNow = xy(imgui.GetWindowSize())
+        H.cardSize[1], H.cardSize[2] = cwNow, chNow
+    end
+    imgui.End()
+    if vars > 0 then pcall(imgui.PopStyleVar, vars) end
+    if colours > 0 then pcall(imgui.PopStyleColor, colours) end
 end
 
 local function menu(s)
@@ -427,6 +568,7 @@ function H.draw(now, status, inWorld)
         H.save()
     end
     H.noteTrack(now)
+    if not inWorld or H.cfg.hidden or status == 4 then H.card, H.hoverAt = nil, nil end
     if not inWorld or H.cfg.hidden then return end
     if s and s.page ~= false and set.show == false then return end
     if status == 4 and (set.hideInCutscene ~= false) then return end
@@ -505,20 +647,25 @@ function H.draw(now, status, inWorld)
                 if b then list:AddImage(b.ptr, { x0 + size - small, y0 + size - small }, { x0 + size, y0 + size }, { 0, 0 }, { 1, 1 }, color(1, 1, 1, 1)) end
             end
             if view.paused then
-                local b = texture('badges\\pause.png')
+                local b = texture(view.pauseMark or 'badges\\pause.png')
                 if b then list:AddImage(b.ptr, { x0, y0 + size - small }, { x0 + small, y0 + size }, { 0, 0 }, { 1, 1 }, color(1, 1, 1, 1)) end
             end
             if view.warn then
-                local b = texture('badges\\warning.png')
+                local b = texture(H.art(H.skin, 'badges\\warning.png'))
                 if b then list:AddImage(b.ptr, { x0 + size - small, y0 }, { x0 + size, y0 + small }, { 0, 0 }, { 1, 1 }, color(1, 1, 1, 1)) end
             end
         end
+        -- (0.6.0) the card: after a short pause on the icon, fading in; gone at once when the mouse leaves
         if hovered and not H.menuOpen and not H.drag then
-            local lines = {}
-            for _, l in ipairs(view.lines) do lines[#lines + 1] = l end
-            lines[#lines + 1] = 'Click: show / hide the player.  Right-click: controls.'
-            if editable then lines[#lines + 1] = 'Shift + drag: move.  Shift + wheel: size.' end
-            tooltip(lines)
+            H.hoverAt = H.hoverAt or now
+            local shown = now - H.hoverAt - 0.25
+            if shown >= 0 then
+                H.card = { view = view, alpha = math.min(1, shown / 0.12), editable = editable }
+            else
+                H.card = nil
+            end
+        else
+            H.hoverAt, H.card = nil, nil
         end
         menu(s and s.page ~= false and (now - H.replyAt < H.REPLY_FRESH) and s or nil)
     end)
@@ -528,6 +675,11 @@ function H.draw(now, status, inWorld)
     if not ok and H.lastError ~= tostring(err) then
         H.lastError = tostring(err)
         H.say('the icon ran into a problem: ' .. tostring(err))
+    end
+    if H.card then
+        local extra = H.card.editable and { 'Right-click: controls · Shift + drag: move' } or { 'Right-click: controls' }
+        local okCard, errCard = pcall(card, H.card.view, H.cfg.x, H.cfg.y, size, H.card.alpha, extra)
+        if not okCard and H.lastError ~= tostring(errCard) then H.lastError = tostring(errCard); H.say('the hover card: ' .. tostring(errCard)) end
     end
     pcall(drawToast, now, H.cfg.x, H.cfg.y, size)
 end

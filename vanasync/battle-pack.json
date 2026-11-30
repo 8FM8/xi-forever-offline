@@ -39,6 +39,11 @@
     {
       "file": "Plume de Chocobo.mp3",
       "sha256": "f6cd2a40ef24480b49617cb31cdc9cef9d9cb8592ed3bbb8ee6344c828ba5a21"
+    },
+    {
+      "file": "vsr_straight_outta_vanadiel.mp3",
+      "sha256": "e3f3d0941f526aa4f133afc727cfa92234c632179b4bfa55372025133b54c81d",
+      "from": "launcher"
     }
   ]
 }

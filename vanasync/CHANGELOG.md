@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.6.0 · Four looks, sound profiles, battle timing, VSR (2026-11-30)
+
+J's five handoffs of 30 November, applied in his order: The NOX Has Concerns Update; Crystal Resonance; Battle
+Synchronization Fix; VSR: Straight Outta Vana'diel; VSR launcher release. Full report: `handoff/REPORT-0.6.0.md`.
+
+- **Four looks, one click** (the squares in the title bar, always in this order and these colours): Resonance Music Box,
+  **Crystal Resonance** (midnight navy, silver, crystal), **Crayon NOX** (NOX's notebook: lined paper, graphite, crayon,
+  NOX himself, sleepy before music starts, arms folded when paused, confused when the game is not connected) and
+  **VSR (VanaSync Radio)** (acid lime and spray orange street radio, the Crystal Beat logo: the crystal V in headphones on a
+  record that turns while music plays, an equalizer in Radio). Changing the look never touches the music. Fresh installs and
+  the old default blue now open in Music Box (once; a look chosen on purpose stays). The Look list in Window and look is
+  gone: the squares replace it.
+- **A faceted crystal V** is the logo of every look, its gem in the mode's colour: Sync sapphire, Radio amber, Playlist
+  amethyst, Manual emerald; paused and not started grey, not connected crimson. The badge says the mode and the status in
+  words too. A progress line shows how far a playlist or Radio song is.
+- **Sound** (More settings): **Sound profile** for Game Sync: Forever (Melodies of Forever, as before and the default),
+  Classic (the game's own), Hybrid (some of each, chosen once per zone visit), Community, Personal (your imports). What you
+  chose yourself always plays; Playlist, Radio and music chosen by hand are never changed; nothing random ever fills a slot.
+  **Even out loudness** (off unless chosen): loud tracks play a little quieter, toward -16 LUFS; measured once per track,
+  never louder than the file, files never changed. **Zone music picks up where it was after a fight** (on). **Reset sound
+  settings**. The crossfade that was already there stays (0.8 s; 0 = off).
+- **Smoother changes**: a crossfade cut short by another (quick zoning, a mode change) fades the first song out instead of
+  stopping it dead; the next song (the battle theme in Game Sync, the next playlist or Radio song) loads in advance.
+- **Battle music on time** (add-on 0.6.0): a fight starts when you are engaged and a monster is fighting you or your party
+  (a party member's pull too), not merely when your weapon is drawn; it stays through target swaps and while your party
+  fights on after you disengage, ends a second after the last monster, and ends at once on death, zoning or logging out.
+  The game's own battle intro is quieted the moment the fight starts when VanaSync's battle music will play.
+  `/vanasync battle` shows the state; `/vanasync battle aggro` also starts it on aggro before you draw (off: not yet checked
+  against the game's own music).
+- **In-game icon**: wears the player's look (or its own, In-game icon > Icon look); a hover card in the look's colours
+  (VANASYNC · MODE in the mode colour, track, artist, a click hint) after a short pause, kept on screen, never taking a
+  click; while not connected it names the last mode. NOX may add a remark after the facts (optional).
+- **VSR**: optional street labels (The Crates, On Air, Drop a Track, Sound Check) and an optional Radio splash, both off.
+- **Straight Outta Vana'diel** (J-NULL × NOX), track 01 of the VSR album: its own album (A002), never part of Melodies of
+  Forever or any other album, and "Straight Outta Vana'diel (Launcher Version)" in the Launcher Collection. One file (the
+  launcher's), two places.
+
 ## 0.5.0 · The Launcher Collection (2026-11-29)
 
 J's Launcher Collection Integration handoff. Full report: `handoff/REPORT-0.5.0.md`.

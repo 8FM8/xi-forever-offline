@@ -97,7 +97,9 @@ class CatalogTest(unittest.TestCase):
         self.assertTrue(set(defaults.values()) <= set(listed))
         extra = sorted(name for track, name in listed.items() if track not in defaults.values())
         # (2026-11-29) the alternative mount theme is an extra without a slot too
-        self.assertEqual(extra, ["Choose to Fight (Special Battle Theme XIFO Exclusive).mp3", "Plume de Chocobo.mp3"])
+        # (0.6.0) and the VSR album's first track, read from the launcher's own file (seeded when the kit has it)
+        self.assertEqual([e for e in extra if not e.startswith("vsr_")],
+                         ["Choose to Fight (Special Battle Theme XIFO Exclusive).mp3", "Plume de Chocobo.mp3"])
         # (2026-11-27) J's activity and Mog House tunes have slots of their own
         self.assertEqual(listed[defaults["fishing"]], "Just One More Cast.mp3")
         self.assertEqual(listed[defaults["venture"]], "Beyond the Next Hill.mp3")
@@ -241,8 +243,10 @@ class SharedCatalogTest(unittest.TestCase):
         bundled = [manifest[s]["sha256"][:32] for s in ("solo", "party", "alliance")] + \
                   [e["sha256"][:32] for e in manifest["extras"]]
         self.assertEqual(sorted(bundled), sorted(shared))
-        self.assertEqual([s["id"] for s in sets], ["G001", "G002", "G003", "G004", "G005", "A001"])
-        self.assertTrue(all(t["group"] == "gameplay" and t["role"] for t in shared.values()))
+        self.assertEqual([s["id"] for s in sets], ["G001", "G002", "G003", "G004", "G005", "A001", "A002"])
+        # gameplay sets hold gameplay tracks; (0.6.0) the VSR album (A002) holds listening music only
+        self.assertTrue(all(t["group"] == ("album" if t["set"].startswith("A") else "gameplay") and t["role"]
+                            for t in shared.values()))
         self.assertTrue(all(t["no"] >= 1 and t["title"] and t["artist"] for t in shared.values()))
 
 

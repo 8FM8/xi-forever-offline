@@ -1,0 +1,42 @@
+{
+  "name": "VSR After Dark",
+  "about": "VSR after dark: deep purple and neon, the same street radio at night. Only offered while the vanasync add-on is switched on (\"needs_addon\": \"vanasync\", 2026-11-30, the user): with it off the Theme page does not show it and a PC that had picked it wears the standard look. Its song is J-NULL × NOX's 'Straight Outta Vana'diel' (vsr_straight_outta_vanadiel.mp3), track 01 of the VSR album, which VanaSync also plays (album Straight Outta Vana'diel, and 'Straight Outta Vana'diel (Launcher Version)' in its Launcher Collection: one file, two places). Its banners are J's own VSR artwork, framed by art-src\\scripts\\vsr_banners.py; the buttons are the usual ones tinted (\"art\": \"ramp\"). Original art only: no logo, character or picture from another game.",
+  "needs_addon": "vanasync",
+  "colours": {
+    "BG": "#0d0716",
+    "PANEL": "#170d26",
+    "PANEL2": "#22133a",
+    "FG": "#f3ecff",
+    "DIM": "#a993c9",
+    "BORDER": "#b14cff",
+    "LINE": "#3a2160",
+    "OFF": "#6c5a8c",
+    "GOLD": "#ff3fb4",
+    "GOLD_LIT": "#ff8fd6",
+    "GOLD_DIM": "#7a1f5a",
+    "PARCH": "#f3ecff",
+    "ACCENT": "#23d5ed",
+    "GREEN": "#3df2b4",
+    "RED": "#ff4f7b",
+    "GREY": "#54446e"
+  },
+  "art": {
+    "ramp": [
+      [
+        0,
+        "#0d0716"
+      ],
+      [
+        0.5,
+        "#b14cff"
+      ],
+      [
+        1,
+        "#ffd6f2"
+      ]
+    ],
+    "mix": 0.6
+  },
+  "sound": "vsr_straight_outta_vanadiel.mp3",
+  "vanasync": "Also in VanaSync (the vanasync add-on): the album Straight Outta Vana'diel, and this song in its Launcher Collection."
+}

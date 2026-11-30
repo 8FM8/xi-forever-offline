@@ -73,11 +73,16 @@ All of the launcher's music was made for XI: Forever Offline by **JØ (jnull)**,
 - "From This Day, Together": the Vows of Vana'diel theme's song (`assets/press/vows_from_this_day_together.mp3`).
 - "Plume de Chocobo (Les Ailes de l'Envol)": the Plume de Chocobo theme's song (`assets/press/plume_de_chocobo.mp3`) and
   VanaSync's mount theme, by JØ with **Nox**.
+- "Straight Outta Vana'diel" by **J-NULL × NOX**: track 01 of the VSR (VanaSync Radio) album, the song of the three VSR
+  launcher themes (`assets/press/vsr_straight_outta_vanadiel.mp3`, offered while the vanasync add-on is on) and in
+  VanaSync. The VSR banners are J-NULL's own artwork.
 
 - **VanaSync** (`vanasync/`, the add-on `vanasync`): JØ's battle music player, **VanaSync by JØ × NOX**, with his
   battle themes "Against the Odds" (Solo), "Beyond the Veil" (Party) and "The March of Many" (Alliance).
   VanaSync 0.3.0, *Melodies of Forever* (J-NULL & NOX): "Just One More Cast" (fishing), "Beyond the Next Hill"
   (Ventures), and "Plume de Chocobo (Les Ailes de l'Envol)" and "Plume de Chocobo" (riding).
+  VanaSync 0.6.0: the Crystal Resonance, Crayon NOX and VSR looks, sound profiles and battle timing, from J's handoffs;
+  Crayon NOX after J's NOX drawings. All of VanaSync's pictures are drawn in code for it, except the VSR banners (J's).
 
 The songs were made with Suno. `assets/press/music.json` holds the same list for the launcher: OPTIONS > Theme names the
 song that plays and who made it.

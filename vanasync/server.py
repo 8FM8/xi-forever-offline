@@ -38,6 +38,7 @@ STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
           "/core.js": ("core.js", "text/javascript; charset=utf-8"),
           "/audio.js": ("audio.js", "text/javascript; charset=utf-8"),
+          "/loudness.js": ("loudness.js", "text/javascript; charset=utf-8"),   # (0.6.0) loudness levelling
           "/style.css": ("style.css", "text/css; charset=utf-8")}
 ID = re.compile(r"[a-f0-9]{32}")
 MAX_IMPORT = 128 * 1024 * 1024
@@ -564,7 +565,9 @@ class Catalog:
             if safe_entry(self.tracks / track_id, stat.S_ISDIR):
                 marker.touch()
                 continue
-            source = PACK / filename
+            # (0.6.0) "from": "launcher": the file is the launcher's own (assets\press), read from there, so the kit holds
+            # a song that is both a launcher theme and an album track once (VSR's Straight Outta Vana'diel)
+            source = (LAUNCHER_DIR if record.get("from") == "launcher" else PACK) / filename
             try:
                 if not safe_entry(source, stat.S_ISREG):
                     continue
@@ -613,6 +616,7 @@ class GameBridge:
         self.received = 0.0
         self.owner = False
         self.owner_at = 0.0
+        self.battle = False       # (0.6.0) a fight starting now would get VanaSync's battle music
         self.open_asked = False
         self.open_taken = -self.OPEN_QUIET
         self.page_at = None
@@ -646,7 +650,12 @@ class GameBridge:
                 "members": max(1, min(18, members)), "zone": max(0, min(9999, zone)),
                 "fishing": raw.get("fishing") is True, "venture": raw.get("venture") is True,
                 "mog": raw.get("mog") is True, "mount": raw.get("mount") is True,   # (2026-11-29) riding (add-on 0.3.0)
-                "addon": clean_text(raw.get("addon"))[:16]}
+                "addon": clean_text(raw.get("addon"))[:16],
+                # (0.6.0, J's Battle Synchronization fix) add-on 0.6.0: "battle" (a fight is really on: engaged with a
+                # monster fighting the character or the party, or party combat going on), "threat" (such a monster
+                # is there). An older add-on sends neither, and the player goes by "engaged" as before.
+                **({"battle": raw["battle"], "threat": raw.get("threat") is True}
+                   if isinstance(raw.get("battle"), bool) else {})}
 
     @staticmethod
     def asks_open(data):
@@ -679,12 +688,15 @@ class GameBridge:
             with self.lock:
                 self.state, self.received = state, now
                 own = self.owner and now - self.owner_at < self.OWNER_FRESH
+                battle = self.battle and now - self.owner_at < self.OWNER_FRESH
                 if asks and now - self.open_taken > self.OPEN_QUIET:
                     self.open_asked = True
                 if request and request[0] != self.seen_seq:
                     self.seen_seq = request[0]
                     self.take_request(request[1], now)
                 reply = {"own": own}
+                if battle:
+                    reply["battle"] = True
                 if request:
                     reply["ack"] = request[0]
                 if self.hud is not None:
@@ -745,6 +757,9 @@ class GameBridge:
                else 0,
                "volume": max(0, min(100, int(raw.get("volume")))) if isinstance(raw.get("volume"), (int, float))
                and not isinstance(raw.get("volume"), bool) else 0,
+               # (0.6.0) the icon's look (one of four, else Music Box), the sound profile's name, NOX's remarks
+               "skin": raw.get("skin") if raw.get("skin") in ("musicbox", "crystal", "nox", "vsr") else "musicbox",
+               "profile": text("profile", 20), "jokes": raw.get("jokes") is True,
                "set": {k: settings.get(k) is True for k in ("show", "badge", "glow", "toast", "artist",
                                                             "quietInCombat", "hideInCutscene", "strictLock")}}
         for key, low, high in (("toastSeconds", 2, 10), ("reset", 0, 1000000)):
@@ -761,9 +776,10 @@ class GameBridge:
             return {"live": age is not None and age < self.FRESH, "state": self.state,
                     "age": None if age is None else round(age, 3)}
 
-    def set_owner(self, own):
+    def set_owner(self, own, battle=False):
         with self.lock:
             self.owner, self.owner_at = bool(own), time.monotonic()
+            self.battle = bool(battle)
 
     def take_open(self):
         """True once after the add-on asked for the player window. Whoever hosts the window (the launcher) asks this."""
@@ -931,7 +947,8 @@ class Handler(BaseHTTPRequestHandler):
                 if size > 256:
                     return self.reply(413, {"error": "Too large"})
                 body = json.loads(self.rfile.read(size) or b"{}")
-                self.server.game.set_owner(isinstance(body, dict) and body.get("own") is True)
+                self.server.game.set_owner(isinstance(body, dict) and body.get("own") is True,
+                                           isinstance(body, dict) and body.get("battle") is True)
                 return self.reply(200, {"ok": True})
             if self.path == "/api/launcher/refresh":
                 # (0.5.0) the manual "Check the launcher's songs" in the Music library

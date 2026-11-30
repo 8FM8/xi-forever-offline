@@ -19,3 +19,13 @@
 - Playlists live in the player window's own browser profile on this PC; they do not move to another PC by themselves.
 - The tag reader skips unsynchronised, compressed or encrypted ID3 frames (rare); the file name is the fallback.
 - The Resonance of Vana'diel album (A001) has no files in the kit yet, so Radio has no shared album until it does.
+
+## 0.6.0 (2026-11-30)
+
+- Not checked in the game yet: the icon's looks and hover card, the new battle timing (add-on 0.6.0), the pre-mute of the
+  game's battle intro and the zone track picking up after a fight. `/vanasync battle` shows what the add-on sees.
+- Whether the game's own battle music starts on aggro before you draw is not known yet: VanaSync waits for engaged + a
+  fight unless `/vanasync battle aggro` is on.
+- Looping uses the browser's own loop (a short gap is possible); not sample-accurate, MP3 padding not compensated.
+- Loudness levelling only turns loud tracks down; there is no limiter on the mix (a crossfade of two loud songs can peak).
+- Community profile: no community tracks in the catalog yet, so it plays the game's own music in Game Sync.

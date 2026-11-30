@@ -10,8 +10,42 @@
 <body>
   <main id="player" aria-label="VanaSync player">
     <header id="drag">
-      <span class="emblem" aria-hidden="true"><span class="letter">V</span><span class="cylinder"></span><span class="key"></span></span>
-      <div class="brand"><h1>VanaSync</h1><p>Attune yourself to the world.</p></div>
+      <!-- (0.6.0) the faceted crystal V: one drawing, coloured by the look (brass, crystal, crayon, street) and its gem
+           by the mode; VSR adds the headphones, the record behind it and the equalizer -->
+      <span class="emblem" aria-hidden="true"><span class="letter">V</span>
+        <svg class="logo" viewBox="0 0 48 48" focusable="false">
+          <g class="vinyl"><circle cx="24" cy="24" r="23"/><circle class="groove" cx="24" cy="24" r="18"/><circle class="groove" cx="24" cy="24" r="13"/><circle class="label" cx="24" cy="24" r="6"/></g>
+          <g class="crystal">
+            <polygon class="f-out" points="7,9 18,9 24,25 30,9 41,9 24,43"/>
+            <polygon class="f-a" points="7,9 18,9 24,25 24,43"/>
+            <polygon class="f-b" points="30,9 41,9 24,43 24,25"/>
+            <polygon class="f-c" points="7,9 18,9 15,13 10,13"/>
+            <polygon class="f-d" points="30,9 41,9 38,13 33,13"/>
+            <polyline class="edge" points="7,9 18,9 24,25 30,9 41,9 24,43 7,9"/>
+            <polygon class="gem" points="24,30 27,34 24,38 21,34"/>
+          </g>
+          <g class="phones"><path d="M9 26 C9 6 39 6 39 26"/><rect x="4" y="23" width="8" height="12" rx="3"/><rect x="36" y="23" width="8" height="12" rx="3"/></g>
+        </svg>
+        <span class="eq"><i></i><i></i><i></i><i></i></span>
+        <span class="cylinder"></span><span class="key"></span></span>
+      <div class="brand"><h1>VanaSync</h1><p id="tagline">Attune yourself to the world.</p></div>
+      <!-- (0.6.0) Crayon NOX's doodle: deadpan, sleepy before music starts, arms folded when paused, confused when the
+           game is not connected -->
+      <svg class="nox" viewBox="0 0 44 44" aria-hidden="true" focusable="false">
+        <path class="head" d="M8 22 C7 11 15 5 23 6 C33 6 38 13 37 23 C37 33 30 39 21 38 C13 38 8 31 8 22 Z"/>
+        <path class="hair" d="M13 10 L15 4 L18 9 L21 3 L24 8 L28 3 L29 9 L33 6 L32 12"/>
+        <g class="eyes-open"><circle cx="16.5" cy="20" r="2.6"/><circle cx="28" cy="18.5" r="1.7"/></g>
+        <g class="eyes-sleep"><path d="M13.5 20.5 h6"/><path d="M25.5 19 h5"/><text x="33" y="9">z</text></g>
+        <g class="eyes-lost"><path d="M16.5 20 m-2.5 0 a2.5 2.5 0 1 1 2.5 2.5 a1.3 1.3 0 1 1 0.6 -1.6"/><circle cx="28" cy="18.5" r="1.7"/><text x="32" y="11">?</text></g>
+        <path class="mouth" d="M17 29 h9"/>
+        <g class="arms"><path d="M10 37 L30 31"/><path d="M34 37 L14 31"/></g>
+      </svg>
+      <div class="skins" role="radiogroup" aria-label="Player look">
+        <button type="button" role="radio" class="skin" data-skin="musicbox" aria-label="Resonance Music Box" title="Resonance Music Box"></button>
+        <button type="button" role="radio" class="skin" data-skin="crystal" aria-label="Crystal Resonance" title="Crystal Resonance"></button>
+        <button type="button" role="radio" class="skin" data-skin="nox" aria-label="Crayon NOX" title="Crayon NOX"></button>
+        <button type="button" role="radio" class="skin" data-skin="vsr" aria-label="VSR (VanaSync Radio)" title="VSR (VanaSync Radio)"></button>
+      </div>
       <button id="collapse" type="button" aria-controls="deck" aria-expanded="true" aria-label="Collapse player">−</button>
     </header>
 
@@ -20,6 +54,7 @@
         <span id="listen-badge"></span></div>
       <div id="track" role="status" aria-live="polite">Audio disabled</div>
       <div id="artist"></div>
+      <div id="progress" hidden><span id="progress-bar"></span></div>
       <p id="reason" hidden><button type="button" id="reason-text" class="reason" aria-describedby="reason-help"></button><button type="button" class="help" id="reason-help" data-help="reason" aria-label="About this line">?</button></p>
       <p id="transport-status"></p>
       <p id="connection"><span id="connection-dot" aria-hidden="true"></span><span id="connection-text"></span></p>
@@ -37,7 +72,7 @@
         <div class="segments" role="radiogroup" aria-label="Listen to">
           <button type="button" role="radio" data-listen="game">Game Sync</button>
           <button type="button" role="radio" data-listen="playlist">Playlist</button>
-          <button type="button" role="radio" data-listen="radio">Radio</button>
+          <button type="button" role="radio" data-listen="radio" data-vsr="On Air">Radio</button>
           <button type="button" role="radio" data-listen="fishing">Fishing</button>
           <button type="button" role="radio" data-listen="venture">Venture</button>
           <button type="button" role="radio" data-listen="mount">Mount</button>
@@ -94,7 +129,7 @@
           <button type="button" id="pl-add-button">Add</button>
         </div>
         <div class="import" id="pl-import-box">
-          <label for="album-import">Import songs <button type="button" class="help" data-help="import" aria-label="About importing songs">?</button></label>
+          <label for="album-import"><b data-vsr="Drop a Track">Import songs</b> <button type="button" class="help" data-help="import" aria-label="About importing songs">?</button></label>
           <input id="album-import" type="file" accept=".mp3,audio/mpeg" multiple>
           <p class="hint">MP3 files only. They are copied into VanaSync on this PC and never uploaded.</p>
         </div>
@@ -123,26 +158,34 @@
       </section>
 
       <details id="library-section">
-        <summary>Music library <span>Battle themes · Zone music · Albums · Launcher</span></summary>
+        <summary><b data-vsr="The Crates">Music library</b> <span>Battle themes · Zone music · Albums · Launcher</span></summary>
         <label class="library-search">Search <input type="search" id="library-search" maxlength="80"
           placeholder="Title, artist or album" autocomplete="off"></label>
         <div class="panel" id="library"></div>
       </details>
 
       <details id="settings-section">
-        <summary>More settings</summary>
+        <summary><b data-vsr="Sound Check">More settings</b></summary>
         <div class="panel grid">
           <label>Battle volume<input type="range" id="battle" min="0" max="1" step="0.01"></label>
           <label>Game Sync volume<input type="range" id="exploration-volume" min="0" max="1" step="0.01"></label>
           <label>Playlist and Radio volume<input type="range" id="album" min="0" max="1" step="0.01"></label>
           <label>Ambience volume<input type="range" id="ambience" min="0" max="1" step="0.01"></label>
           <label>After a fight, keep battle music (seconds)<input type="number" id="grace" min="0" max="30" step="0.1"></label>
-          <label>Crossfade (seconds)<input type="number" id="fade" min="0" max="4" step="0.1"></label>
+          <label>Crossfade (seconds, 0 = off)<input type="number" id="fade" min="0" max="4" step="0.1"></label>
           <label class="check wide"><input type="checkbox" id="sync"> Share battle position for matched arrangements</label>
           <div class="wide row">
             <button type="button" id="restore">Game music only</button>
             <button type="button" class="help" data-help="restore" aria-label="About Game music only">?</button>
           </div>
+          <!-- (0.6.0, J's NOX Has Concerns handoff) sound -->
+          <div class="wide row">
+            <label class="grow">Sound profile <select id="profile"><option value="forever">Forever (Melodies of Forever)</option><option value="classic">Classic (the game's own music)</option><option value="hybrid">Hybrid (some of each, per zone visit)</option><option value="community">Community tracks</option><option value="personal">Personal (your imports)</option></select></label>
+            <button type="button" class="help" data-help="profile" aria-label="About sound profiles">?</button>
+          </div>
+          <label class="check"><input type="checkbox" id="level"> Even out loudness <button type="button" class="help" data-help="level" aria-label="About evening out loudness">?</button></label>
+          <label class="check"><input type="checkbox" id="resume"> Zone music picks up where it was after a fight</label>
+          <div class="wide row"><button type="button" id="sound-reset">Reset sound settings</button></div>
           <div class="wide">
             <label class="check"><input type="checkbox" id="now-playing"> Now Playing file for streaming</label>
             <button type="button" class="help" data-help="nowPlaying" aria-label="About the Now Playing file">?</button>
@@ -152,8 +195,9 @@
         <details id="window-section">
           <summary>Window and look</summary>
           <div class="panel grid">
-            <label>Look <select id="theme"><option value="classic">Classic</option><option value="musicbox">Resonance Music Box</option></select></label>
-            <div class="row"><button type="button" class="help" data-help="theme" aria-label="About the looks">?</button></div>
+            <p class="hint wide">The look: the four squares in the title bar. <button type="button" class="help" data-help="theme" aria-label="About the looks">?</button></p>
+            <label class="check vsr-only"><input type="checkbox" id="vsr-labels"> VSR street labels (The Crates, On Air …)</label>
+            <label class="check vsr-only"><input type="checkbox" id="vsr-splash"> VSR splash when Radio starts</label>
             <label class="check wide"><input type="checkbox" id="fit-window"> Window follows the player <button type="button" class="help" data-help="fitWindow" aria-label="About the window following the player">?</button></label>
             <p class="hint wide" id="fit-note" hidden></p>
             <label>Player scale<input type="range" id="scale" min="0.75" max="1.4" step="0.05"></label>
@@ -175,6 +219,8 @@
           <div class="panel grid">
             <p class="hint wide">A small icon in the game shows what plays. Click: show or hide this player. Right-click: quick controls. Shift + drag moves it, Shift + wheel sizes it. <button type="button" class="help" data-help="hud" aria-label="About the in-game icon">?</button></p>
             <label class="check"><input type="checkbox" id="hud-show"> Show the icon</label>
+            <label>Icon look <select id="hud-skin"><option value="auto">Same as the player</option><option value="musicbox">Resonance Music Box</option><option value="crystal">Crystal Resonance</option><option value="nox">Crayon NOX</option><option value="vsr">VSR</option></select></label>
+            <label class="check nox-only"><input type="checkbox" id="jokes"> NOX's remarks in the hover text</label>
             <label class="check"><input type="checkbox" id="hud-badge"> Activity badge</label>
             <label class="check"><input type="checkbox" id="hud-glow"> Soft glow while playing</label>
             <label class="check"><input type="checkbox" id="hud-cutscene"> Hide during cutscenes</label>
@@ -207,7 +253,7 @@
           <button id="report" type="button">Export diagnostics</button>
         </div>
       </details>
-      <footer>VanaSync · 0.5.0 <span>Melodies of Forever · J-NULL &amp; NOX</span></footer>
+      <footer>VanaSync · 0.6.0 <span>Melodies of Forever · J-NULL &amp; NOX</span></footer>
     </div>
   </main>
   <div id="quick" hidden aria-label="Quick settings">
@@ -216,5 +262,15 @@
     <button type="button" id="quick-restore">Game music only</button>
   </div>
   <div id="help-pop" role="tooltip" hidden></div>
+  <!-- (0.6.0) VSR's optional Radio splash (off unless chosen): no sound, no effect on playback -->
+  <div id="splash" aria-hidden="true" hidden><b>VSR</b><span>You're listening to VanaSync Radio</span></div>
+  <!-- (0.6.0) Crayon NOX: a wobble for drawn edges only (text is never filtered, so it stays sharp) -->
+  <svg class="defs" aria-hidden="true" focusable="false" width="0" height="0">
+    <filter id="vs-crayon" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.2" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="vs-spray"><feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="1" seed="3"/><feComponentTransfer><feFuncA type="discrete" tableValues="0 1 1 1"/></feComponentTransfer><feComposite in="SourceGraphic" operator="in"/></filter>
+  </svg>
 </body>
 </html>
