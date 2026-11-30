@@ -208,6 +208,16 @@ def status(item, kit, ashita, state=None, server=None):
     # this launcher only knew about the installs it had run itself. The program being there is what counts.
     if item["id"] == "ollama" and item["source"]["type"] == "installer" and find_ollama(kit):
         return True, (state.get("ollama") or {}).get("version", "") or "installed"
+    # (2026-11-30, Kluze) the server is updated by the launcher's own updater, which never touched this record, so
+    # Downloads went on saying "v0.1.58" and "newer versions are out". The server's own VERSION.txt is what counts.
+    if item["id"] == "server" and server:
+        try:
+            import launcher_update
+            real = launcher_update.installed_version(server)
+        except Exception:
+            real = None
+        if real:
+            return True, real
     record = state.get(item["id"])
     root = target_root(item, kit, ashita, server)
     present = bool(item.get("check")) and bool(root) and os.path.exists(os.path.join(root, item["check"]))
