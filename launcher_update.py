@@ -429,4 +429,39 @@ def refresh_pinned(kit, cfg, fetch, log=print, ids=PINNED_REFRESH):
         log(f"{item['name']}: updating {have or 'the installed copy'} to {tag} (this release needs it)...")
         tp.install(item, kit, cfg.get("ashita_dir"), fetch=fetch, log=log, server=cfg.get("server_dir"))
         done.append(item["id"])
+    return done + ensure_required(kit, cfg, fetch, log=log, skip=done)
+
+
+def ensure_required(kit, cfg, fetch, log=print, skip=()):
+    """(2026-11-30, the user: "all of those need to be installed, so why is it an option") Every item thirdparty.json
+    marks "required" (Ashita, the Visual C++ runtimes, xiloader, the Era-DATs; umu and GE-Proton on Linux) is put back
+    when it is missing, at every launcher start. The Downloads page shows them without buttons. The server package has its
+    own updater and a self-built (dev) server is never replaced, so it is left out. Era-DATs that had to be fetched again
+    are also applied to the game (the originals are kept in dat-backup, as at setup). Returns the ids installed."""
+    import launcher_thirdparty as tp
+    state = tp.load_state(kit)
+    done = []
+    for item in tp.load_manifest(kit):
+        if not item.get("required") or item["id"] in skip or item.get("into") == "server" or item["id"] == "server":
+            continue
+        try:
+            installed, _version = tp.status(item, kit, cfg.get("ashita_dir"), state, server=cfg.get("server_dir"))
+        except Exception:
+            continue
+        if installed:
+            continue
+        log(f"{item['name']}: missing, the launcher needs it - installing...")
+        try:
+            tp.install(item, kit, cfg.get("ashita_dir"), fetch=fetch, log=log, server=cfg.get("server_dir"))
+            done.append(item["id"])
+        except Exception as error:
+            log(f"{item['name']}: could not be installed ({error}). The launcher tries again at its next start.")
+            continue
+        if item.get("apply") == "era_dats" and cfg.get("ffxi_client_dir"):
+            try:
+                import launcher_setup
+                for line in launcher_setup.install_era_dats(kit, cfg["ffxi_client_dir"], log=log):
+                    log(line)
+            except Exception as error:
+                log(f"Era-DATs: not applied to the game ({error}).")
     return done

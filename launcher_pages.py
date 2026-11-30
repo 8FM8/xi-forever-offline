@@ -1322,7 +1322,7 @@ class ListDownloads:
                 tk.Label(head, text=item["name"], bg=PANEL, fg=FG, font=(UI_FONT, 10, "bold")).pack(side="left")
                 tk.Label(head, text=f"by {item['author']}  ·  license: {item['license']}", bg=PANEL, fg=DIM,
                          font=(UI_FONT, 9)).pack(side="left", padx=(8, 0))
-                tk.Label(head, text=("installed " + version).strip() if installed else "not installed", bg=PANEL,
+                tk.Label(head, text=("installed " + ("" if version == "installed" else version)).strip() if installed else "not installed", bg=PANEL,
                          fg=G.GREEN if installed else DIM, font=(UI_FONT, 8, "bold")).pack(side="left", padx=(10, 0))
                 if item.get("note"):
                     tk.Label(row, text=item["note"], bg=PANEL, fg=DIM, font=(UI_FONT, 9), wraplength=700, justify="left",

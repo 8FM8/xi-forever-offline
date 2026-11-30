@@ -4320,16 +4320,21 @@ class App(tk.Tk):
             installed, version = tp.status(item, HERE, self.ashita, state, server=self.cfg.get("server_dir"))
             tk.Label(self.dl_rows, text=item["name"], bg=BG, fg=FG, font=(UI_FONT, 10, "bold"), anchor="w").grid(
                 row=row * 2, column=0, sticky="w", pady=(6, 0))
-            text = ("installed " + version) if installed else "not installed"
+            shown = "" if version in ("", "installed") else " " + version      # (2026-11-30) not "installed installed"
+            text = ("installed" + shown) if installed else "not installed"
+            if item.get("required"):      # (2026-11-30, the user) the launcher needs it: always installed and kept current, no buttons
+                text = ("installed" + shown + "  -  always kept installed and up to date") if installed else \
+                    "missing: the launcher installs it again when it starts"
             if newer and newer.get(item["id"]) and tp.is_newer(newer[item["id"]], version):
                 text += f"  (newer: {newer[item['id']]})"
             tk.Label(self.dl_rows, text=text, bg=BG, fg=GREEN if installed else DIM, anchor="w").grid(
                 row=row * 2, column=1, sticky="w", padx=10, pady=(6, 0))
             page_only = item["source"]["type"] == "page"
             label = "Open download page" if page_only else ("Reinstall / update" if installed else "Install")
-            tk.Button(self.dl_rows, text=label, relief="flat", bg=PANEL if installed else ACCENT, fg=FG if installed else "white",
-                      padx=10, command=lambda i=item: self.install_download(i)).grid(row=row * 2, column=2, sticky="w", pady=(6, 0))
-            if item.get("apply") == "era_dats" and installed:
+            if not item.get("required"):
+                tk.Button(self.dl_rows, text=label, relief="flat", bg=PANEL if installed else ACCENT, fg=FG if installed else "white",
+                          padx=10, command=lambda i=item: self.install_download(i)).grid(row=row * 2, column=2, sticky="w", pady=(6, 0))
+            if item.get("apply") == "era_dats" and installed and not item.get("required"):
                 tk.Button(self.dl_rows, text="Apply to the game", relief="flat", bg=PANEL, fg=FG, padx=10,
                           command=self.apply_era_dats).grid(row=row * 2 + 1, column=2, sticky="w")
             if item.get("polplugin") and installed and self.boot_ini and os.path.exists(self.boot_ini):
@@ -5133,6 +5138,11 @@ class App(tk.Tk):
                 launcher_setup.install_own_addons(HERE, cfg["ashita_dir"])
             except Exception as e:
                 self.say(f"Could not refresh the addons ({e}) - starting anyway.")
+            try:                              # (2026-11-30) the empty GambitsRevamped placeholder leaves the Addons list
+                for line in rv.remove_shells(HERE, cfg["ashita_dir"]):
+                    self.say(line)
+            except Exception as e:
+                self.say(f"Could not tidy the Revamped placeholder ({e}) - starting anyway.")
             try:                              # (2026-11-21) Tetra Master: switched on once when an update brings it
                 launcher_setup.enable_new_addons(HERE, cfg["ashita_dir"], cfg.get("ashita_boot", "phoenixsolo.ini"),
                                                  log=self.say)

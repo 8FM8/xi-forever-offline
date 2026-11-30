@@ -651,6 +651,7 @@
     {
       "id": "eradats",
       "name": "Era-DATs (Phoenix)",
+      "required": true,
       "author": "Phoenix",
       "license": "not stated (download only)",
       "homepage": "https://github.com/phoenixffxi/Era-DATs",

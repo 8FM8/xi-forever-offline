@@ -337,3 +337,34 @@ def declined(kit, ashita_dir=None):
     data["asked"] = True
     save(kit, data)
     sync_out(kit, ashita_dir)
+
+
+# (2026-11-30, the user: "for the gambits revamped there's nothing in there, let's remove it") The GambitsRevamped
+# SHELL drew nothing and only showed up as an empty entry in the Addons list. It is no longer shipped (addons-src), and an
+# install that still has it loses it once: its "/addon load" lines leave the start scripts and the folder is moved to
+# <kit>\backups\removed-addons. A real Gambits Revamped PACKAGE (its marker file is there) is never touched.
+REMOVED_SHELLS = ("gambits",)
+
+
+def remove_shells(kit, ashita_dir, components=REMOVED_SHELLS):
+    """Takes the listed Revamped shells out of Ashita. Returns what it did, as lines for the log."""
+    said = []
+    if not ashita_dir or not os.path.isdir(os.path.join(ashita_dir, "addons")):
+        return said
+    for c in components:
+        name = TABLE[c]["addon"]
+        folder = os.path.join(ashita_dir, "addons", name)
+        if os.path.isdir(folder) and state(ashita_dir, c) == "package":
+            continue
+        line = re.compile(r"^\s*(#.*)?" + _LOAD % re.escape(name) + r"\s*$", re.I)
+        for path in _scripts(ashita_dir):
+            lines, eol = _read(path)
+            kept = [l for l in lines if not line.match(l)]
+            if len(kept) != len(lines):
+                _write(path, kept, eol)
+        if os.path.isdir(folder):
+            dest = os.path.join(kit, "backups", "removed-addons", "%s-%s" % (name, time.strftime("%Y%m%d-%H%M%S")))
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            shutil.move(folder, dest)
+            said.append("%s: an empty placeholder add-on, taken out of Ashita (kept in backups\\removed-addons)." % name)
+    return said
