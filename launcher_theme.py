@@ -19,7 +19,8 @@ A dated .mp3 / .wav (theme__until-2026-12-02.mp3) is the opening theme of the li
 launcher opens. A limited-time theme also has the limited-time banners of its days. A song can also say when it starts
 (newer__from-2026-11-24__until-2026-12-02.mp3): from that day on it takes over from the one that was playing. Or how often it
 is played (opener__plays-3__until-2026-12-02.mp3): it opens the launcher three times on a PC, ahead of the theme's other song, and
-then never again there.
+then never again there. With __everyone as well (song__plays-1__everyone__until-2026-12-31.mp3) it opens the launcher for every
+player that many times, whatever theme they wear or picked, and then their own song is back.
 default.mp3 (or default.wav) in assets\\press is the launcher's own opening theme: it plays with the Default look, and with any theme
 that has no song of its own.
 music.json in assets\\press says who made the songs: the Theme page names the song that plays and its maker from it, and shows its
@@ -72,6 +73,7 @@ def note(text):
 UNTIL_TAG = "__until-"
 FROM_TAG = "__from-"             # ... and a song with __from-2026-11-24 in its name is not used before that day
 PLAYS_TAG = "__plays-"           # ... and a song with __plays-3 in its name opens the launcher three times on a PC, then never again
+EVERYONE_TAG = "__everyone"       # (2026-11-30, the user) ... and one with __everyone too opens it for every player, whatever look they wear
 TINTED = ("ui", "buttons")       # the folders of assets whose pictures a look may replace or tint
 BUTTON_KINDS = {"play": "play", "stop": "stop", "dual": "dualbox"}     # assets\\buttons\\<kind>\\ holds variants of these assets\\ui pictures
 SOUNDS = (".mp3", ".wav")
@@ -690,7 +692,17 @@ def music_file():
     """The opening theme that goes with the look worn this time, or None. In order: the file the theme names itself ("sound", in
     assets\\press); for a limited-time theme, or the launcher's own look while no limited-time theme is in date, the first dated
     .mp3 / .wav in assets\\press (one with __plays- in its name first while it has plays left on this PC, and not at all once it
-    has had them); otherwise the launcher's own opening theme (default.mp3 / default.wav)."""
+    has had them); otherwise the launcher's own opening theme (default.mp3 / default.wav).
+    (2026-11-30, the user: "make sure the VSR remix plays once next time everyone launches the launcher, then it switches back to
+    whatever they had") Ahead of all that: a dated song with __plays- and __everyone in its name, while it has plays left on this
+    PC, whatever look is worn or picked; once it has had them, the look's own song is back."""
+    try:
+        cfg = config()
+        for path in dated(SOUNDS):
+            if EVERYONE_TAG in os.path.basename(path).lower() and (plays_left(path, cfg) or 0) > 0:
+                return path
+    except Exception:
+        pass
     if LOOK is not None and isinstance(LOOK.get("sound"), str):
         path = os.path.join(PRESS, os.path.basename(LOOK["sound"]))
         if path.lower().endswith(SOUNDS) and os.path.isfile(path):
