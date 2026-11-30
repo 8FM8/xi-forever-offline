@@ -312,3 +312,36 @@ test("the reason line says what plays and how it was chosen", () => {
   assert.equal(reasonOf({ listen: "game", live: false }), "Game Sync • Waiting for the game");
   assert.equal(reasonOf({ listen: "game", enabled: false }), "");
 });
+
+// (0.4.0) J's Library and In-Game handoffs
+import { isRemoved, activeQueue, hudSettings, THEMES } from "../app/core.js";
+
+test("a removed import leaves queues and Radio but keeps its playlist place", () => {
+  const library = { tracks: { a: { role: "listening", origin: "import" }, b: { role: "listening", origin: "import", removed: true } } };
+  assert.equal(isRemoved(library, "b"), true);
+  assert.equal(isRemoved(library, "a"), false);
+  assert.deepEqual(activeQueue(["a", "b", "a"], library), ["a", "a"]);
+  assert.equal(radioEligible(library.tracks.b), false);
+  assert.deepEqual(radioPool({ radio: ["mine"] }, library), ["a"]);
+  const prefs = settings({ playlists: [{ id: "p1", name: "Mine", tracks: ["a".repeat(32), "b".repeat(32)] }] });
+  assert.equal(prefs.playlists[0].tracks.length, 2);   // settings never drop a removed song from a playlist
+});
+
+test("new settings arrive with safe defaults and older settings keep everything", () => {
+  const old = settings({ mode: "Resonance", volume: { battle: 0.5 }, listen: "radio" });
+  assert.equal(old.theme, "classic");
+  assert.equal(old.fitWindow, true);
+  assert.deepEqual(old.hud, { show: true, badge: true, glow: false, toast: false, toastSeconds: 4, artist: true,
+    quietInCombat: true, hideInCutscene: true, strictLock: false, reset: 0 });
+  assert.equal(old.mode, "Resonance");
+  assert.equal(old.volume.battle, 0.5);
+  assert.equal(old.listen, "radio");
+  const chosen = settings({ theme: "musicbox", fitWindow: false, hud: { toast: true, toastSeconds: 30, reset: 2 } });
+  assert.equal(chosen.theme, "musicbox");
+  assert.equal(chosen.fitWindow, false);
+  assert.equal(chosen.hud.toastSeconds, 10);
+  assert.equal(chosen.hud.reset, 2);
+  assert.equal(settings({ theme: "neon" }).theme, "classic");
+  assert.deepEqual(THEMES, ["classic", "musicbox"]);
+  assert.deepEqual(hudSettings(null).show, true);
+});

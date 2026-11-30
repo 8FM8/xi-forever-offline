@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.4.0 · Library removal, a window that follows the player, the Resonance Music Box, the in-game icon (2026-11-29)
+
+J's two handoffs of 30 November: Library Management, Adaptive Window & Music Box Skin; In-Game Integration Phase I.
+Full report: `handoff/REPORT-0.4.0.md`.
+
+- **Remove from VanaSync** (Music library > My imports > More): takes a song you imported out of every list, menu,
+  playlist queue and Radio, after a confirmation that says your own MP3 is not deleted. It is a soft removal: the
+  record, VanaSync's copy and every reference (playlist places, zone and Mount Music choices) are kept, so
+  **Removed tracks** > **Restore** brings it back where it was. Importing the same file again restores it too (same
+  content, same id; never a duplicate). Bundled tracks cannot be removed. A removed song that was playing is replaced
+  by the next one that may play; a playlist shows it greyed where it was; a zone or Mount Music choice says "Removed
+  from your library (choice kept)" and the usual fallback plays.
+- **The window follows the player** (More settings > Window and look, on by default): the launcher's VanaSync window
+  grows and shrinks in height with what is open and collapsed, never runs off the screen (the player scrolls inside
+  it then), keeps a size you set yourself until the next section change, and has no resize loop. Dragging the header
+  moves the window itself. A normal browser tab cannot be resized by a page: there the setting says so and the page
+  scrolls.
+- **Resonance Music Box** (More settings > Window and look > Look): an optional skin. Walnut casing, brass trim,
+  parchment for what plays, crystal-blue highlights; collapsed, the box is closed; open, the brass cylinder in the
+  emblem turns while music plays (no motion when the system asks for less). Classic stays the default and the
+  fallback; the choice is kept.
+- **In-game icon** (add-on 0.4.0): one small icon in the game shows what VanaSync plays: a blue crystal for Game Sync,
+  a brass gramophone for Radio, a musical parchment for Playlist, a wooden music box for music chosen by hand, a
+  dormant crystal before music starts, a note for anything unknown; paused keeps the picture with a pause mark; no
+  connection shows a small amber warning. In Game Sync one badge shows what the game says it is doing (battle,
+  fishing, mount, ventures, Mog House). Click: show or hide this player (hiding only minimises it: the music goes on).
+  Right-click: mode, Play/Pause, Previous/Next where they mean something, volume, open the player, hide the icon.
+  Shift + drag moves it, Shift + wheel sizes it (50-200 %), kept per character. Hover: mode, track, artist, album,
+  context, paused or not connected. An optional Now Playing note (off by default, quiet during fights). Settings:
+  More settings > In-game icon. `/vanasync hud` shows or hides it, `/vanasync hud reset` puts it back.
+- **Tidier player.** More settings now holds the sound settings; Window and look, Keyboard shortcuts and In-game icon
+  fold away below them. The doubled Mount Music "?" is gone. `/vanasync open`, the icon and its menu all use one
+  path: the window that is there comes back in front (it used to be closed and opened again).
+
 ## 0.3.0 · Mount Music, Melodies of Forever, why this music plays (2026-11-29)
 
 J's four handoffs of 28 November: Mount Music & Catalog; Playback Clarity; Priority Mount Theme; Final Chocobo

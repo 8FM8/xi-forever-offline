@@ -10,7 +10,7 @@
 <body>
   <main id="player" aria-label="VanaSync player">
     <header id="drag">
-      <span class="emblem" aria-hidden="true">V</span>
+      <span class="emblem" aria-hidden="true"><span class="letter">V</span><span class="cylinder"></span><span class="key"></span></span>
       <div class="brand"><h1>VanaSync</h1><p>Attune yourself to the world.</p></div>
       <button id="collapse" type="button" aria-controls="deck" aria-expanded="true" aria-label="Collapse player">−</button>
     </header>
@@ -60,7 +60,6 @@
         </ul>
         <div class="row">
           <label class="grow">Mount Music <select id="mount-pick"></select></label>
-          <button type="button" class="help" data-help="mount" aria-label="About Mount Music">?</button>
         </div>
         <p class="hint">Choose what plays while you ride a mount.</p>
       </section>
@@ -131,20 +130,13 @@
       <details id="settings-section">
         <summary>More settings</summary>
         <div class="panel grid">
-          <label>After a fight, keep battle music (seconds)<input type="number" id="grace" min="0" max="30" step="0.1"></label>
-          <label>Crossfade (seconds)<input type="number" id="fade" min="0" max="4" step="0.1"></label>
-          <label class="check wide"><input type="checkbox" id="sync"> Share battle position for matched arrangements</label>
-          <label class="check wide"><input type="checkbox" id="locked"> Lock player position</label>
-          <label>Player scale<input type="range" id="scale" min="0.75" max="1.4" step="0.05"></label>
-          <label>Opacity<input type="range" id="transparency" min="0.45" max="1" step="0.05"></label>
           <label>Battle volume<input type="range" id="battle" min="0" max="1" step="0.01"></label>
           <label>Game Sync volume<input type="range" id="exploration-volume" min="0" max="1" step="0.01"></label>
           <label>Playlist and Radio volume<input type="range" id="album" min="0" max="1" step="0.01"></label>
           <label>Ambience volume<input type="range" id="ambience" min="0" max="1" step="0.01"></label>
-          <label>Collapse shortcut<select id="key-collapse"></select></label>
-          <label>Playlist shortcut<select id="key-album"></select></label>
-          <label>Game music shortcut<select id="key-emergency"></select></label>
-          <button id="reset-position" type="button">Reset position</button>
+          <label>After a fight, keep battle music (seconds)<input type="number" id="grace" min="0" max="30" step="0.1"></label>
+          <label>Crossfade (seconds)<input type="number" id="fade" min="0" max="4" step="0.1"></label>
+          <label class="check wide"><input type="checkbox" id="sync"> Share battle position for matched arrangements</label>
           <div class="wide row">
             <button type="button" id="restore">Game music only</button>
             <button type="button" class="help" data-help="restore" aria-label="About Game music only">?</button>
@@ -155,6 +147,43 @@
             <p class="hint" id="now-playing-file"></p>
           </div>
         </div>
+        <details id="window-section">
+          <summary>Window and look</summary>
+          <div class="panel grid">
+            <label>Look <select id="theme"><option value="classic">Classic</option><option value="musicbox">Resonance Music Box</option></select></label>
+            <div class="row"><button type="button" class="help" data-help="theme" aria-label="About the looks">?</button></div>
+            <label class="check wide"><input type="checkbox" id="fit-window"> Window follows the player <button type="button" class="help" data-help="fitWindow" aria-label="About the window following the player">?</button></label>
+            <p class="hint wide" id="fit-note" hidden></p>
+            <label>Player scale<input type="range" id="scale" min="0.75" max="1.4" step="0.05"></label>
+            <label>Opacity<input type="range" id="transparency" min="0.45" max="1" step="0.05"></label>
+            <label class="check"><input type="checkbox" id="locked"> Lock player position</label>
+            <button id="reset-position" type="button">Reset position</button>
+          </div>
+        </details>
+        <details id="keys-section">
+          <summary>Keyboard shortcuts</summary>
+          <div class="panel grid">
+            <label>Collapse shortcut<select id="key-collapse"></select></label>
+            <label>Playlist shortcut<select id="key-album"></select></label>
+            <label>Game music shortcut<select id="key-emergency"></select></label>
+          </div>
+        </details>
+        <details id="hud-section">
+          <summary>In-game icon <span id="hud-state"></span></summary>
+          <div class="panel grid">
+            <p class="hint wide">A small icon in the game shows what plays. Click: show or hide this player. Right-click: quick controls. Shift + drag moves it, Shift + wheel sizes it. <button type="button" class="help" data-help="hud" aria-label="About the in-game icon">?</button></p>
+            <label class="check"><input type="checkbox" id="hud-show"> Show the icon</label>
+            <label class="check"><input type="checkbox" id="hud-badge"> Activity badge</label>
+            <label class="check"><input type="checkbox" id="hud-glow"> Soft glow while playing</label>
+            <label class="check"><input type="checkbox" id="hud-cutscene"> Hide during cutscenes</label>
+            <label class="check"><input type="checkbox" id="hud-lock"> Strict lock (Shift no longer moves or sizes it)</label>
+            <button type="button" id="hud-reset">Reset icon position and size</button>
+            <label class="check"><input type="checkbox" id="hud-toast"> Now Playing note <button type="button" class="help" data-help="toast" aria-label="About the Now Playing note">?</button></label>
+            <label>Note shows for (seconds)<input type="number" id="hud-seconds" min="2" max="10" step="1"></label>
+            <label class="check"><input type="checkbox" id="hud-artist"> Show the artist</label>
+            <label class="check"><input type="checkbox" id="hud-combat"> No note during a fight</label>
+          </div>
+        </details>
         <details id="assign-section">
           <summary>Track assignments (advanced)</summary>
           <div class="panel"><div id="slots"></div></div>
@@ -176,7 +205,7 @@
           <button id="report" type="button">Export diagnostics</button>
         </div>
       </details>
-      <footer>VanaSync · 0.3.0 <span>Melodies of Forever · J-NULL &amp; NOX</span></footer>
+      <footer>VanaSync · 0.4.0 <span>Melodies of Forever · J-NULL &amp; NOX</span></footer>
     </div>
   </main>
   <div id="quick" hidden aria-label="Quick settings">

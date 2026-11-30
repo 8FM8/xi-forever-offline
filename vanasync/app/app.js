@@ -1,9 +1,9 @@
 import { SLOTS, KEYS, LISTEN, MOG_HOUSES, settings, CombatState, select, nextAlbum, trackTitle, queueOf,
   newPlaylistId, radioPool, radioEligible, Radio, credit, windowTitle, nowPlayingText, FISHING_HOLD, MOUNT_HOLD,
-  playbackReason } from "/core.js";
+  playbackReason, isRemoved, activeQueue, hudSettings } from "/core.js";
 import { Mixer } from "/audio.js";
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const $ = id => document.getElementById(id);
 const storageKey = "vanasync.settings.v1";
 const game = new CombatState();
@@ -36,7 +36,13 @@ const HELP = {
   saved: "Keeps this playlist on this PC. It will not appear on other devices by itself.",
   restore: "Stops VanaSync's own music at once and gives the music back to the game. Start music returns to your choice.",
   nowPlaying: "Writes \"Title — Artist\" to a text file whenever the music changes, for OBS or other streaming software (Text source > Read from file).",
-  mine: "Songs you imported and marked as listening music. They stay on this PC."
+  mine: "Songs you imported and marked as listening music. They stay on this PC.",
+  removeTrack: "Takes the song out of VanaSync's lists, menus, Radio and playlists. Your own MP3 file is not deleted or changed. Restore brings it back with its credits and playlist places.",
+  removed: "Songs you took out of the library. Restore brings one back where it was. Importing the same file again restores it too.",
+  fitWindow: "The window grows and shrinks with the sections you open, and never runs off your screen. Turn it off to size the window yourself.",
+  theme: "Resonance Music Box: walnut, brass and parchment; the box closes when you collapse the player. Classic is the original look.",
+  hud: "A small icon in the game shows what VanaSync plays. Click it to show or hide this player; right-click for quick controls. Shift + drag moves it, Shift + mouse wheel sizes it. Needs the vanasync add-on 0.4.0.",
+  toast: "A short note in the game when the track changes: title, artist and what is playing. Off by default."
 };
 
 let prefs;
@@ -182,7 +188,8 @@ const music = new Mixer({
 const ambience = new Mixer({ changed() {}, ended() {}, error: errors });
 
 function queue() {
-  return queueOf(prefs, library);
+  // (0.4.0) a song taken out of the library keeps its place in a playlist, but is not played until it is restored
+  return activeQueue(queueOf(prefs, library), library);
 }
 
 function radioContext() {
@@ -277,6 +284,7 @@ function renderStatus() {
   const title = !enabled ? "Music not started" : playing ? playing.title : paused ? paused.title
     : pending ? "Loading audio" : live ? "The game’s own music" : "No audio playing";
   if ($("track").textContent !== title) $("track").textContent = title;
+  document.body.classList.toggle("playing", !!playing);   // (0.4.0) the Music Box cylinder turns
   $("artist").textContent = (playing || paused)?.artist ? "by " + (playing || paused).artist : "";
   const desired = stack[0];
   let status;
@@ -391,6 +399,9 @@ async function pollGame() {
       }
       reconcile();
     }
+    for (const name of Array.isArray(data.commands) ? data.commands.slice(0, 16) : []) {
+      if (typeof name === "string") hudCommand(name);
+    }
     if (live && data.state) {
       const key = JSON.stringify(data.state);
       if (key !== lastLive) {
@@ -411,6 +422,10 @@ async function pollGame() {
   } finally {
     livePolling = false;
     reportOwner();
+    if (live) {
+      reportHud();
+      renderHudState();
+    }
   }
 }
 
@@ -423,6 +438,11 @@ function apply(capture = true, retry = false) {
 
 function option(label, value) {
   return new Option(label, value);
+}
+
+// (0.4.0) a choice that points at a song no longer playable: say why, and keep the choice
+function keptChoice(id) {
+  return isRemoved(library, id) ? "Removed from your library (choice kept)" : "Missing file (choice kept)";
 }
 
 function titleOf(id) {
@@ -439,7 +459,8 @@ function renderAssignments() {
     const field = $("slot-" + slot);
     const current = prefs.slots[slot];
     const entries = [option("Unassigned", ""), ...trackOptions()];
-    if (current && !catalog[current]) entries.push(option("Missing file (assignment kept)", current));
+    if (current && !catalog[current]) entries.push(option(isRemoved(library, current)
+      ? "Removed from your library (assignment kept)" : "Missing file (assignment kept)", current));
     field.replaceChildren(...entries);
     field.value = current;
   }
@@ -493,15 +514,24 @@ function renderSaved() {
 
 function renderPlaylist() {
   const own = activePlaylist();
-  const tracks = queue();
+  // (0.4.0) your own playlist shows every place, a removed song greyed out where it was; the cursor counts the
+  // songs that play
+  const tracks = own ? own.tracks : queue();
+  let playable = -1;
   const items = tracks.map((id, index) => {
     const item = document.createElement("li");
     const name = document.createElement("span");
-    const info = catalog[id] ? credit(id, library, catalog) : null;
+    const removed = isRemoved(library, id);
+    const info = catalog[id] ? credit(id, library, catalog) : removed ? credit(id, library, {}) : null;
     name.textContent = info ? info.title + (info.artist ? " — " + info.artist : "") : "Missing file";
-    if (!info) name.className = "missing";
+    if (removed) {
+      name.className = "inactive";
+      name.textContent += " (removed from library)";
+    } else if (!info) name.className = "missing";
     item.append(name);
-    item.setAttribute("aria-current", String(index === prefs.cursor));
+    if (!removed) playable++;
+    item.dataset.active = removed ? "" : String(playable);
+    item.setAttribute("aria-current", String(!removed && playable === prefs.cursor));
     if (own) {
       for (const [text, label, delta] of [["↑", "Move earlier", -1], ["↓", "Move later", 1], ["Remove", "Remove", 0]]) {
         const button = document.createElement("button");
@@ -525,15 +555,24 @@ function renderPlaylist() {
 function editTrack(own, index, delta) {
   checkpoint();
   const tracks = own.tracks;
+  // (0.4.0) the list holds removed songs too, so the cursor (which counts only the songs that play) follows the
+  // song it points at rather than a list position
+  const current = queue()[prefs.cursor];
+  const removingCurrent = !delta && tracks[index] === current && !isRemoved(library, current);
   if (!delta) {
     tracks.splice(index, 1);
-    if (index === prefs.cursor) prefs.position = 0;
-    if (index < prefs.cursor || prefs.cursor >= tracks.length) prefs.cursor = Math.max(0, prefs.cursor - 1);
   } else {
     const next = index + delta;
     [tracks[index], tracks[next]] = [tracks[next], tracks[index]];
-    if (prefs.cursor === index) prefs.cursor = next;
-    else if (prefs.cursor === next) prefs.cursor = index;
+  }
+  const after = queue();
+  if (removingCurrent) {
+    prefs.position = 0;
+    prefs.cursor = Math.min(prefs.cursor, Math.max(0, after.length - 1));
+  } else if (current !== undefined && after.includes(current)) {
+    prefs.cursor = after.indexOf(current);
+  } else {
+    prefs.cursor = Math.min(prefs.cursor, Math.max(0, after.length - 1));
   }
   renderPlaylist();
   apply(false);
@@ -663,7 +702,7 @@ function renderLibrary() {
     field.id = "zone-" + key.replace(":", "-");
     field.append(option(inherit, ""), option("The game’s own music", "native"), ...trackOptions());
     const value = prefs.zones[key] ?? "";
-    if (value && value !== "native" && !catalog[value]) field.append(option("Missing file (choice kept)", value));
+    if (value && value !== "native" && !catalog[value]) field.append(option(keptChoice(value), value));
     field.value = value;
     field.onchange = () => {
       if (field.value) prefs.zones[key] = field.value;
@@ -709,7 +748,7 @@ function renderLibrary() {
       parts.push(p);
     }
   }
-  const imports = Object.entries(library.tracks).filter(([, t]) => t.origin === "import");
+  const imports = Object.entries(library.tracks).filter(([, t]) => t.origin === "import" && !t.removed);
   section("My imports", "import");
   if (!imports.length) {
     const p = document.createElement("p");
@@ -718,7 +757,96 @@ function renderLibrary() {
     parts.push(p);
   }
   for (const [id, track] of imports) parts.push(creditCard(id, track, false));
+  // (0.4.0, J's Library handoff) songs taken out of the library, each with Restore
+  const removed = Object.entries(library.tracks).filter(([, t]) => t.origin === "import" && t.removed)
+    .sort((a, b) => String(b[1].removedAt).localeCompare(String(a[1].removedAt)));
+  if (removed.length) {
+    const box = document.createElement("details");
+    box.id = "removed-tracks";
+    box.open = removedOpen;
+    box.ontoggle = () => { removedOpen = box.open; };
+    const summary = document.createElement("summary");
+    summary.textContent = "Removed tracks (" + removed.length + ")";
+    summary.append(" ", helpButton("removed", "About Removed tracks"));
+    box.append(summary);
+    const ol = document.createElement("ul");
+    ol.className = "removed";
+    for (const [id, track] of removed) {
+      const li = document.createElement("li");
+      const name = document.createElement("span");
+      const info = credit(id, library, {});
+      name.textContent = (info.title || track.file || "Untitled") + (info.artist ? " — " + info.artist : "");
+      const back = document.createElement("button");
+      back.type = "button";
+      back.textContent = "Restore";
+      back.setAttribute("aria-label", "Restore " + name.textContent);
+      back.onclick = () => setRemoved(id, false, name.textContent);
+      li.append(name, back);
+      ol.append(li);
+    }
+    box.append(ol);
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent = "VanaSync keeps its own copy, so Restore works even if the original file was moved. Importing the same file again also brings it back, with its credits and playlist places.";
+    box.append(hint);
+    parts.push(box);
+  }
   root.replaceChildren(...parts);
+}
+
+let removedOpen = false;
+
+// (0.4.0) take an import out of the library, or bring it back. The server keeps the record and its copy; the
+// player's own file is never touched. Every reference (playlists, zone and mount choices) is kept as it was, so a
+// restored song is back where it was, unless that choice was changed meanwhile.
+async function setRemoved(id, removed, name) {
+  checkpoint();
+  const ok = await post(removed ? "/api/library/remove" : "/api/library/restore", { id });
+  if (!ok) return notice(removed ? "It could not be removed." : "It could not be restored.");
+  log(removed ? "Track removed from library" : "Track restored", { id });
+  await refreshCatalog();
+  await refreshLibrary(true);
+  renderAssignments();
+  syncRadio();
+  apply(false);
+  notice(removed ? "“" + name + "” was removed from VanaSync. Your own file was not touched."
+    : "“" + name + "” is back in your library.", removed ? { label: "Undo", run: () => setRemoved(id, false, name) } : null);
+}
+
+// the per-song menu of an import: Remove from VanaSync, with a confirmation that says what it does
+function trackMenu(id, card) {
+  const menu = document.createElement("details");
+  menu.className = "track-menu";
+  const summary = document.createElement("summary");
+  summary.textContent = "More";
+  summary.setAttribute("aria-label", "More actions for this song");
+  menu.append(summary);
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.textContent = "Remove from VanaSync…";
+  remove.onclick = () => {
+    const info = credit(id, library, catalog);
+    const ask = document.createElement("div");
+    ask.className = "confirm";
+    ask.setAttribute("role", "alertdialog");
+    ask.setAttribute("aria-label", "Remove from VanaSync");
+    const text = document.createElement("p");
+    text.textContent = "Remove “" + (info.title || "this song") + "” from VanaSync? It leaves your lists, Radio and playlists. Your original MP3 file is not deleted. You can restore it later from Removed tracks.";
+    const yes = document.createElement("button");
+    yes.type = "button";
+    yes.className = "primary";
+    yes.textContent = "Remove";
+    yes.onclick = () => setRemoved(id, true, info.title || "This song");
+    const no = document.createElement("button");
+    no.type = "button";
+    no.textContent = "Cancel";
+    no.onclick = () => { ask.remove(); menu.open = false; summary.focus(); };
+    ask.append(text, yes, no);
+    card.append(ask);
+    yes.focus();
+  };
+  menu.append(remove, helpButton("removeTrack", "About removing a song"));
+  return menu;
 }
 
 function helpButton(key, label) {
@@ -781,6 +909,7 @@ function creditCard(id, track, fresh) {
     await refreshLibrary(true);
   };
   row.append(keep);
+  if (!fresh) row.append(trackMenu(id, card));
   if (fresh) {
     const cancel = document.createElement("button");
     cancel.type = "button";
@@ -813,6 +942,13 @@ async function post(path, body) {
 
 function place() {
   const player = $("player");
+  if (fitting()) {
+    // (0.4.0) the window itself follows the player: the player sits at the top, the window moves instead
+    const scale = Math.min(prefs.scale, Math.max(280, document.documentElement.clientWidth - 16) / player.offsetWidth);
+    player.style.transform = "scale(" + scale + ")";
+    player.style.opacity = prefs.transparency;
+    return [prefs.x, prefs.y];
+  }
   const available = Math.max(280, document.documentElement.clientWidth - 16);
   const scale = Math.min(prefs.scale, available / player.offsetWidth);
   const centered = (document.documentElement.clientWidth - player.offsetWidth) / 2;
@@ -854,9 +990,19 @@ function renderSettings() {
   for (const id of ["previous", "pause", "next"]) $(id).disabled = !queue().length;
   renderRadio();
   renderSaved();
+  // (0.4.0) look, window and the in-game icon
+  document.documentElement.dataset.theme = prefs.theme;
+  document.documentElement.dataset.open = String(!prefs.collapsed);
+  $("theme").value = prefs.theme;
+  $("fit-window").checked = prefs.fitWindow;
+  const hud = prefs.hud;
+  for (const [id, key] of hudBoxes) $(id).checked = hud[key];
+  $("hud-seconds").value = hud.toastSeconds;
+  $("hud-seconds").disabled = $("hud-artist").disabled = $("hud-combat").disabled = !hud.toast;
   place();
-  for (const [index, row] of [...$("playlist").children].entries())
-    row.setAttribute("aria-current", String(index === prefs.cursor));
+  fitSoon();
+  for (const row of $("playlist").children)
+    row.setAttribute("aria-current", String(row.dataset.active !== "" && Number(row.dataset.active) === prefs.cursor));
 }
 
 async function refreshLibrary(force = false) {
@@ -906,6 +1052,7 @@ async function importTracks(event) {
   let imported = 0;
   const problems = [];
   const fresh = [];
+  let restored = 0;
   try {
     for (const file of files) {
       if (!/\.mp3$/i.test(file.name)) {
@@ -923,6 +1070,7 @@ async function importTracks(event) {
         const answer = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(answer.error === "Not an MP3 file"
           ? "this is not really an MP3 (renamed?)" : answer.error || "it was refused");
+        if (answer.existed && isRemoved(library, answer.id)) restored++;   // (0.4.0) it was in Removed tracks
         catalog[answer.id] = answer.filename;
         if (own && !own.tracks.includes(answer.id)) own.tracks.push(answer.id);
         if (!answer.existed) fresh.push(answer.id);
@@ -931,7 +1079,8 @@ async function importTracks(event) {
         problems.push(file.name + ": " + error.message);
       }
     }
-    notice(imported + " imported" + (problems.length ? " · " + problems.join("; ") : ""));
+    notice(imported + " imported" + (restored ? " (" + restored + " restored from Removed tracks)" : "")
+      + (problems.length ? " · " + problems.join("; ") : ""));
     log("Import completed", { imported, rejected: problems.length });
     await refreshLibrary(true);
     renderAssignments();
@@ -976,6 +1125,7 @@ function setListen(value) {
   if (value === "game") game.forgetFishing();   // fresh: only what the game says from now on
   if (!enabled && liveLaunch) enabled = true;
   apply(false);
+  fitSoon(true);
 }
 
 function toggleAlbum() {
@@ -985,6 +1135,7 @@ function toggleAlbum() {
 function toggleCollapse() {
   prefs.collapsed = !prefs.collapsed;
   apply();
+  fitSoon(true);
 }
 
 // ---------- help: hover, keyboard focus and tap ----------
@@ -1049,12 +1200,208 @@ function renderMountPick() {
   entries.push(option("The game's own mount music", "native"));
   for (const entry of trackOptions()) if (entry.value !== recommended) entries.push(entry);
   const current = prefs.slots.mount;
-  if (current && !catalog[current]) entries.push(option("Missing file (choice kept)", current));
+  if (current && !catalog[current]) entries.push(option(keptChoice(current), current));
   field.replaceChildren(...entries);
   field.value = !current ? "native" : current === recommended ? "default" : current;
 }
 
+// ---------- (0.4.0, J's Library handoff) the window follows the player ----------
+// The player window (an app window the launcher opens) is resized to what the player shows: sections opening and
+// closing, collapse, scale, the look. The size is measured from the rendered player, kept inside the screen's usable
+// area, and only changed when it really differs, so there is no loop and no jitter. A window you size yourself keeps
+// your size until the next section change. In a normal browser tab a page may not resize its window: the page
+// scrolls instead, and More settings says so.
+const fit = { supported: null, at: -1e9, ours: null, userSized: false, frame: 0 };
+
+function fitting() {
+  return prefs.fitWindow && fit.supported !== false;
+}
+
+function fitSoon(contentChanged = false) {
+  if (contentChanged) fit.userSized = false;
+  if (fit.frame) return;
+  fit.frame = requestAnimationFrame(() => {
+    fit.frame = 0;
+    fitWindow();
+  });
+}
+
+function fitWindow() {
+  if (!fitting() || fit.userSized || document.hidden) return;
+  const player = $("player").getBoundingClientRect();
+  const pad = parseFloat(getComputedStyle(document.body).paddingTop) || 0;
+  // the width stays what it is (the player is laid out for it); the height follows what is open
+  const chromeH = Math.max(0, outerHeight - innerHeight);
+  const wantW = outerWidth;
+  const wantH = Math.ceil(player.height + 2 * pad + chromeH);
+  const maxW = Math.max(320, (screen.availWidth || wantW) - Math.max(0, screenX - (screen.availLeft || 0)));
+  const maxH = Math.max(240, (screen.availHeight || wantH) - Math.max(0, screenY - (screen.availTop || 0)));
+  const width = Math.max(320, Math.min(wantW, maxW));
+  const height = Math.max(200, Math.min(wantH, maxH));
+  document.body.classList.toggle("scrolls", wantH > maxH);
+  if (Math.abs(outerWidth - width) <= 2 && Math.abs(outerHeight - height) <= 2) return;
+  const before = [outerWidth, outerHeight];
+  try {
+    fit.at = performance.now();
+    fit.ours = [width, height];
+    window.resizeTo(width, height);
+  } catch {
+    fit.supported = false;
+  }
+  // a plain browser tab ignores resizeTo: then the page scrolls and the setting says why
+  setTimeout(() => {
+    if (fit.supported !== null) return;
+    fit.supported = outerWidth !== before[0] || outerHeight !== before[1] || (outerWidth === width && outerHeight === height);
+    if (!fit.supported) {
+      log("Window resizing not available here");
+      renderSettings();
+    }
+    renderFitNote();
+  }, 400);
+}
+
+function renderFitNote() {
+  const note = $("fit-note");
+  note.hidden = fit.supported !== false || !prefs.fitWindow;
+  note.textContent = "This window cannot be resized by the player here (a normal browser tab). The player scrolls instead; the launcher's VanaSync window follows the player.";
+}
+
+window.addEventListener("resize", () => {
+  // a resize we did not ask for is the player's own: keep it until the next section change
+  if (performance.now() - fit.at > 700) fit.userSized = true;
+});
+new ResizeObserver(() => fitSoon()).observe($("player"));
+document.addEventListener("toggle", event => {
+  if (event.target.closest?.("#player")) fitSoon(true);
+}, true);
+
+// ---------- (0.4.0, In-Game Integration phase I) the in-game icon ----------
+// The player is the only authority: it tells the host what plays (mode, track, paused, context) and the host passes
+// it to the add-on with each reply. The icon's requests come back the other way and are checked here like any click.
+const hudBoxes = [["hud-show", "show"], ["hud-badge", "badge"], ["hud-glow", "glow"], ["hud-cutscene", "hideInCutscene"],
+  ["hud-lock", "strictLock"], ["hud-toast", "toast"], ["hud-artist", "artist"], ["hud-combat", "quietInCombat"]];
+let hudSent = "";
+let hudSentAt = 0;
+let hudTrack = 0;
+let hudLastKey = "";
+
+function hudMode() {
+  if (prefs.listen === "game") return "sync";
+  if (prefs.listen === "playlist" || prefs.listen === "radio") return prefs.listen;
+  return "manual";   // Fishing, Venture or Mount music chosen by hand
+}
+
+function hudContext() {
+  if (!live || prefs.listen !== "game") return "";
+  const g = game.game;
+  if (g.engaged || plan().phase === "grace") return "battle";
+  if (g.fishing) return "fishing";
+  if (g.mount) return "mount";
+  if (g.venture) return "venture";
+  if (g.mog) return "mog";
+  return "";
+}
+
+function hudSource(id) {
+  const track = library.tracks[id];
+  if (!track) return "";
+  if (track.origin === "import") return "My imports";
+  const set = library.sets.find(entry => entry.id === track.set);
+  return set ? set.name : "";
+}
+
+async function reportHud() {
+  const playing = playingCredit();
+  const own = { playlist: "album", radio: "radio" }[prefs.listen];
+  const paused = !playing && isPaused() && lastPlayed?.channel === own && catalog[lastPlayed.id]
+    ? credit(lastPlayed.id, library, catalog) : null;
+  const shown = playing || paused;
+  const key = playing ? selected.key + ":" + selected.id : "";
+  if (key && key !== hudLastKey) hudTrack++;
+  hudLastKey = key || hudLastKey;
+  const channel = prefs.listen === "playlist" ? "album" : prefs.listen === "radio" ? "album"
+    : selected?.channel === "battle" ? "battle" : "exploration";
+  const report = { mode: hudMode(), label: listenNames[prefs.listen], paused: !!paused || isPaused(),
+    playing: !!playing, started: enabled && !emergency, title: shown?.title ?? "", artist: shown?.artist ?? "",
+    source: playing ? hudSource(selected.id) : paused ? hudSource(lastPlayed.id) : "",
+    context: hudContext(), combat: !!game.game.engaged, track: hudTrack,
+    volume: Math.round((prefs.volume[channel] ?? 0) * 100), settings: prefs.hud };
+  const text = JSON.stringify(report);
+  const now = performance.now();
+  if (text === hudSent && now - hudSentAt < 1000) return;
+  hudSent = text;
+  hudSentAt = now;
+  try {
+    await fetch("/api/hud", { method: "POST", headers: { "X-VanaSync": "1", "Content-Type": "application/json" },
+      body: text });
+  } catch {
+    hudSent = "";
+  }
+}
+
+// the icon's quick controls: the same actions as the buttons here, nothing the player could not do itself
+function hudCommand(name) {
+  log("In-game icon", { request: name });
+  if (name === "start") return (!enabled || emergency) && start();
+  if (name.startsWith("listen:")) return setListen(name.slice(7));
+  if (name.startsWith("vol:")) {
+    const level = Math.max(0, Math.min(100, Number(name.slice(4)))) / 100;
+    const channel = prefs.listen === "playlist" || prefs.listen === "radio" ? "album"
+      : selected?.channel === "battle" ? "battle" : "exploration";
+    prefs.volume[channel] = level;
+    return apply();
+  }
+  if (!enabled || emergency) {
+    if (name === "playpause") start();
+    return;
+  }
+  if (prefs.listen === "playlist") {
+    if (name === "playpause") $("pause").click();
+    else if (name === "next") $("next").click();
+    else if (name === "prev") $("previous").click();
+  } else if (prefs.listen === "radio") {
+    if (name === "playpause") $("radio-pause").click();
+    else if (name === "next") $("radio-next").click();
+  }
+  // Game Sync and the activity music follow the game: Play/Pause and Next are not offered there
+}
+
+function renderHudState() {
+  $("hud-state").textContent = !live ? "" : (game.game.addon || "") >= "0.4.0" ? "Connected" : "Needs add-on 0.4.0";
+}
+
 // ---------- wiring ----------
+
+$("theme").onchange = () => {
+  prefs.theme = $("theme").value;
+  apply();
+  fitSoon(true);
+};
+$("fit-window").onchange = () => {
+  prefs.fitWindow = $("fit-window").checked;
+  if (prefs.fitWindow) prefs.x = prefs.y = 0;
+  apply();
+  renderFitNote();
+  fitSoon(true);
+};
+for (const [id, key] of hudBoxes) {
+  $(id).onchange = () => {
+    prefs.hud = hudSettings({ ...prefs.hud, [key]: $(id).checked });
+    apply();
+    reportHud();
+  };
+}
+$("hud-seconds").onchange = () => {
+  prefs.hud = hudSettings({ ...prefs.hud, toastSeconds: $("hud-seconds").valueAsNumber });
+  apply();
+  reportHud();
+};
+$("hud-reset").onclick = () => {
+  prefs.hud = hudSettings({ ...prefs.hud, reset: prefs.hud.reset + 1 });
+  apply();
+  reportHud();
+  notice("The in-game icon goes back to its first place and size.");
+};
 
 $("mount-pick").onchange = () => {
   const value = $("mount-pick").value;
@@ -1214,18 +1561,37 @@ $("radio-next").onclick = () => {
 
 $("drag").onpointerdown = event => {
   if (prefs.locked || event.button !== 0 || event.target.closest("button")) return;
+  if (fitting()) {
+    // (0.4.0) the window follows the player, so dragging the header moves the window itself
+    drag = { pointer: event.pointerId, window: true, x: event.screenX, y: event.screenY };
+    $("drag").setPointerCapture(event.pointerId);
+    return;
+  }
   const [x, y] = place();
   drag = { pointer: event.pointerId, x: event.clientX - x, y: event.clientY - y };
   $("drag").setPointerCapture(event.pointerId);
 };
 $("drag").onpointermove = event => {
   if (drag?.pointer !== event.pointerId) return;
+  if (drag.window) {
+    const dx = event.screenX - drag.x;
+    const dy = event.screenY - drag.y;
+    drag.x = event.screenX;
+    drag.y = event.screenY;
+    try { window.moveBy(dx, dy); } catch { /* a normal tab cannot move its window */ }
+    return;
+  }
   prefs.x = event.clientX - drag.x;
   prefs.y = event.clientY - drag.y;
   place();
 };
 function finishDrag(event) {
   if (drag?.pointer !== event.pointerId) return;
+  if (drag.window) {
+    drag = null;
+    fitSoon();
+    return;
+  }
   drag = null;
   [prefs.x, prefs.y] = place();
   save();

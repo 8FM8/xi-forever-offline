@@ -45,17 +45,64 @@ print = function(s) printed[#printed+1] = s end
 """
 
 
-def lua_runtime():
+def lua_runtime(with_icon=False):
     try:
         from lupa import luajit21 as lupa
     except ImportError:
         return None
     lua = lupa.LuaRuntime()
     lua.execute(STANDIN)
+    if with_icon:
+        # (0.4.0) the in-game icon's own file, next to the add-on (no ImGui here: its logic runs, nothing is drawn)
+        folder = os.path.dirname(ADDON).replace("\\", "/")
+        lua.execute("package.path = '%s/?.lua;' .. package.path" % folder)
+        lua.execute("package.preload['imgui'] = function() error('no imgui') end; package.preload['d3d8'] = function() error('no d3d8') end")
     with open(ADDON, encoding="utf-8") as handle:
         lua.execute(handle.read())
     lua.globals().events["load"]()
     return lua
+
+
+@unittest.skipIf(lua_runtime() is None, "lupa not installed")
+class IconBridgeTests(unittest.TestCase):
+    """(0.4.0, J's In-Game Integration phase I) the icon's requests ride on snapshots until acknowledged; the player's
+    report comes back in the reply; nothing changes for the music."""
+    def setUp(self):
+        self.lua = lua_runtime(with_icon=True)
+        self.g = self.lua.globals()
+
+    def frame(self, reply=None, seconds=0.3):
+        self.g.clock = self.g.clock + seconds
+        if reply is not None:
+            self.lua.eval("function(r) replies[#replies+1] = r end")(json.dumps(reply))
+        self.g.events["d3d_present"]()
+        return json.loads(self.g.sent[len(self.g.sent)])
+
+    def test_open_request_until_acknowledged(self):
+        self.frame(reply={"own": False})
+        cmd = self.lua.table_from({"command": "/vanasync open", "blocked": False})
+        self.g.events["command"](cmd)
+        snap = self.frame(reply={"own": False})
+        self.assertEqual(snap["req"][1], "open")
+        seq = snap["req"][0]
+        snap = self.frame(reply={"own": False, "ack": seq})     # the host has it
+        snap = self.frame(reply={"own": False})
+        self.assertNotIn("req", snap)
+
+    def test_report_is_read_and_music_untouched(self):
+        hud = {"page": True, "mode": "radio", "label": "Radio", "started": True, "playing": True, "paused": False,
+               "title": "Sky", "artist": "NOX", "source": "", "context": "", "combat": False, "track": 1, "volume": 70,
+               "set": {"show": True, "toast": False}}
+        self.frame(reply={"own": False, "hud": hud})
+        mode = self.lua.eval("require('hud').state.mode")
+        self.assertEqual(mode, "radio")
+        self.assertEqual(self.g.injected[1] if len(self.g.injected) else None, None)
+
+    def test_hud_command(self):
+        cmd = self.lua.table_from({"command": "/vanasync hud", "blocked": False})
+        self.g.events["command"](cmd)
+        self.assertTrue(cmd.blocked)
+        self.assertIn("Icon hidden", self.g.printed[len(self.g.printed)])
 
 
 @unittest.skipIf(lua_runtime() is None, "lupa not installed")
@@ -85,7 +132,7 @@ class AddonTests(unittest.TestCase):
         self.frame()
         snap = self.last_snapshot()
         self.assertEqual(snap, {"v": 1, "engaged": True, "cutscene": False, "members": 4, "alliance": False, "zone": 230,
-                                "fishing": False, "venture": False, "mog": False, "mount": False, "addon": "0.3.0"})
+                                "fishing": False, "venture": False, "mog": False, "mount": False, "addon": "0.4.0"})
         self.g.members, self.g.status = 9, 4
         self.frame()
         snap = self.last_snapshot()
@@ -391,8 +438,56 @@ class LauncherTests(unittest.TestCase):
         finally:
             vs.find_edge = real_find
 
+    # (0.4.0) the in-game icon: show or hide the window that is there; open one only when there is none
+    def test_icon_request_goes_through_one_show_path(self):
+        self.on = True
+        self.tick()
+        player = self.state["player"]
+        asked = []
+        player.show = lambda kind="open": asked.append(kind)
+        with player.server.game.lock:
+            player.server.game.window_asked = "toggle"
+        self.tick()
+        self.tick()
+        self.assertEqual(asked, ["toggle"])
+
+    def test_show_or_hide_with_a_window(self):
+        class User32:
+            def __init__(self, front, iconic):
+                self.front, self.iconic, self.calls = front, iconic, []
+
+            def GetForegroundWindow(self):
+                return 7 if self.front else 1
+
+            def IsIconic(self, hwnd):
+                return self.iconic
+
+            def ShowWindow(self, hwnd, how):
+                self.calls.append(("show", how))
+
+            def SetForegroundWindow(self, hwnd):
+                self.calls.append(("front", hwnd))
+        real = vs.find_player_windows
+        try:
+            vs.find_player_windows = lambda user32=None: [7]
+            in_front = User32(front=True, iconic=False)
+            self.assertEqual(vs.show_or_hide("toggle", in_front), "hidden")
+            self.assertEqual(in_front.calls, [("show", vs.SW_MINIMIZE)])       # minimised: the music goes on
+            hidden = User32(front=False, iconic=True)
+            self.assertEqual(vs.show_or_hide("toggle", hidden), "shown")
+            self.assertEqual(hidden.calls, [("show", vs.SW_RESTORE), ("front", 7)])
+            behind = User32(front=False, iconic=False)
+            self.assertEqual(vs.show_or_hide("toggle", behind), "shown")    # behind the game: shown, not hidden
+            opened = User32(front=True, iconic=False)
+            self.assertEqual(vs.show_or_hide("open", opened), "shown")      # "open" never hides
+            vs.find_player_windows = lambda user32=None: []
+            self.assertIsNone(vs.show_or_hide("toggle", opened))
+        finally:
+            vs.find_player_windows = real
+
     def test_window_command(self):
         cmd = vs.window_command("msedge.exe", "D:\\data")
+        self.assertIn("--disable-background-timer-throttling", cmd)
         self.assertIn("--autoplay-policy=no-user-gesture-required", cmd)
         self.assertTrue(any(a.startswith("--app=http://127.0.0.1:") and a.endswith("/?live=1") for a in cmd))
         self.assertTrue(any(a.startswith("--user-data-dir=") for a in cmd))

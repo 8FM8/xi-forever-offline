@@ -125,9 +125,31 @@ class Catalog:
         return tracks[0] if len(tracks) == 1 else None
 
     def list(self):
+        """The playable tracks. (0.4.0) An import taken out of the library is left out: nothing plays, offers or
+        shuffles it, while its folder, credits and every reference to it are kept for Restore."""
         with self.lock:
             return {folder.name: path.name for folder in self.tracks.iterdir()
-                    if (path := self.find(folder.name)) is not None}
+                    if (path := self.find(folder.name)) is not None and not self.removed(folder.name)}
+
+    def removed(self, track_id):
+        return self.meta(track_id).get("removed") is True
+
+    def set_removed(self, track_id, removed):
+        """(0.4.0, J's Library handoff) Take an import out of the library, or bring it back. Only the record changes:
+        the catalog's copy stays (so Restore never needs the original file) and the player's own file is never
+        touched. Bundled tracks cannot be removed this way."""
+        with self.lock:
+            record = self.meta(track_id)
+            if record.get("origin") != "import" or self.find(track_id) is None:
+                raise ValueError("Not an imported track")
+            if removed:
+                record["removed"] = True
+                record["removedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            else:
+                record.pop("removed", None)
+                record.pop("removedAt", None)
+            write_atomic(self.tracks / track_id / META, json.dumps(record, ensure_ascii=False))
+        return record
 
     def add(self, filename, size, reader, track_id=None, mp3_only=False):
         """Copy one file into the catalog. track_id given: bundled. Otherwise (a player's import, 2026-11-27) the id
@@ -169,7 +191,14 @@ class Catalog:
                 (stage / META).write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
             with self.lock:
                 if not bundled and self.find(track_id) is not None:
-                    return track_id, (self.meta(track_id).get("tags") or found), True
+                    record = self.meta(track_id)
+                    if record.get("removed") is True:
+                        # (0.4.0) the same song again (same content, same id): the removed entry comes back with its
+                        # credits and every playlist place it had, instead of a second copy
+                        record.pop("removed", None)
+                        record.pop("removedAt", None)
+                        write_atomic(self.tracks / track_id / META, json.dumps(record, ensure_ascii=False))
+                    return track_id, (record.get("tags") or found), True
                 stage.rename(self.tracks / track_id)
         return track_id, found, False
 
@@ -216,7 +245,11 @@ class Catalog:
         """Every playable track with its credits: catalog.json first, then the player's corrections, then the file's
         own tags, then the file name. Imports that nobody classified have no role (never in Radio)."""
         out = {}
-        for track_id, filename in self.list().items():
+        playable = self.list()
+        with self.lock:
+            every = {folder.name: path.name for folder in self.tracks.iterdir()
+                     if (path := self.find(folder.name)) is not None}
+        for track_id, filename in every.items():
             known = shared.get(track_id)
             if known:
                 out[track_id] = {**known, "file": filename, "origin": "bundled"}
@@ -229,6 +262,9 @@ class Catalog:
                              "track": pick("track"), "tagged": {k: clean_text(found.get(k)) for k in
                                                                 ("title", "artist", "album", "track")},
                              "role": "listening" if record.get("listening") is True else ""}
+            if track_id not in playable:
+                out[track_id]["removed"] = True
+                out[track_id]["removedAt"] = clean_text(record.get("removedAt"))
         return out
 
     def seed_battle_pack(self):
@@ -297,6 +333,12 @@ class GameBridge:
     FRESH = 3.0
     OWNER_FRESH = 2.0
     OPEN_QUIET = 10.0   # one "/vanasync open" in game is one window: later requests are ignored this long
+    HUD_FRESH = 3.0     # (0.4.0) the player page's own report counts as live this long
+    WINDOW_QUIET = 0.8  # one click on the in-game icon is one show / hide
+    # (0.4.0, In-Game Integration phase I) what the in-game icon may ask the player to do. Anything else is ignored;
+    # the page is the only authority over modes, playback and the library, so these are requests it checks itself.
+    COMMANDS = {"playpause", "next", "prev", "start", "listen:game", "listen:playlist", "listen:radio",
+                "listen:fishing", "listen:venture", "listen:mount"}
 
     def __init__(self, port):
         self.lock = threading.Lock()
@@ -307,6 +349,12 @@ class GameBridge:
         self.open_asked = False
         self.open_taken = -self.OPEN_QUIET
         self.page_at = None
+        self.hud = None           # (0.4.0) the player's own report for the in-game icon
+        self.hud_at = 0.0
+        self.commands = []        # requests from the icon, waiting for the page
+        self.seen_seq = None      # the icon's last request number (each request comes a few times)
+        self.window_asked = None  # "toggle" or "open", for whoever hosts the window
+        self.window_at = -self.WINDOW_QUIET
         self.sock = None
         if port:
             self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -359,16 +407,86 @@ class GameBridge:
             except (ValueError, UnicodeDecodeError):
                 continue
             asks = self.asks_open(data)
+            request = self.request_of(data)
             now = time.monotonic()
             with self.lock:
                 self.state, self.received = state, now
                 own = self.owner and now - self.owner_at < self.OWNER_FRESH
                 if asks and now - self.open_taken > self.OPEN_QUIET:
                     self.open_asked = True
+                if request and request[0] != self.seen_seq:
+                    self.seen_seq = request[0]
+                    self.take_request(request[1], now)
+                reply = {"own": own}
+                if request:
+                    reply["ack"] = request[0]
+                if self.hud is not None:
+                    # (0.4.0) the icon's view: what the player says, or "page": false when no player page reports
+                    fresh = now - self.hud_at < self.HUD_FRESH
+                    reply["hud"] = self.hud if fresh else {"page": False}
             try:
-                self.sock.sendto(json.dumps({"own": own}).encode(), address)
+                self.sock.sendto(json.dumps(reply, ensure_ascii=False, separators=(",", ":")).encode(), address)
             except OSError:
                 pass
+
+    @staticmethod
+    def request_of(data):
+        """(0.4.0) An icon request in a snapshot: "req": [number, "name"]. None when there is none or it is unknown."""
+        if b'"req"' not in data:
+            return None
+        try:
+            raw = json.loads(data.decode("utf-8")).get("req")
+        except (ValueError, UnicodeDecodeError, AttributeError):
+            return None
+        if (not isinstance(raw, list) or len(raw) != 2 or not isinstance(raw[0], int) or isinstance(raw[0], bool)
+                or not isinstance(raw[1], str)):
+            return None
+        name = raw[1][:24]
+        if name in ("toggle", "open") or name in GameBridge.COMMANDS or re.fullmatch(r"vol:(?:100|\d{1,2})", name):
+            return raw[0] % 1000000, name
+        return None
+
+    def take_request(self, name, now):
+        if name in ("toggle", "open"):
+            if now - self.window_at >= self.WINDOW_QUIET:
+                self.window_asked, self.window_at = name, now
+        elif len(self.commands) < 16:
+            self.commands.append(name)
+
+    def take_window(self):
+        """(0.4.0) "toggle" or "open" once after the icon asked for the player window; None otherwise."""
+        with self.lock:
+            asked, self.window_asked = self.window_asked, None
+            return asked
+
+    def take_commands(self):
+        with self.lock:
+            out, self.commands = self.commands, []
+            return out
+
+    def set_hud(self, raw):
+        """(0.4.0) The player page's report for the icon: checked, bounded, never a file path."""
+        if not isinstance(raw, dict):
+            raise ValueError("bad report")
+        text = lambda key, size=80: clean_text(raw.get(key))[:size]
+        settings = raw.get("settings") if isinstance(raw.get("settings"), dict) else {}
+        hud = {"page": True, "mode": text("mode", 16), "label": text("label", 40), "paused": raw.get("paused") is True,
+               "playing": raw.get("playing") is True, "started": raw.get("started") is True,
+               "title": text("title"), "artist": text("artist"), "source": text("source", 60),
+               "context": text("context", 12), "combat": raw.get("combat") is True,
+               "track": raw.get("track") if isinstance(raw.get("track"), int) and not isinstance(raw.get("track"), bool)
+               else 0,
+               "volume": max(0, min(100, int(raw.get("volume")))) if isinstance(raw.get("volume"), (int, float))
+               and not isinstance(raw.get("volume"), bool) else 0,
+               "set": {k: settings.get(k) is True for k in ("show", "badge", "glow", "toast", "artist",
+                                                            "quietInCombat", "hideInCutscene", "strictLock")}}
+        for key, low, high in (("toastSeconds", 2, 10), ("reset", 0, 1000000)):
+            value = settings.get(key)
+            hud["set"][key] = max(low, min(high, int(value))) if isinstance(value, (int, float)) \
+                and not isinstance(value, bool) else low
+        with self.lock:
+            self.hud, self.hud_at = hud, time.monotonic()
+        return hud
 
     def snapshot(self):
         with self.lock:
@@ -480,7 +598,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, self.server.catalog.list())
         if path == "/api/game":
             self.server.game.seen_page()
-            return self.reply(200, self.server.game.snapshot())
+            return self.reply(200, {**self.server.game.snapshot(), "commands": self.server.game.take_commands()})
         if path == "/api/bootstrap":
             return self.reply(200, {"defaults": self.server.defaults, "tracks": self.server.catalog.list(),
                                     "nowPlayingFile": str(self.server.now_playing)})
@@ -538,7 +656,8 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.loads(self.rfile.read(size) or b"{}")
                 self.server.game.set_owner(isinstance(body, dict) and body.get("own") is True)
                 return self.reply(200, {"ok": True})
-            if self.path in ("/api/meta", "/api/nowplaying", "/api/remove"):
+            if self.path in ("/api/meta", "/api/nowplaying", "/api/remove", "/api/library/remove",
+                             "/api/library/restore", "/api/hud"):
                 size = int(self.headers.get("Content-Length", "") or 0)
                 if size > 4096:
                     return self.reply(413, {"error": "Too large"})
@@ -547,6 +666,13 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("bad body")
                 if self.path == "/api/remove":
                     self.server.catalog.remove(str(body.get("id", "")))
+                    return self.reply(200, {"ok": True})
+                if self.path in ("/api/library/remove", "/api/library/restore"):
+                    # (0.4.0) soft removal and Restore of an import (the "Cancel" of a new import stays /api/remove)
+                    self.server.catalog.set_removed(str(body.get("id", "")), self.path.endswith("/remove"))
+                    return self.reply(200, {"ok": True})
+                if self.path == "/api/hud":
+                    self.server.game.set_hud(body)
                     return self.reply(200, {"ok": True})
                 if self.path == "/api/meta":
                     track_id = str(body.get("id", ""))

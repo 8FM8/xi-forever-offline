@@ -7,6 +7,9 @@ alliance, zone, cutscene) to the host over loopback UDP 8766; the player picks t
 While the player really is playing one of its own tracks the add-on fades the game's music out (client packet 0x060,
 sound effects untouched) and fades it back in when it stops, fails or the window is closed.
 /vanasync open in game brings a closed player window back (the add-on asks the host, tick() opens it).
+(0.4.0, J's In-Game Integration phase I) the in-game icon shows or hides the player window: a click asks "toggle"
+(minimise it, or bring it back in front), "Open the player" and /vanasync open ask "open" (back in front, or a new
+window when there is none). Hiding only minimises the window, so the music goes on. One path for all three.
 
 Nothing goes online. Imported tracks and settings live in %LOCALAPPDATA%\\VanaSync (JØ's default).
 No tkinter here. Tests: dev/launcher-tests/test_vanasync.py.
@@ -54,9 +57,72 @@ def find_edge():
 
 def window_command(browser, data_dir):
     """An app window with its own profile, so the autoplay switch applies even when Edge is already open."""
+    # (0.4.0) a minimised player keeps its timers: it still follows the game while hidden
     return [browser, f"--app={URL}", "--autoplay-policy=no-user-gesture-required",
             f"--user-data-dir={os.path.join(data_dir, 'window')}", "--no-first-run",
-            "--no-default-browser-check", "--window-size=440,720"]
+            "--no-default-browser-check", "--window-size=440,720",
+            "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
+            "--disable-backgrounding-occluded-windows"]
+
+
+# ---- (0.4.0) the player window on Windows: found by its title (the page's own title always holds "VanaSync") ----
+def _user32():
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        return ctypes.windll.user32
+    except Exception:
+        return None
+
+
+def find_player_windows(user32=None):
+    """Handles of the visible top-level browser app windows whose title holds "VanaSync" (Edge or Chrome)."""
+    user32 = user32 or _user32()
+    if user32 is None:
+        return []
+    import ctypes
+    from ctypes import wintypes
+    found = []
+    proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def each(hwnd, _):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        title = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, title, length + 1)
+        klass = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(hwnd, klass, 64)
+        if "VanaSync" in title.value and klass.value.startswith("Chrome_WidgetWin"):
+            found.append(hwnd)
+        return True
+
+    user32.EnumWindows(proc(each), 0)
+    return found
+
+
+SW_MINIMIZE, SW_RESTORE = 6, 9
+
+
+def show_or_hide(kind, user32=None):
+    """"toggle": in front -> minimised; minimised or behind -> back in front. "open": always back in front.
+    Returns "shown", "hidden", or None when no player window was found."""
+    user32 = user32 or _user32()
+    windows = find_player_windows(user32)
+    if not windows:
+        return None
+    hwnd = windows[0]
+    front = user32.GetForegroundWindow() == hwnd and not user32.IsIconic(hwnd)
+    if kind == "toggle" and front:
+        user32.ShowWindow(hwnd, SW_MINIMIZE)
+        return "hidden"
+    # minimised, or open but behind the game: a click means "show me"
+    user32.ShowWindow(hwnd, SW_RESTORE)
+    user32.SetForegroundWindow(hwnd)
+    return "shown"
 
 
 class Player:
@@ -85,6 +151,23 @@ class Player:
             self.log("VanaSync: player opened in your browser; click Enable audio once.")
 
     PAGE_FRESH = 75   # seconds: a browser tab that asked for the game's state this recently counts as still open
+
+    def show(self, kind="open"):
+        """(0.4.0) The in-game icon and /vanasync open: show or hide the window that is there (minimise / bring back in
+        front: the music never stops), or open one when there is none. Never two players at once."""
+        try:
+            result = show_or_hide(kind)
+        except Exception as e:
+            result = None
+            self.log(f"VanaSync: could not reach the player window ({e}).")
+        if result is not None:
+            return result
+        if kind == "toggle" and self.window is not None and self.window.poll() is None:
+            # our window is running but could not be found (another system): bring it up the old way
+            self.reopen()
+            return "shown"
+        self.reopen()
+        return "shown"
 
     def reopen(self):
         """/vanasync open in game (2026-11-26, Hexblood: "I could not find a way to open it back up while in game if I
@@ -141,8 +224,12 @@ def tick(app_state, kit, ashita, boot_name, running, log=print):
         app_state.pop("player", None)
     elif player is not None:
         try:
-            if player.server.game.take_open():      # /vanasync open in game
-                player.reopen()
+            # (0.4.0) one path for the in-game icon and /vanasync open: show (or hide) the window that is there
+            asked = player.server.game.take_window() if hasattr(player.server.game, "take_window") else None
+            if player.server.game.take_open():      # /vanasync open in game (an older add-on asks only this way)
+                asked = asked or "open"
+            if asked:
+                player.show(asked)
         except Exception as e:
             log(f"VanaSync: could not open the player again ({e}).")
     if not running:

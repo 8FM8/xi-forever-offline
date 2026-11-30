@@ -120,3 +120,117 @@ form.credit p { margin: 0; font-size: .8rem; overflow-wrap: anywhere; }
 #reason-text.reason { background: none; border: 0; padding: 0; min-height: 0; font-size: .78rem; color: var(--soft);
   text-align: left; cursor: pointer; text-decoration: underline dotted; white-space: normal; }
 #reason-text.reason:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* (0.4.0, J's Library handoff) removed songs, the per-song menu, the confirmation, the window that follows */
+.inactive { color: var(--soft); opacity: .7; font-style: italic; }
+details.track-menu { border: 0; margin: 0; display: inline-flex; gap: 4px; align-items: center; position: relative; }
+details.track-menu summary { list-style: none; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px;
+  color: var(--soft); font-size: .82rem; }
+details.track-menu summary::-webkit-details-marker { display: none; }
+details.track-menu[open] { flex-wrap: wrap; }
+.confirm { border: 1px solid var(--gold); border-radius: 8px; padding: 8px; display: flex; flex-wrap: wrap; gap: 8px;
+  align-items: center; background: #0b1426; }
+.confirm p { flex-basis: 100%; margin: 0; font-size: .8rem; }
+ul.removed { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 6px; }
+ul.removed li { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 0; }
+ul.removed li span { overflow-wrap: anywhere; color: var(--soft); }
+#removed-tracks { margin-top: 12px; }
+body.scrolls { overflow-y: auto; }
+.emblem .cylinder, .emblem .key { display: none; }
+.emblem .letter { line-height: 1; }
+
+/* (0.4.0) The Resonance Music Box: an optional look (Classic stays the default and the fallback). Walnut casing with
+   brass trim, parchment panels and a soft crystal blue. Collapsed, the box is closed (only the lid shows); open, the lid
+   lifts and the brass cylinder turns while music plays. Everything here is drawn by CSS: no picture holds a control
+   or a label, so text stays sharp at any scale and every control keeps its focus ring. */
+:root[data-theme="musicbox"] {
+  --gold: #e2bd6f;
+  --brass: #c79a4b;
+  --brass-dark: #7a5622;
+  --line: #7d5a33;
+  --soft: #e8d9bd;
+  --ink: #2c1c0e;
+  --parchment: #f1e3c4;
+  --parchment-edge: #d8c194;
+  --crystal: #8fd3f4;
+  --walnut: #3b2314;
+  --walnut-light: #5a3820;
+  color: #f4e8cf;
+  background: radial-gradient(120% 80% at 50% 0%, #1f2a3c 0%, #0b1018 70%);
+}
+:root[data-theme="musicbox"] #player {
+  background:
+    repeating-linear-gradient(97deg, #0000 0 7px, #ffffff07 7px 9px, #0000 9px 19px),
+    linear-gradient(180deg, var(--walnut-light), var(--walnut) 38%, #2a180c);
+  border: 2px solid var(--brass);
+  border-radius: 14px;
+  box-shadow: 0 0 0 4px #1a0f07, 0 0 0 5px var(--brass-dark), 0 18px 46px #000c, inset 0 1px 0 #ffffff22;
+}
+:root[data-theme="musicbox"] header {
+  /* the lid: a brass-edged panel with a fine engraved border */
+  margin: 8px 8px 0; border-radius: 10px 10px 4px 4px;
+  background: linear-gradient(180deg, #6a4326, #4a2c17);
+  border: 1px solid var(--brass);
+  box-shadow: inset 0 0 0 3px #00000033, inset 0 0 0 4px #e2bd6f40;
+}
+:root[data-theme="musicbox"][data-open="false"] header { margin-bottom: 8px; border-radius: 10px; }
+:root[data-theme="musicbox"] .brand h1 { color: var(--gold); text-shadow: 0 1px 0 #000a, 0 0 12px #e2bd6f33; letter-spacing: .02em; }
+:root[data-theme="musicbox"] .brand p { color: #e8d9bdcc; font-style: italic; }
+:root[data-theme="musicbox"] .emblem {
+  position: relative; overflow: hidden; border: 2px solid var(--brass);
+  background: radial-gradient(circle at 35% 30%, #fff8 0 6%, #0000 7%), radial-gradient(circle, #1d4b66, #0c2232 70%);
+  box-shadow: 0 0 10px #8fd3f455, inset 0 0 8px #000a;
+}
+:root[data-theme="musicbox"] .emblem .letter { color: var(--crystal); text-shadow: 0 0 8px #8fd3f4; font-size: 24px; }
+:root[data-theme="musicbox"] .emblem .cylinder {
+  display: block; position: absolute; left: 6px; right: 6px; bottom: 6px; height: 7px; border-radius: 3px;
+  background: repeating-linear-gradient(90deg, var(--brass) 0 3px, var(--brass-dark) 3px 4px);
+  opacity: .85;
+}
+:root[data-theme="musicbox"] .emblem .key {
+  display: block; position: absolute; right: -2px; top: 50%; width: 10px; height: 4px; margin-top: -2px;
+  background: var(--brass); border-radius: 2px;
+}
+:root[data-theme="musicbox"] .display {
+  margin: 0 8px; border: 1px solid var(--parchment-edge); border-top: 0;
+  background: linear-gradient(180deg, #fbf2dc, var(--parchment)); color: var(--ink);
+  box-shadow: inset 0 2px 6px #6b4a2033;
+}
+:root[data-theme="musicbox"][data-open="false"] .display { margin-bottom: 8px; border-radius: 0 0 8px 8px; }
+:root[data-theme="musicbox"] #track { color: #5a3410; }
+:root[data-theme="musicbox"] .signal, :root[data-theme="musicbox"] #artist, :root[data-theme="musicbox"] #transport-status,
+:root[data-theme="musicbox"] #connection, :root[data-theme="musicbox"] .display .notice,
+:root[data-theme="musicbox"] #reason-text.reason { color: #5b4630; }
+:root[data-theme="musicbox"] #listen-badge { border-color: var(--brass-dark); color: #5b4630; }
+:root[data-theme="musicbox"] #deck {
+  margin: 0 8px 8px; padding: 12px 14px; border: 1px solid var(--brass-dark); border-top: 0; border-radius: 0 0 8px 8px;
+  background: linear-gradient(180deg, #2f1c0f, #24150b);
+}
+:root[data-theme="musicbox"] input, :root[data-theme="musicbox"] select, :root[data-theme="musicbox"] button {
+  background: #2a1a0d; color: #f7ecd5; border-color: #8a6534;
+}
+:root[data-theme="musicbox"] button:hover, :root[data-theme="musicbox"] button[aria-pressed="true"] { border-color: var(--crystal); color: var(--crystal); }
+:root[data-theme="musicbox"] button.primary { background: linear-gradient(180deg, #d8ac5a, #a87a32); color: #241507; border-color: #f0cf86; }
+:root[data-theme="musicbox"] button:focus-visible, :root[data-theme="musicbox"] input:focus-visible,
+:root[data-theme="musicbox"] select:focus-visible, :root[data-theme="musicbox"] summary:focus-visible { outline-color: var(--crystal); }
+:root[data-theme="musicbox"] .segments { border-color: #8a6534; }
+:root[data-theme="musicbox"] .segments button { border-right-color: #8a6534; }
+:root[data-theme="musicbox"] .segments button[aria-checked="true"] { background: #4a2e17; color: var(--crystal); box-shadow: inset 0 -2px 0 var(--crystal); }
+:root[data-theme="musicbox"] details { border-top-color: #5c3f22; }
+:root[data-theme="musicbox"] summary { color: var(--gold); }
+:root[data-theme="musicbox"] form.credit, :root[data-theme="musicbox"] .confirm { border-color: #8a6534; background: #2a1a0d; }
+:root[data-theme="musicbox"] #help-pop, :root[data-theme="musicbox"] #quick { background: #fbf2dc; color: var(--ink); border-color: var(--brass); }
+:root[data-theme="musicbox"] #quick button { background: #f1e3c4; color: var(--ink); border-color: #c9a96b; }
+:root[data-theme="musicbox"] input[type="checkbox"], :root[data-theme="musicbox"] input[type="range"] { accent-color: var(--brass); }
+:root[data-theme="musicbox"] footer { border-top-color: #5c3f22; }
+:root[data-theme="musicbox"] .empty { color: #f0cf86; }
+:root[data-theme="musicbox"] .missing { color: #ff9f91; }
+/* the cylinder turns while VanaSync plays (never when the system asks for less motion) */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme="musicbox"] body.playing .emblem .cylinder { animation: vs-cylinder 1.6s linear infinite; }
+  :root[data-theme="musicbox"] body.playing .emblem .key { animation: vs-key 3.2s ease-in-out infinite; transform-origin: left center; }
+  :root[data-theme="musicbox"] #deck { animation: vs-lid .28s ease-out; }
+}
+@keyframes vs-cylinder { to { background-position: 16px 0; } }
+@keyframes vs-key { 50% { transform: scaleY(.4); } }
+@keyframes vs-lid { from { opacity: 0; transform: translateY(-6px); } }

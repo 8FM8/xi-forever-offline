@@ -87,7 +87,30 @@ export function settings(raw = {}) {
     x: number(raw.x, 0, -10000, 10000), y: number(raw.y, 0, -10000, 10000),
     volume: Object.fromEntries(["battle", "exploration", "album", "ambience"]
       .map(key => [key, number(raw.volume?.[key], key === "ambience" ? 0.4 : 0.8, 0, 1)])),
-    keys
+    keys,
+    // (0.4.0) the window follows what the player shows; the Resonance Music Box skin is optional, Classic stays
+    fitWindow: raw.fitWindow !== false,
+    theme: THEMES.includes(raw.theme) ? raw.theme : "classic",
+    hud: hudSettings(raw.hud)
+  };
+}
+
+// (0.4.0, In-Game Integration phase I) what the in-game icon may do. Position and size live in the add-on (per
+// character); the player only keeps the choices. Every field has a safe default, so older settings simply gain them.
+export const THEMES = ["classic", "musicbox"];
+export function hudSettings(raw = {}) {
+  raw = raw && typeof raw === "object" ? raw : {};
+  return {
+    show: raw.show !== false,                     // the icon itself (on when the add-on is there)
+    badge: raw.badge !== false,                   // one small context badge in Game Sync
+    glow: raw.glow === true,                      // a soft glow while music plays (off)
+    toast: raw.toast === true,                    // Now Playing note on a track change (off)
+    toastSeconds: number(raw.toastSeconds, 4, 2, 10),
+    artist: raw.artist !== false,                 // the artist in the note and the tooltip
+    quietInCombat: raw.quietInCombat !== false,   // no note during a fight
+    hideInCutscene: raw.hideInCutscene !== false, // the icon steps aside in cutscenes
+    strictLock: raw.strictLock === true,          // Shift no longer moves or sizes the icon
+    reset: Math.floor(number(raw.reset, 0, 0, 1e6))   // raised by "Reset position and size"
   };
 }
 
@@ -250,7 +273,17 @@ export function newPlaylistId(prefs, random = Math.random) {
 // player marked as listening music ("mine"). Gameplay tracks (battle, fishing, ventures, zones) and imports nobody
 // classified never qualify, whatever playlist they are in.
 export function radioEligible(track) {
-  return !!track && track.role === "listening" && track.group !== "gameplay";
+  return !!track && track.role === "listening" && track.group !== "gameplay" && track.removed !== true;
+}
+
+// (0.4.0, J's Library handoff) an import taken out of the library (soft removal): it keeps its record and every
+// reference to it, but no list, menu, shuffle or queue offers it until it is restored
+export function isRemoved(library, id) {
+  return library?.tracks?.[id]?.removed === true;
+}
+
+export function activeQueue(queue, library) {
+  return queue.filter(id => !isRemoved(library, id));
 }
 
 export function radioPool(prefs, library) {

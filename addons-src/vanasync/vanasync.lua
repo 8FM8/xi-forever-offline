@@ -25,19 +25,29 @@
     world runs, the launcher starts the VanaSync player window
     (launcher_vanasync.py); the add-on only talks to it over loopback UDP.
 
-    Commands: /vanasync [status|open|restore|fade <time>|debug]   (/vsync works too)
+    (0.4.0, 2026-11-29, J's In-Game Integration phase I) the in-game icon (hud.lua): it shows what VanaSync plays and
+    shows or hides the player window. The player is the only authority; the icon only asks (each snapshot may carry one
+    request, "req", until the host acknowledges it) and shows what the player reports back in each reply ("hud").
+
+    Commands: /vanasync [status|open|hud [reset]|restore|fade <time>|debug]   (/vsync works too)
     (open brings the player window back after it was closed;
      restore toggles: keep the game's own music on no matter what)
 ]]
 
 addon.name    = 'vanasync'
 addon.author  = 'XI: Forever Offline (VanaSync by JØ × NOX)'
-addon.version = '0.3.0'
+addon.version = '0.4.0'
 addon.desc    = 'Plays VanaSync battle music and hands the game music back when it stops.'
 addon.link    = 'https://xiforever.com'
 
 require('common')
 local socket = require('socket')
+-- (0.4.0) the in-game icon; without it (an older Ashita without ImGui) the bridge works exactly as before
+local hud
+do
+    local ok, mod = pcall(require, 'hud')
+    if ok and type(mod) == 'table' then hud = mod end
+end
 
 local HOST, GAME_PORT = '127.0.0.1', 8766
 local SEND_EVERY = 0.25    -- seconds between snapshots
@@ -174,11 +184,26 @@ end
 
 local function encode(t, open)
     return ('{"v":1,"engaged":%s,"cutscene":%s,"members":%d,"alliance":%s,"zone":%d,"fishing":%s,"venture":%s,'
-        .. '"mog":%s,"mount":%s,"addon":"%s"%s}'):format(
+        .. '"mog":%s,"mount":%s,"addon":"%s"%s%s}'):format(
         tostring(t.engaged), tostring(t.cutscene), t.members, tostring(t.alliance), t.zone,
         tostring(t.fishing == true), tostring(t.venture == true), tostring(t.mog == true), tostring(t.mount == true),
         addon.version,
-        open and ',"open":true' or '')
+        open and ',"open":true' or '',
+        hud and hud.snapshotExtra() or '')
+end
+
+-- (0.4.0) in the world: logged in and not between two zones (the icon is only drawn then)
+local function in_world()
+    local ok, ready = pcall(function()
+        local player = AshitaCore:GetMemoryManager():GetPlayer()
+        if player:GetLoginStatus() ~= 2 then return false end
+        if type(player.GetIsZoning) == 'function' then
+            local z = player:GetIsZoning()
+            if z == true or (type(z) == 'number' and z ~= 0) then return false end
+        end
+        return true
+    end)
+    return ok and ready == true
 end
 
 ashita.events.register('load', 'vanasync_load', function()
@@ -190,18 +215,20 @@ end)
 ashita.events.register('unload', 'vanasync_unload', function()
     give_back(0)
     if udp then udp:close() end
+    if hud then pcall(hud.save); pcall(hud.release) end
 end)
 
 ashita.events.register('d3d_present', 'vanasync_tick', function()
     if not udp then return end
     local now = socket.gettime()
 
-    -- Read every reply waiting: {"own":true|false}
+    -- Read every reply waiting: {"own":true|false} (0.4.0: and "ack" / "hud" for the icon)
     while true do
         local data = udp:receive()
         if not data then break end
         last_reply = now
         own = data:find('"own":%s*true') ~= nil
+        if hud then pcall(hud.onReply, data, now) end
     end
 
     if now - venture_checked >= 1.0 then
@@ -219,6 +246,11 @@ ashita.events.register('d3d_present', 'vanasync_tick', function()
             if was_engaged ~= nil and state.engaged ~= was_engaged then burst_until = now + BURST end
             was_engaged = state.engaged
         end
+    end
+
+    if hud then
+        local player = GetPlayerEntity()
+        pcall(hud.draw, now, player and player.Status or 0, in_world())
     end
 
     if own and not hold and now - last_reply < OWNER_TIMEOUT then
@@ -267,9 +299,12 @@ ashita.events.register('command', 'vanasync_command', function(e)
         else
             msg('VanaSync may take over the music again.')
         end
+    elseif sub == 'hud' or sub == 'icon' then
+        if hud then hud.command((args[3] or ''):lower()) else msg('The in-game icon needs Ashita with ImGui.') end
     elseif sub == 'open' or sub == 'show' then
         if socket.gettime() - last_reply < OWNER_TIMEOUT then
             ask_open = OPEN_SNAPSHOTS
+            if hud then hud.request('open') end     -- (0.4.0) the same "show and bring forward" as the icon
             msg('Opening the VanaSync player. Give it a few seconds.')
         else
             msg('VanaSync is not running. It starts with the world while this add-on is switched on in the launcher.')
