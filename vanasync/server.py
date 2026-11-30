@@ -95,6 +95,258 @@ def load_shared():
     return tracks, sets
 
 
+# (0.5.0, J's Launcher Collection handoff) the launcher's own songs, read where the launcher keeps them: the kit's
+# assets\press folder (beside this vanasync folder) and its music.json credits. Nothing else on the PC is scanned.
+LAUNCHER_DIR = (Path(os.environ["VANASYNC_LAUNCHER_DIR"]) if os.environ.get("VANASYNC_LAUNCHER_DIR")
+                else APP.parent.parent / "assets" / "press")
+LAUNCHER_SET = {"id": "L001", "group": "album", "section": "launcher", "artist": "", "launcher": True,
+                "name": "FFXI Forever Offline \u2014 Launcher Collection"}
+LAUNCHER_MAP = "launcher.json"        # in VanaSync's data folder: launcher source -> launcher entry, fingerprint, status
+LAUNCHER_TAG = " (Launcher Version)"
+LAUNCHER_SOUNDS = (".mp3", ".wav")
+LAUNCHER_CHECK = 5.0                  # seconds between two looks at the launcher folder (a few file stats)
+
+
+def launcher_key(name):
+    """A launcher song's source id: its file name up to the first tag and without the extension, as the launcher counts
+    it (no_signal_all_vibes__until-2026-12-02.mp3 -> no_signal_all_vibes). Never the title."""
+    return Path(name).stem.split("__")[0].strip().lower()
+
+
+def launcher_id(source):
+    """The launcher entry's stable id, from the launcher's source id (so a changed song keeps its entry). It can never be
+    the id of an import or a bundled track: those are a file's content hash."""
+    return hashlib.sha256(("xifo-launcher:" + source).encode("utf-8")).hexdigest()[:32]
+
+
+def launcher_title(title):
+    """'Title (Launcher Version)', the label added exactly once."""
+    title = clean_text(title)
+    if title.lower().endswith(LAUNCHER_TAG.strip().lower()):
+        return title
+    return clean_text(title + LAUNCHER_TAG) if title else ""
+
+
+def valid_sound(path):
+    """An MP3 that really is one, or a RIFF/WAVE file. Anything else (a renamed file, a cut-off download) is refused."""
+    with path.open("rb") as handle:
+        if path.suffix.lower() == ".mp3":
+            return tags.is_mp3(handle)
+        head = handle.read(12)
+        return len(head) == 12 and head[:4] == b"RIFF" and head[8:12] == b"WAVE"
+
+
+class LauncherCollection:
+    """The launcher's songs as one official album, L001. Each song gets its own entry (never an import, never touching
+    the original track VanaSync may already have) and its own managed copy in the catalog, so playback never depends
+    on the launcher folder staying as it is. Reconciled at start, then whenever the launcher folder changes (an update
+    put a new song there), and on request. Repeated runs change nothing; a failed run keeps the last good catalog."""
+
+    def __init__(self, catalog, folder=LAUNCHER_DIR):
+        self.catalog = catalog
+        self.folder = Path(folder)
+        self.path = catalog.root / LAUNCHER_MAP
+        self.lock = threading.Lock()
+        self.signature = None
+        self.checked = 0.0
+        self.state = self.load()
+        self.publish()
+
+    def load(self):
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"version": 1, "entries": {}, "problems": [], "syncedAt": ""}
+        entries = raw.get("entries") if isinstance(raw, dict) else None
+        if not isinstance(entries, dict):
+            return {"version": 1, "entries": {}, "problems": [], "syncedAt": ""}
+        good = {k: v for k, v in entries.items() if ID.fullmatch(k) and isinstance(v, dict)}
+        return {"version": 1, "entries": good, "problems": raw.get("problems") if isinstance(raw.get("problems"), list)
+                else [], "syncedAt": clean_text(raw.get("syncedAt"))}
+
+    def publish(self):
+        """What the catalog shows: every entry, and which ones may not play (gone from the launcher)."""
+        self.catalog.launcher = {k: dict(v) for k, v in self.state["entries"].items()}
+        self.catalog.launcher_off = {k for k, v in self.state["entries"].items() if v.get("status") != "available"}
+
+    def files(self):
+        """The launcher's song files: regular files right in its folder (no sub-folders, no links)."""
+        if not safe_entry(self.folder, stat.S_ISDIR):
+            return None
+        return sorted((p for p in self.folder.iterdir() if p.suffix.lower() in LAUNCHER_SOUNDS
+                       and safe_entry(p, stat.S_ISREG)), key=lambda p: p.name.lower())
+
+    def look(self):
+        found = self.files()
+        if found is None:
+            return None
+        marks = []
+        for path in found + [self.folder / "music.json"] + sorted(self.folder.glob("*.json")):
+            try:
+                info = path.stat()
+                marks.append((path.name, info.st_size, info.st_mtime_ns))
+            except OSError:
+                pass
+        return tuple(marks)
+
+    def check(self, now=None):
+        """Cheap: at most every few seconds, a look at the launcher folder; a new or changed song starts a
+        reconciliation in the background (playback and the game are never held up by it)."""
+        now = time.monotonic() if now is None else now
+        if now - self.checked < LAUNCHER_CHECK:
+            return False
+        self.checked = now
+        if self.look() == self.signature or self.lock.locked():
+            return False
+        threading.Thread(target=self.sync, daemon=True).start()
+        return True
+
+    def notes(self):
+        try:
+            raw = json.loads((self.folder / "music.json").read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            return {}
+        return raw if isinstance(raw, dict) else {}
+
+    def themes(self):
+        """{song file (lower case): [theme names]} from the launcher's theme files ("sound")."""
+        used = {}
+        for path in sorted(self.folder.glob("*.json")):
+            if path.name.lower() == "music.json" or not safe_entry(path, stat.S_ISREG):
+                continue
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(raw, dict) and isinstance(raw.get("sound"), str):
+                name = clean_text(raw.get("name")) or launcher_key(path.name).replace("_", " ").title()
+                used.setdefault(Path(raw["sound"]).name.lower(), []).append(name)
+        return used
+
+    @staticmethod
+    def credit(name, notes):
+        """(title, artist) as the launcher's music.json has them. A song it does not list gets no artist (nobody is named
+        unless the launcher names them) and its file name as its title."""
+        songs = notes.get("songs") if isinstance(notes.get("songs"), dict) else {}
+        listed = [v for k, v in songs.items() if isinstance(k, str) and k.lower() == name.lower()]
+        fallback = launcher_key(name).replace("_", " ").title()
+        if not listed:
+            return fallback, ""
+        entry = listed[0]
+        title, by = (entry.get("title"), entry.get("by")) if isinstance(entry, dict) else (entry, None)
+        by = notes.get("by") if by is None else by
+        return clean_text(title) or fallback, clean_text(by)
+
+    def sync(self, force=False):
+        """Reconcile the collection with the launcher folder. Returns a summary. Never raises."""
+        if not self.lock.acquire(blocking=force):
+            return {"busy": True}
+        try:
+            return self._sync(force)
+        except Exception as error:          # the last good catalog stays as it was
+            print(f"Launcher Collection not refreshed ({type(error).__name__})", flush=True)
+            return {"error": "The launcher's songs could not be checked; the last collection is kept."}
+        finally:
+            self.lock.release()
+
+    def _sync(self, force):
+        signature = self.look()
+        if signature is None:
+            self.signature = None
+            return {"folder": False, "entries": len(self.state["entries"])}
+        if signature == self.signature and not force:
+            return {"unchanged": True}
+        notes, used = self.notes(), self.themes()
+        problems, groups, broken, retry = [], {}, set(), False
+        for path in self.files() or []:
+            try:
+                if not valid_sound(path):
+                    problems.append({"file": path.name, "problem": "not a valid MP3 or WAV file"})
+                    broken.add(launcher_key(path.name))
+                    continue
+                with path.open("rb") as handle:
+                    digest = sha256_of(handle)
+            except OSError:
+                problems.append({"file": path.name, "problem": "could not be read"})
+                broken.add(launcher_key(path.name))
+                continue
+            groups.setdefault(launcher_key(path.name), {}).setdefault(digest, []).append(path)
+        entries = {k: dict(v) for k, v in self.state["entries"].items()}
+        seen, added, updated, kept = set(), [], [], []
+        for key in sorted(groups):
+            versions = groups[key]
+            for digest, paths in sorted(versions.items(), key=lambda kv: kv[1][0].name.lower()):
+                # one song, one entry: the same recording under two names (a theme and its limited-time copy) is one
+                # entry; two different recordings under one source id stay two entries
+                # the undated file keeps the plain source id, so a second variant arriving later never moves it
+                source = key if len(versions) == 1 or paths[0].stem.lower() == key else key + "#" + paths[0].stem.lower()
+                track_id = launcher_id(source)
+                seen.add(track_id)
+                title, artist = self.credit(paths[0].name, notes)
+                old = entries.get(track_id) or {}
+                themes = sorted({t for p in paths for t in used.get(p.name.lower(), [])})
+                if old.get("sha256") != digest or self.catalog.find(track_id) is None:
+                    try:
+                        copied = self.copy(track_id, paths[0], digest)
+                    except OSError:             # e.g. Windows holds the old copy open while it plays
+                        copied = False
+                    if not copied:
+                        retry = True
+                        problems.append({"file": paths[0].name, "problem": "not copied yet (changed or in use); "
+                                         "the last copy is kept and it is tried again"})
+                        continue
+                    (updated if old else added).append(track_id)
+                else:
+                    kept.append(track_id)
+                no = old.get("no") or max([v.get("no", 0) for v in entries.values()] + [0]) + 1
+                entries[track_id] = {"source": source, "files": [p.name for p in paths], "sha256": digest,
+                                     "title": title, "artist": artist, "themes": themes, "no": no,
+                                     "status": "available", "format": paths[0].suffix.lower().lstrip(".")}
+        gone = []
+        for track_id, entry in entries.items():
+            if (track_id not in seen and entry.get("status") == "available"
+                    and str(entry.get("source", "")).split("#")[0] not in broken):   # a damaged file: keep the last copy
+                entry["status"] = "unavailable"      # gone from the launcher: kept, never deleted
+                gone.append(track_id)
+        self.state = {"version": 1, "entries": entries, "problems": problems,
+                      "syncedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+        write_atomic(self.path, json.dumps(self.state, ensure_ascii=False, indent=1))
+        self.signature = None if retry else signature
+        self.publish()
+        return {"added": len(added), "updated": len(updated), "kept": len(kept), "unavailable": len(gone),
+                "problems": problems}
+
+    def copy(self, track_id, source, digest):
+        """VanaSync's own copy of a launcher song, put in place in one step; the old copy goes only once the new one is
+        verified. The launcher's file is only read."""
+        tracks = self.catalog.tracks
+        with tempfile.TemporaryDirectory(prefix=".launcher-", dir=tracks) as temporary:
+            stage = Path(temporary) / "ready"
+            stage.mkdir()
+            target = stage / source.name
+            check = hashlib.sha256()
+            with source.open("rb") as handle, target.open("xb") as out:
+                for chunk in iter(lambda: handle.read(256 * 1024), b""):
+                    out.write(chunk)
+                    check.update(chunk)
+            if check.hexdigest() != digest:
+                return False
+            folder = tracks / track_id
+            with self.catalog.lock:
+                if folder.exists():
+                    old = Path(temporary) / "old"
+                    folder.rename(old)
+                stage.rename(folder)
+        return True
+
+    def status(self):
+        entries = self.state["entries"]
+        return {"set": LAUNCHER_SET["id"], "name": LAUNCHER_SET["name"], "syncedAt": self.state.get("syncedAt", ""),
+                "available": sum(1 for v in entries.values() if v.get("status") == "available"),
+                "unavailable": sum(1 for v in entries.values() if v.get("status") != "available"),
+                "problems": self.state.get("problems", [])[:20], "folder": safe_entry(self.folder, stat.S_ISDIR)}
+
+
 def safe_entry(path, kind):
     try:
         info = path.lstat()
@@ -113,6 +365,8 @@ class Catalog:
         if not safe_entry(self.tracks, stat.S_ISDIR):
             raise ValueError("Invalid tracks directory")
         self.lock = threading.Lock()
+        self.launcher = {}          # (0.5.0) the Launcher Collection's entries, kept up to date by LauncherCollection
+        self.launcher_off = set()   # entries whose song left the launcher: kept, not played
 
     def find(self, track_id):
         if not ID.fullmatch(track_id):
@@ -129,7 +383,8 @@ class Catalog:
         shuffles it, while its folder, credits and every reference to it are kept for Restore."""
         with self.lock:
             return {folder.name: path.name for folder in self.tracks.iterdir()
-                    if (path := self.find(folder.name)) is not None and not self.removed(folder.name)}
+                    if (path := self.find(folder.name)) is not None and not self.removed(folder.name)
+                    and folder.name not in self.launcher_off}
 
     def removed(self, track_id):
         return self.meta(track_id).get("removed") is True
@@ -250,6 +505,18 @@ class Catalog:
             every = {folder.name: path.name for folder in self.tracks.iterdir()
                      if (path := self.find(folder.name)) is not None}
         for track_id, filename in every.items():
+            launch = self.launcher.get(track_id)
+            if launch and track_id not in shared:
+                out[track_id] = {"file": filename, "origin": "launcher", "set": LAUNCHER_SET["id"], "group": "album",
+                                 "no": launch.get("no", 0), "title": launcher_title(launch.get("title")),
+                                 "artist": clean_text(launch.get("artist")), "album": LAUNCHER_SET["name"],
+                                 "role": "listening", "launcher": {
+                                     "source": clean_text(launch.get("source")), "title": clean_text(launch.get("title")),
+                                     "themes": [clean_text(t) for t in launch.get("themes") or []][:8],
+                                     "files": [clean_text(f) for f in launch.get("files") or []][:8]}}
+                if track_id in self.launcher_off:
+                    out[track_id]["unavailable"] = True
+                continue
             known = shared.get(track_id)
             if known:
                 out[track_id] = {**known, "file": filename, "origin": "bundled"}
@@ -532,6 +799,10 @@ class Server(ThreadingHTTPServer):
         except (OSError, ValueError, TypeError, KeyError):
             print("Bundled battle manifest could not be loaded", flush=True)
             self.defaults = {}
+        # (0.5.0) the launcher's songs: reconciled in the background, so the window opens at once
+        self.launcher = LauncherCollection(self.catalog, LAUNCHER_DIR if bundled else Path(data) / ".no-launcher")
+        if bundled:
+            threading.Thread(target=self.launcher.sync, daemon=True).start()
 
     def server_close(self):
         self.game.close()
@@ -595,7 +866,10 @@ class Handler(BaseHTTPRequestHandler):
             name, media_type = STATIC[path]
             return self.reply(200, (APP / name).read_bytes(), media_type)
         if path == "/api/tracks":
+            self.server.launcher.check()        # (0.5.0) a new launcher song shows up within a few seconds
             return self.reply(200, self.server.catalog.list())
+        if path == "/api/launcher":
+            return self.reply(200, self.server.launcher.status())
         if path == "/api/game":
             self.server.game.seen_page()
             return self.reply(200, {**self.server.game.snapshot(), "commands": self.server.game.take_commands()})
@@ -604,7 +878,10 @@ class Handler(BaseHTTPRequestHandler):
                                     "nowPlayingFile": str(self.server.now_playing)})
         if path == "/api/library":
             shared, sets = load_shared()
-            return self.reply(200, {"sets": sets, "tracks": self.server.catalog.library(shared)})
+            tracks = self.server.catalog.library(shared)
+            if any(t.get("origin") == "launcher" for t in tracks.values()):
+                sets = sets + [dict(LAUNCHER_SET)]
+            return self.reply(200, {"sets": sets, "tracks": tracks, "launcher": self.server.launcher.status()})
         if path.startswith("/media/"):
             track = self.server.catalog.find(path.removeprefix("/media/"))
             if track:
@@ -656,6 +933,9 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.loads(self.rfile.read(size) or b"{}")
                 self.server.game.set_owner(isinstance(body, dict) and body.get("own") is True)
                 return self.reply(200, {"ok": True})
+            if self.path == "/api/launcher/refresh":
+                # (0.5.0) the manual "Check the launcher's songs" in the Music library
+                return self.reply(200, {**self.server.launcher.sync(force=True), **self.server.launcher.status()})
             if self.path in ("/api/meta", "/api/nowplaying", "/api/remove", "/api/library/remove",
                              "/api/library/restore", "/api/hud"):
                 size = int(self.headers.get("Content-Length", "") or 0)

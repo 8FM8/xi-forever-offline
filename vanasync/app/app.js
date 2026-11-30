@@ -1,9 +1,9 @@
 import { SLOTS, KEYS, LISTEN, MOG_HOUSES, settings, CombatState, select, nextAlbum, trackTitle, queueOf,
-  newPlaylistId, radioPool, radioEligible, Radio, credit, windowTitle, nowPlayingText, FISHING_HOLD, MOUNT_HOLD,
+  newPlaylistId, radioPool, radioEligible, matchesSearch, Radio, credit, windowTitle, nowPlayingText, FISHING_HOLD, MOUNT_HOLD,
   playbackReason, isRemoved, activeQueue, hudSettings } from "/core.js";
 import { Mixer } from "/audio.js";
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 const $ = id => document.getElementById(id);
 const storageKey = "vanasync.settings.v1";
 const game = new CombatState();
@@ -42,6 +42,7 @@ const HELP = {
   fitWindow: "The window grows and shrinks with the sections you open, and never runs off your screen. Turn it off to size the window yourself.",
   theme: "Resonance Music Box: walnut, brass and parchment; the box closes when you collapse the player. Classic is the original look.",
   hud: "A small icon in the game shows what VanaSync plays. Click it to show or hide this player; right-click for quick controls. Shift + drag moves it, Shift + mouse wheel sizes it. Needs the vanasync add-on 0.4.0.",
+  launcher: "The songs the launcher plays, as one album, each marked Launcher. They arrive and update with the launcher by themselves; a song VanaSync already had stays as it is, and this album has its own copy. Not added to zones or other Radio albums unless you choose so.",
   toast: "A short note in the game when the track changes: title, artist and what is playing. Off by default."
 };
 
@@ -68,6 +69,7 @@ let lastOwn = null;
 let nowPlayingFile = "";
 let lastNowPlaying = null;
 let undo = null;             // a deleted playlist, for a few seconds
+let librarySearch = "";     // (0.5.0) what the Music library search box holds
 const radio = new Radio();
 const radioState = { position: 0, paused: true };   // Radio starts paused after a restart: press Play
 
@@ -442,7 +444,8 @@ function option(label, value) {
 
 // (0.4.0) a choice that points at a song no longer playable: say why, and keep the choice
 function keptChoice(id) {
-  return isRemoved(library, id) ? "Removed from your library (choice kept)" : "Missing file (choice kept)";
+  return library.tracks[id]?.unavailable ? "No longer in the launcher (choice kept)"
+    : isRemoved(library, id) ? "Removed from your library (choice kept)" : "Missing file (choice kept)";
 }
 
 function titleOf(id) {
@@ -459,7 +462,8 @@ function renderAssignments() {
     const field = $("slot-" + slot);
     const current = prefs.slots[slot];
     const entries = [option("Unassigned", ""), ...trackOptions()];
-    if (current && !catalog[current]) entries.push(option(isRemoved(library, current)
+    if (current && !catalog[current]) entries.push(option(library.tracks[current]?.unavailable
+      ? "No longer in the launcher (assignment kept)" : isRemoved(library, current)
       ? "Removed from your library (assignment kept)" : "Missing file (assignment kept)", current));
     field.replaceChildren(...entries);
     field.value = current;
@@ -526,7 +530,7 @@ function renderPlaylist() {
     name.textContent = info ? info.title + (info.artist ? " — " + info.artist : "") : "Missing file";
     if (removed) {
       name.className = "inactive";
-      name.textContent += " (removed from library)";
+      name.textContent += library.tracks[id]?.unavailable ? " (no longer in the launcher)" : " (removed from library)";
     } else if (!info) name.className = "missing";
     item.append(name);
     if (!removed) playable++;
@@ -667,6 +671,49 @@ function syncRadio() {
 
 // ---------- Music library ----------
 
+// (0.5.0, J's Launcher Collection handoff) the launcher's songs: when they were last checked and a manual check
+function launcherBar() {
+  const bar = document.createElement("p");
+  bar.className = "hint launcher-bar";
+  const info = library.launcher ?? {};
+  const text = document.createElement("span");
+  text.id = "launcher-status";
+  const problems = (info.problems ?? []).length;
+  text.textContent = (info.available ?? 0) + " song" + (info.available === 1 ? "" : "s") + " from the launcher"
+    + (info.unavailable ? " · " + info.unavailable + " no longer in it" : "")
+    + (problems ? " · " + problems + " file" + (problems === 1 ? "" : "s") + " could not be used" : "") + ". ";
+  if (problems) text.title = info.problems.map(p => p.file + ": " + p.problem).join("\n");
+  const check = document.createElement("button");
+  check.type = "button";
+  check.id = "launcher-refresh";
+  check.textContent = "Check the launcher's songs";
+  check.onclick = async () => {
+    check.disabled = true;
+    try {
+      const response = await fetch("/api/launcher/refresh", { method: "POST", headers: { "X-VanaSync": "1" } });
+      const result = await response.json();
+      const changed = (result.added ?? 0) + (result.updated ?? 0) + (result.unavailable ?? 0);
+      notice(result.error ?? (changed ? "Launcher Collection updated: " + (result.added ?? 0) + " new, "
+        + (result.updated ?? 0) + " changed." : "The Launcher Collection is up to date."));
+      await refreshCatalog();
+      await refreshLibrary(true);
+    } catch {
+      notice("The launcher's songs could not be checked just now.");
+    } finally {
+      check.disabled = false;
+    }
+  };
+  bar.append(text, check);
+  return bar;
+}
+
+// (0.5.0) the search box above the library: hides the lines and cards that do not match
+function filterLibrary() {
+  for (const row of $("library").querySelectorAll("li, form.credit")) {
+    row.hidden = !matchesSearch(row.dataset.search ?? row.textContent, librarySearch);
+  }
+}
+
 function renderLibrary() {
   const root = $("library");
   const parts = [];
@@ -680,8 +727,23 @@ function renderLibrary() {
     const ol = document.createElement("ol");
     ol.append(...ids.map(id => {
       const li = document.createElement("li");
-      const info = credit(id, library, catalog);
+      const track = library.tracks[id];
+      const info = credit(id, library, catalog[id] ? catalog : {});
       li.textContent = info.title + (info.artist ? " — " + info.artist : "");
+      if (track?.origin === "launcher") {
+        // (0.5.0) official launcher songs: a compact label, and which launcher theme opens with it
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = "Launcher";
+        li.prepend(tag, " ");
+        const themes = track.launcher?.themes ?? [];
+        li.title = themes.length ? "The launcher's " + themes.join(", ") + " theme" : "From the launcher";
+        if (track.unavailable) {
+          li.classList.add("inactive");
+          li.append(" (no longer in the launcher)");
+        }
+      }
+      li.dataset.search = li.textContent;
       return li;
     }));
     parts.push(ol);
@@ -738,7 +800,8 @@ function renderLibrary() {
   }
   parts.push(zones);
   for (const set of library.sets.filter(s => s.group === "album")) {
-    section(set.id + " · " + set.name + (set.artist ? " — " + set.artist : ""));
+    section(set.id + " · " + set.name + (set.artist ? " — " + set.artist : ""), set.launcher ? "launcher" : null);
+    if (set.launcher) parts.push(launcherBar());
     const ids = inSet(set);
     if (ids.length) list(ids);
     else {
@@ -792,6 +855,7 @@ function renderLibrary() {
     parts.push(box);
   }
   root.replaceChildren(...parts);
+  filterLibrary();
 }
 
 let removedOpen = false;
@@ -868,6 +932,7 @@ function creditCard(id, track, fresh) {
   const head = document.createElement("p");
   head.textContent = (catalog[id] ?? track.file ?? "") + (fresh ? " · check the credits" : "");
   card.append(head);
+  card.dataset.search = [track.title, track.artist, track.album, catalog[id] ?? track.file].filter(Boolean).join(" ");
   const tagged = track.tagged ?? {};
   const fields = {};
   for (const [key, label] of [["title", "Title"], ["artist", "Artist"], ["album", "Album"], ["track", "Track number"]]) {
@@ -1376,6 +1441,10 @@ $("theme").onchange = () => {
   prefs.theme = $("theme").value;
   apply();
   fitSoon(true);
+};
+$("library-search").oninput = event => {   // (0.5.0) search the library's titles
+  librarySearch = event.currentTarget.value;
+  filterLibrary();
 };
 $("fit-window").onchange = () => {
   prefs.fitWindow = $("fit-window").checked;

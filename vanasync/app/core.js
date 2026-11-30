@@ -35,7 +35,7 @@ export const KEYS = { collapse: "F2", album: "F3", emergency: "F8" };
 const idPattern = /^[a-f0-9]{32}$/;
 const validId = value => typeof value === "string" && idPattern.test(value);
 const listId = /^p[a-z0-9]{1,16}$/;
-const setId = /^[GA]\d{3}$/;
+const setId = /^[GAL]\d{3}$/;   // (0.5.0) L: the Launcher Collection
 const text = (value, max = 80) => typeof value === "string"
   ? value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max) : "";
 const zoneChoice = value => value === "native" || validId(value) ? value : "";
@@ -273,13 +273,22 @@ export function newPlaylistId(prefs, random = Math.random) {
 // player marked as listening music ("mine"). Gameplay tracks (battle, fishing, ventures, zones) and imports nobody
 // classified never qualify, whatever playlist they are in.
 export function radioEligible(track) {
-  return !!track && track.role === "listening" && track.group !== "gameplay" && track.removed !== true;
+  return !!track && track.role === "listening" && track.group !== "gameplay" && track.removed !== true
+    && track.unavailable !== true;
 }
 
 // (0.4.0, J's Library handoff) an import taken out of the library (soft removal): it keeps its record and every
 // reference to it, but no list, menu, shuffle or queue offers it until it is restored
 export function isRemoved(library, id) {
-  return library?.tracks?.[id]?.removed === true;
+  const track = library?.tracks?.[id];
+  return track?.removed === true || track?.unavailable === true;   // (0.5.0) or a launcher song the launcher no longer has
+}
+
+// (0.5.0, J's Launcher Collection handoff) a search over the library's titles, artists and albums: every word must match
+export function matchesSearch(text, query) {
+  const words = String(query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = String(text ?? "").toLowerCase();
+  return words.every(word => hay.includes(word));
 }
 
 export function activeQueue(queue, library) {

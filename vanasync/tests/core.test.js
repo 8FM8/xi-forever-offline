@@ -314,7 +314,7 @@ test("the reason line says what plays and how it was chosen", () => {
 });
 
 // (0.4.0) J's Library and In-Game handoffs
-import { isRemoved, activeQueue, hudSettings, THEMES } from "../app/core.js";
+import { isRemoved, activeQueue, hudSettings, THEMES, matchesSearch } from "../app/core.js";
 
 test("a removed import leaves queues and Radio but keeps its playlist place", () => {
   const library = { tracks: { a: { role: "listening", origin: "import" }, b: { role: "listening", origin: "import", removed: true } } };
@@ -344,4 +344,26 @@ test("new settings arrive with safe defaults and older settings keep everything"
   assert.equal(settings({ theme: "neon" }).theme, "classic");
   assert.deepEqual(THEMES, ["classic", "musicbox"]);
   assert.deepEqual(hudSettings(null).show, true);
+});
+
+// (0.5.0, J's Launcher Collection handoff)
+test("launcher songs: their own album and Radio station, never mixed into other albums or played once gone", () => {
+  const library = { tracks: {
+    l1: { set: "L001", group: "album", role: "listening", origin: "launcher", no: 2 },
+    l2: { set: "L001", group: "album", role: "listening", origin: "launcher", no: 1, unavailable: true },
+    a1: { set: "A001", group: "album", role: "listening", origin: "bundled", no: 1 },
+    g1: { set: "G005", group: "gameplay", role: "mount", origin: "bundled", no: 1 } } };
+  const prefs = settings({ radio: ["A001"], active: "set:L001" });
+  assert.deepEqual(radioPool(prefs, library), ["a1"]);
+  assert.deepEqual(radioPool(settings({ radio: ["L001"] }), library), ["l1"]);
+  assert.equal(prefs.active, "set:L001");
+  assert.deepEqual(activeQueue(queueOf(prefs, library), library), ["l1"]);
+  assert.equal(isRemoved(library, "l2"), true);
+  assert.equal(radioEligible(library.tracks.l2), false);
+});
+
+test("library search: every word must match, case does not matter", () => {
+  assert.equal(matchesSearch("Launcher Roots (Launcher Version) — JØ", "roots jø"), true);
+  assert.equal(matchesSearch("Roots (Launcher Version)", "plume"), false);
+  assert.equal(matchesSearch("anything", "  "), true);
 });

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0 · The Launcher Collection (2026-11-29)
+
+J's Launcher Collection Integration handoff. Full report: `handoff/REPORT-0.5.0.md`.
+
+- **L001 · FFXI Forever Offline — Launcher Collection**: every song the launcher plays (its opening themes in
+  `assets\press`, credited by the launcher's own `music.json`) as one official album in Playlist mode, and as a
+  Radio choice that is off until you tick it. Each song is labelled **Launcher** and titled "Title (Launcher Version)"
+  once; artists come from the launcher and nothing is invented (a song the launcher names nobody for has no artist).
+- A song VanaSync already had stays exactly as it is. The launcher entry has its own id (from the launcher's file
+  name, never the title) and its own managed copy. The same recording shipped under two names is one entry; two
+  different recordings under one name stay two.
+- **Arrives by itself**: VanaSync reconciles at start, then looks at the launcher folder every few seconds while the
+  player is open, so a song a launcher update adds plays without an import. A changed song updates only its launcher
+  copy. Music library > **Check the launcher's songs** does it at once.
+- Safe: a damaged or half-written file keeps the last good copy (and is reported); a copy that fails is retried; a
+  failed check keeps the last collection. A song that leaves the launcher is kept and shown "no longer in the
+  launcher" (not played, nothing deleted) and comes back if the song returns. Only the launcher's own folder is
+  read. No zone, Mount, Radio album or mode is changed, and nothing playing is interrupted.
+- **Search** in the Music library (title, artist, album; every word must match).
+
 ## 0.4.0 · Library removal, a window that follows the player, the Resonance Music Box, the in-game icon (2026-11-29)
 
 J's two handoffs of 30 November: Library Management, Adaptive Window & Music Box Skin; In-Game Integration Phase I.
