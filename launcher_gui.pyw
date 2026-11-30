@@ -2898,6 +2898,7 @@ class UpdatesTab(tk.Frame):
         gm_bar = tk.Frame(gm, bg=PANEL)
         gm_bar.pack(anchor="w", padx=12, pady=(0, 12))
         for text, command in (("Set up GM account", lambda: self.run_script("setup_gm.py", ["setup"])), ("Start GM game", app.start_gm),
+                              ("GM graphics...", lambda: __import__("launcher_gm_graphics").open_window(app)),
                               ("GM commands", lambda: self.run_script("setup_gm.py", ["commands"])), ("Make a character GM...", self.promote),
                               ("Back up database now", lambda: self.run_script("setup_gm.py", ["backup"]))):
             button = tk.Button(gm_bar, text=text, command=command, bg=PANEL2, fg=FG, relief="flat", padx=12, pady=5, activebackground=BORDER, activeforeground=FG)
@@ -5727,8 +5728,13 @@ class App(tk.Tk):
         day 'Set up GM account' made it, so a later change on the Graphics page never reached the GM game."""
         try:
             if self.graphics_tab is not None and self.ashita and boot:
-                core.apply_graphics(os.path.join(self.ashita, "config", "boot", boot), self.graphics_tab.collect(),
-                                    self.cfg.get("ffxi_client_dir"))
+                values = self.graphics_tab.collect()
+                try:                       # (2026-11-30, Stanjoly) the GM game's own window settings, when it has them
+                    import launcher_gm_graphics
+                    values = launcher_gm_graphics.merge(values, self.cfg)
+                except Exception:
+                    pass
+                core.apply_graphics(os.path.join(self.ashita, "config", "boot", boot), values, self.cfg.get("ffxi_client_dir"))
         except Exception:
             pass
 
