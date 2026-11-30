@@ -152,7 +152,8 @@ def install_shells(kit, ashita_dir):
     for c in COMPONENTS:
         name = TABLE[c]["addon"]
         src = os.path.join(kit, "addons-src", name)
-        if not os.path.isdir(src) or state(ashita_dir, c) == "package":
+        # (2026-11-30) a removed shell is never copied in again: an updated kit still has its old addons-src folder
+        if c in REMOVED_SHELLS or not os.path.isdir(src) or state(ashita_dir, c) == "package":
             continue
         shutil.copytree(src, os.path.join(ashita_dir, "addons", name), dirs_exist_ok=True, ignore=shutil.ignore_patterns(*IGNORE))
         copied.append(name)
@@ -343,7 +344,8 @@ def declined(kit, ashita_dir=None):
 # SHELL drew nothing and only showed up as an empty entry in the Addons list. It is no longer shipped (addons-src), and an
 # install that still has it loses it once: its "/addon load" lines leave the start scripts and the folder is moved to
 # <kit>\backups\removed-addons. A real Gambits Revamped PACKAGE (its marker file is there) is never touched.
-REMOVED_SHELLS = ("gambits",)
+# (2026-11-30, the user, about SquadsRevamped: "make sure to remove this") the same for the Squads shell.
+REMOVED_SHELLS = ("gambits", "squads")
 
 
 def remove_shells(kit, ashita_dir, components=REMOVED_SHELLS):

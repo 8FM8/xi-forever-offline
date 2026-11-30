@@ -5157,7 +5157,7 @@ class App(tk.Tk):
                 launcher_setup.install_own_addons(HERE, cfg["ashita_dir"])
             except Exception as e:
                 self.say(f"Could not refresh the addons ({e}) - starting anyway.")
-            try:                              # (2026-11-30) the empty GambitsRevamped placeholder leaves the Addons list
+            try:                              # (2026-11-30) the empty GambitsRevamped / SquadsRevamped placeholders leave the Addons list
                 for line in rv.remove_shells(HERE, cfg["ashita_dir"]):
                     self.say(line)
             except Exception as e:
