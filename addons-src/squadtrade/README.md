@@ -1,4 +1,4 @@
-# squadtrade 1.3.1 (Ashita v4 addon)
+# squadtrade 1.4 (Ashita v4 addon)
 
 A window for giving gear from **any of your bags** (inventory, Mog Safe 1 and 2, storage, locker, satchel, sack, case, wardrobes 1-8) to your squad, and putting it on a mate. Worn pieces can be given too.
 
@@ -22,7 +22,7 @@ Press **Spells** at the top. Choose a mate under **For**, or leave it on "All ma
 - The list shows spells of level 18 or above that the mate's main job (or sub job, at its level) can have now and the squad hasn't learned yet. Spells below 18 come by themselves, so they're not listed.
 - Each spell shows **Learned**, **scroll in <bag>** with a **Give scroll** button, or **missing: no scroll**. **Give all scrolls you have** gives every scroll you hold for a missing spell. A learned spell belongs to the whole squad.
 - Blue magic is listed as "from monsters". It's learned when a squad Blue Mage is out with you and the party defeats a monster that uses it, so there are no scrolls. Summoning isn't listed, because avatars come from your own pacts.
-- What the squad has learned comes from `!squad spells`. When the launcher option "Squad mates learn spells from scrolls" is off, mates know every spell anyway, and the view says nothing is missing.
+- For a mate that's **out**, the window reads the spells the mate really knows from its sheet, the same list as servermenu's Profile. A spell learned since it was called shows "Learned: call again". For a mate that's away, what the squad has learned comes from `!squad spells`. `/sqtrade spells` prints what the window read from it, if the list looks wrong. When the launcher option "Squad mates learn spells from scrolls" is off, mates know every spell anyway, and the view says nothing is missing.
 - Which jobs learn what, and at what level, comes from the game's own spell list. Scrolls are found by name in all your bags.
 
 ## Server notes

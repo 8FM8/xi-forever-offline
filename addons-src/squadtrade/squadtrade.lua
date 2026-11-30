@@ -26,8 +26,8 @@ Settings and the given list: config/addons/squadtrade/<character>.cfg
 ]]
 
 addon.name    = 'squadtrade';
-addon.author  = 'UnNamedKiller/Bigbadbill';
-addon.version = '1.3.1';   -- (1.3.1) !squad spells read through timestamps, asked once, not every 8 s; (1.3) a Spells view: missing spells a mate can have at their level, and Give scroll; (1.2) pieces the squad already has cannot be ticked or given again (Equip still puts them on); (1.1) every bag, worn pieces too, nothing moved first; (1.0.1) BeginChild takes child flags
+addon.author  = 'XI: Forever Offline';
+addon.version = '1.4';   -- (1.4) Spells: a mate that is out is read from its own sheet (the spells it really knows), as servermenu's Profile; (1.3.3) learned list read whenever it comes, any line prefix, optional id line, /sqtrade spells; (1.3.2) learned list: wrapped lines, shortened names, asked on every open, learns seen anywhere; (1.3.1) !squad spells read through timestamps, asked once, not every 8 s; (1.3) a Spells view: missing spells a mate can have at their level, and Give scroll; (1.2) pieces the squad already has cannot be ticked or given again (Equip still puts them on); (1.1) every bag, worn pieces too, nothing moved first; (1.0.1) BeginChild takes child flags
 addon.desc    = 'Give gear from any of your bags to your squad mates, from one window.';
 addon.link    = '';
 
@@ -137,6 +137,8 @@ local S = {
     learned = {}, learnedAt = nil, scrollMode = nil, pendingLearn = nil, spellsAskUntil = 0, wantSpells = false,
     scrolls = {},                  -- [spell norm] = the scroll item (first one found)
     showLearned = { false }, spellSearch = { '' },
+    -- (1.4) what each mate that is out really knows: its !squad sheet spell| lines (the engine's own list, as servermenu's Profile shows)
+    known = {}, sheetIn = nil, sheetWant = {}, sheetHideUntil = 0,
 };
 
 local function now()
@@ -150,7 +152,8 @@ end
 local function say(text) print('[squadtrade] ' .. tostring(text)); end
 
 local function strip(message)
-    local text = tostring(message or ''):gsub('%z', ''):gsub('[\30\31].', ''):gsub('^%s+', ''):gsub('%s+$', '');
+    -- (1.3.2) the game breaks a long line with \7 (and may use other control characters): those become spaces
+    local text = tostring(message or ''):gsub('%z', ''):gsub('[\30\31].', ''):gsub('%c', ' '):gsub('^%s+', ''):gsub('%s+$', '');
     return text;
 end
 
@@ -305,7 +308,7 @@ local function norm(name)
     return text;
 end
 
-local spellList, spellByNorm = nil, {};
+local spellList, spellByNorm, spellById = nil, {}, {};
 local function loadSpells()
     if spellList then return spellList; end
     local okR, rm = pcall(function() return AshitaCore:GetResourceManager(); end);
@@ -339,9 +342,56 @@ local function loadSpells()
     end
     if #list > 0 then
         spellList = list;
-        for _, sp in ipairs(list) do spellByNorm[sp.norm] = spellByNorm[sp.norm] or sp; end
+        for _, sp in ipairs(list) do spellByNorm[sp.norm] = spellByNorm[sp.norm] or sp; spellById[sp.id] = sp; end
     end
     return list;
+end
+
+-- (1.3.2) The server writes a spell's name from its key (prettySpellName: 'LIGHTNING_THRENODY' -> 'Lightning Threnody'),
+-- the game's list can shorten words ('Ltng. Threnody'). Same words, or a shortened word whose letters come in order in
+-- the server's word with the same first letter. Returns the game spell's norm, or nil.
+local function words(name, keepDots)
+    local out = {};
+    for w in tostring(name or ''):lower():gmatch('[^%s:%-]+') do
+        local dotted = w:find('.', 1, true) ~= nil;
+        out[#out + 1] = { text = w:gsub('[^%w]', ''), dotted = keepDots and dotted };
+    end
+    return out;
+end
+
+local function shortFor(short, long)
+    if short == '' or short:sub(1, 1) ~= long:sub(1, 1) then return false; end
+    local at = 1;
+    for i = 1, #short do
+        at = long:find(short:sub(i, i), at, true);
+        if at == nil then return false; end
+        at = at + 1;
+    end
+    return true;
+end
+
+local function serverSpell(name)
+    local key = norm(name);
+    if spellByNorm[key] then return key; end
+    local sw = words(name, false);
+    for _, sp in ipairs(loadSpells()) do
+        sp.words = sp.words or words(sp.name, true);
+        if #sp.words == #sw then
+            local same = true;
+            for i, w in ipairs(sp.words) do
+                if not (w.text == sw[i].text or (w.dotted and shortFor(w.text, sw[i].text))) then same = false; break; end
+            end
+            if same then return sp.norm; end
+        end
+    end
+    return nil;
+end
+
+-- a spell the server says the squad has: marked learned; true when it is one of the game's spells
+local function markLearned(set, name)
+    local key = serverSpell(name);
+    set[key or norm(name)] = true;
+    return key ~= nil;
 end
 
 -- ---------------------------------------------------------------- your bags
@@ -504,7 +554,61 @@ local function whyNot(mate, info)
 end
 
 -- squadpanel:<slot>|<name>|<main>|<level>|<sub or ->|<sub level>|<role>|<mode>|<1 out>|<switch mask>  (servermenu's parseMate)
+-- (1.4) squadsheet: lines (an answer to !squad sheet <slot>, ours or servermenu's Profile): slot|<n> first, vital| only
+-- while the mate is out, spell|<name>|<MP> for every spell it can cast now (squad.cpp SquadKnownActions), end.
+local function onSheet(payload, t)
+    local key, rest = payload:match('^(%a+)|?(.*)$');
+    if key == 'slot' then
+        S.sheetIn = { slot = tonumber(rest), set = {}, live = false, n = 0, names = {} };
+        return;
+    end
+    local d = S.sheetIn;
+    if key == 'end' then
+        S.sheetIn = nil;
+        if d and d.slot then S.known[d.slot] = { set = d.set, live = d.live, at = t, n = d.n, names = d.names }; end
+        return;
+    end
+    if d == nil then return; end
+    if key == 'vital' then
+        d.live = true;
+    elseif key == 'spell' then
+        local name = rest:match('^([^|]+)');
+        if name then
+            local k = serverSpell(name);
+            d.set[k or norm(name)] = true;
+            d.n = d.n + 1;
+            if k == nil then d.names[#d.names + 1] = name; end
+        end
+    end
+end
+
+local function askSheets(mates)
+    for _, m in ipairs(mates) do
+        if m.out then
+            local dup = false;
+            for _, slot in ipairs(S.sheetWant) do if slot == m.slot then dup = true; end end
+            if not dup then S.sheetWant[#S.sheetWant + 1] = m.slot; end
+        end
+    end
+end
+
 local function onPanel(payload)
+    -- (1.3.3) the squad's learned spells as ids (squad.lua with the squadtrade patch, after !squad spells): exact, no names
+    local ids = payload:match('^spl|([%d,]*)$');
+    if ids then
+        loadSpells();
+        S.learnedIdSet = {};
+        local set = {};
+        for id in ids:gmatch('%d+') do
+            S.learnedIdSet[tonumber(id)] = true;
+            local sp = spellById[tonumber(id)];
+            if sp then set[sp.norm] = true; end
+        end
+        S.learnedIds = set;
+        S.scrollMode, S.learnedAt = true, now();
+        for k in pairs(set) do S.learned[k] = true; end
+        return;
+    end
     local chanVersion = payload:match('^chan|(%d+)$');
     if chanVersion then S.incomingChannel = chanVersion == '1'; return; end
     local caps = payload:match('^cap|([%w_,]+)$');
@@ -665,33 +769,56 @@ local FOLLOW_UPS = { 'Auto%-equip stays on;', 'took off the Sub piece' };
 -- true when the line is an answer we were waiting for (and may be kept out of the chat log)
 local function onReply(text, t)
     local task = S.cur;
-    -- (1.3) the answer to !squad spells: the switch is off, or a count and then the names, 12 a line
-    if t < S.spellsAskUntil then
-        if text:find('Squad mates know every spell their jobs learn at their level') then
-            S.scrollMode, S.learnedAt, S.learned, S.pendingLearn = false, t, {}, nil;
-            return true;
+    -- (1.3) the answer to !squad spells: the switch is off, or a count and then the names, 12 a line.
+    -- (1.3.3) read whenever it comes (also when you type !squad spells yourself), and loosely: whatever stands in front
+    -- of a line (a timestamp in any form) is dropped, and the count line only has to say "squad has learned <n> spell".
+    if text:find('Squad mates know every spell their jobs learn at their level', 1, true) then
+        S.scrollMode, S.learnedAt, S.learned, S.pendingLearn = false, t, {}, nil;
+        return t < S.spellsAskUntil;
+    end
+    local n = text:match('[Ss]quad has learned (%d+) spell');
+    if n then
+        S.pendingLearn = { left = tonumber(n), got = {}, total = tonumber(n), unmatched = {}, names = {}, deadline = t + 4, ours = t < S.spellsAskUntil };
+        S.spellDebug = { header = text, lines = {} };
+        if S.pendingLearn.left == 0 then
+            S.learnedTotal, S.unmatched, S.learnedNames = 0, {}, {};
+            S.scrollMode, S.learnedAt, S.learned, S.pendingLearn = true, t, S.learnedIds or {}, nil;
         end
-        local n = text:match('Your squad has learned (%d+) spell%(s%) of level 18 or above');
-        if n then
-            S.pendingLearn = { left = tonumber(n), got = {} };
-            if S.pendingLearn.left == 0 then
-                S.scrollMode, S.learnedAt, S.learned, S.pendingLearn = true, t, {}, nil;
-            end
-            return true;
+        return S.spellDebug ~= nil and t < S.spellsAskUntil;
+    end
+    if S.pendingLearn and t < S.pendingLearn.deadline then
+        local line = text;
+        for _ = 1, 3 do   -- ("[17:18:01] ", "(5:18 PM) ", "17:18:01 PM ", ...)
+            line = line:gsub('^%b[]%s*', ''):gsub('^%b()%s*', ''):gsub('^%d+:%d+:?%d*%s*[AaPp]?%.?[Mm]?%.?%s+', '');
         end
-        -- (1.3.1) a names line holds only spell names and commas (a chat line has "Name : ", and any timestamp is gone)
-        if S.pendingLearn and text:match("^[%w%s',%-]+$") then
-            for name in (text .. ','):gmatch('%s*(.-)%s*,') do
+        if not line:find(':', 1, true) and line ~= '' then   -- (a chat line has "Name : "; spell names from the server never a colon)
+            S.spellDebug.lines[#S.spellDebug.lines + 1] = line;
+            for name in (line .. ','):gmatch('%s*(.-)%s*,') do
                 if name ~= '' then
-                    S.pendingLearn.got[norm(name)] = true;
+                    S.pendingLearn.names[#S.pendingLearn.names + 1] = name;
+                    if not markLearned(S.pendingLearn.got, name) and not name:match('^%d+$') then
+                        S.pendingLearn.unmatched[#S.pendingLearn.unmatched + 1] = name;
+                    end
                     S.pendingLearn.left = S.pendingLearn.left - 1;
                 end
             end
+            S.pendingLearn.deadline = t + 2;
+            local ours = S.pendingLearn.ours;
             if S.pendingLearn.left <= 0 then
-                S.scrollMode, S.learnedAt, S.learned, S.pendingLearn = true, t, S.pendingLearn.got, nil;
+                local pl = S.pendingLearn;
+                S.learnedTotal, S.unmatched, S.learnedNames = pl.total, pl.unmatched, pl.names;
+                -- the id line (when the server sends one) wins: the names only add to it
+                for id in pairs(S.learnedIdSet or {}) do local sp = spellById[id]; if sp then pl.got[sp.norm] = true; end end
+                S.scrollMode, S.learnedAt, S.learned, S.pendingLearn = true, t, pl.got, nil;
             end
-            return true;
+            return ours;
         end
+    end
+    -- (1.3.2) learned outside this window: a scroll traded to a mate, or blue magic from a monster
+    if not (task and task.kind == 'scroll' and task.state == 'giveWait') then
+        local learnt = text:match('Your squad learns (.-)%. Every mate whose job and level fit')
+            or text:match('learned the blue magic (.-)! %(from their next call%)');
+        if learnt then markLearned(S.learned, learnt); return false; end
     end
     if task and task.kind == 'scroll' and task.state == 'giveWait' and not task.reply then
         for _, r in ipairs(SCROLL_REPLIES) do
@@ -891,22 +1018,45 @@ local function drawRow(item, mate, fs)
 end
 
 -- (1.3) the Spells view: what the chosen mate (or any mate) can have at their level and the squad has not learned
+-- (1.4) Does this mate have the spell? A mate that is out: its own sheet says (exact). 'pending': the squad learned it
+-- (a scroll) but the mate has not been called since. A mate that is away: what !squad spells says the squad learned.
+local function mateKnows(m, sp)
+    local k = S.known[m.slot];
+    if m.out and k and k.live and now() - k.at < 600 then
+        if k.set[sp.norm] then return 'known', true; end
+        if S.learned[sp.norm] then return 'pending', true; end
+        return 'missing', true;
+    end
+    if S.scrollMode == false or S.learned[sp.norm] then return 'known', false; end
+    return 'missing', false;
+end
+
+-- what the chosen mate (or any mate) can have at their level and the squad has not learned
 local function spellRows(mates)
     local rows = {};
     for _, sp in ipairs(loadSpells()) do
         if sp.kind ~= 3 then   -- (summoning: avatars come from your pacts, not scrolls)
-            local who, need = {}, nil;
+            local who, need, state, exact = {}, nil, 'known', true;
             for _, m in ipairs(mates) do
+                local fits = false;
                 for _, pair in ipairs({ { m.main, m.level, '' }, { m.sub, m.subLevel, ' (sub)' } }) do
                     local job = JOB_ID[pair[1] or ''];
                     local req = job and sp.levels[job] or nil;
                     if req and req >= SCROLL_LEVEL and req <= (pair[2] or 0) then
                         who[#who + 1] = string.format('%s: %s level %d%s', m.name, pair[1], req, pair[3]);
                         need = math.min(need or 99, req);
+                        fits = true;
                     end
                 end
+                if fits then
+                    local st, ex = mateKnows(m, sp);
+                    exact = exact and ex;
+                    if st == 'missing' then state = 'missing'; elseif st == 'pending' and state == 'known' then state = 'pending'; end
+                end
             end
-            if #who > 0 then rows[#rows + 1] = { spell = sp, who = who, need = need }; end
+            if #who > 0 then
+                rows[#rows + 1] = { spell = sp, who = who, need = need, state = state, exact = exact, learned = state ~= 'missing' };
+            end
         end
     end
     table.sort(rows, function(a, b)
@@ -919,8 +1069,11 @@ end
 
 local function drawSpells(mate, fs)
     -- (1.3.1) asked once by itself; after that only the button asks (no answer must not mean asking every 8 seconds)
-    if S.learnedAt == nil and not S.spellsAsked then S.spellsAsked = true; S.wantSpells = true; end
-    if imgui.Button('Ask again##spells', { 0, 0 }) then S.wantSpells = true; S.spellsNoAnswer = false; scan(); end
+    if S.learnedAt == nil and not S.spellsAsked then S.spellsAsked = true; S.wantSpells = true; askSheets(mate and { mate } or S.mates); end
+    if imgui.Button('Ask again##spells', { 0, 0 }) then
+        S.wantSpells = true; S.spellsNoAnswer = false; scan();
+        askSheets(mate and { mate } or S.mates);
+    end
     tip('Ask the server what your squad has learned again (!squad spells), and look through your bags for scrolls again.');
     imgui.SameLine();
     imgui.PushItemWidth(fs * 10);
@@ -930,11 +1083,18 @@ local function drawSpells(mate, fs)
     imgui.SameLine();
     imgui.Checkbox('Show learned too', S.showLearned);
 
-    if S.scrollMode == false then
+    -- (1.4) every mate shown is out and its own sheet came in: that is exact, !squad spells is not needed
+    local targets = mate and { mate } or S.mates;
+    local allExact = #targets > 0;
+    for _, m in ipairs(targets) do
+        local k = S.known[m.slot];
+        if not (m.out and k and k.live) then allExact = false; end
+    end
+    if S.scrollMode == false and not allExact then
         ctxt(COLORS.good, 'Nothing is missing: on this world squad mates know every spell their jobs learn at their level');
         ctxt(COLORS.dim, '(the launcher option "Squad mates learn spells from scrolls" is off).');
         return;
-    elseif S.learnedAt == nil then
+    elseif S.learnedAt == nil and not allExact then
         if S.spellsNoAnswer then
             ctxt(COLORS.bad, 'No answer from the server to !squad spells. Press Ask again.');
         else
@@ -952,7 +1112,7 @@ local function drawSpells(mate, fs)
     local q = (S.spellSearch[1] or ''):lower();
     local missing, haveScroll, shownRows = 0, 0, {};
     for _, r in ipairs(rows) do
-        local learned = S.learned[r.spell.norm] == true;
+        local learned = r.learned;
         if not learned then
             missing = missing + 1;
             if r.spell.kind ~= 6 and S.scrolls[r.spell.norm] then haveScroll = haveScroll + 1; end
@@ -961,9 +1121,32 @@ local function drawSpells(mate, fs)
             shownRows[#shownRows + 1] = r;
         end
     end
+    if S.spellsShort and not S.learnedIdSet then
+        ctxt(COLORS.warn, string.format('%d learned spell name(s) from !squad spells were not read. Type /sqtrade spells and send what it prints.', S.spellsShort));
+    end
+    if S.unmatched and #S.unmatched > 0 then
+        ctxt(COLORS.warn, string.format('The server lists %d learned spell(s); %d of those names were not recognised (hover).', S.learnedTotal or 0, #S.unmatched));
+        tip('These names from !squad spells did not match a spell in the game\'s list, so their spells may show as missing:\n' .. table.concat(S.unmatched, ', '));
+    end
     ctxt(COLORS.dim, string.format('%s: %d spell(s) of level %d+ their jobs can have now are missing; you have the scroll for %d.',
         mate and mate.name or 'All your mates', missing, SCROLL_LEVEL, haveScroll));
     tip('Spells below level ' .. SCROLL_LEVEL .. ' come by themselves. A learned spell is the whole squad\'s: every mate whose job and level fit can cast it from their next call. Summoning is not listed: avatars come from your own pacts.');
+
+    do
+        local exactNames, guessNames = {}, {};
+        for _, m in ipairs(targets) do
+            local k = S.known[m.slot];
+            if m.out and k and k.live then exactNames[#exactNames + 1] = m.name; else guessNames[#guessNames + 1] = m.name; end
+        end
+        if #exactNames > 0 then
+            ctxt(COLORS.good, 'Read from the mate itself (out): ' .. table.concat(exactNames, ', '));
+            tip('The spells a mate that is out can cast now, as the server reports them (the same list as the Profile\'s Spells and abilities).');
+        end
+        if #guessNames > 0 then
+            ctxt(COLORS.dim, 'From !squad spells (call them for an exact list): ' .. table.concat(guessNames, ', '));
+            tip('A mate that is away has no list of its own: what the squad learned from scrolls (!squad spells) is used. Call it, then Ask again.');
+        end
+    end
 
     local footer = fs * (4.2 + math.min(#S.log, 4) * 1.35);
     imgui.BeginChild('##spells', { 0, -footer }, G('ImGuiChildFlags_Borders') or G('ImGuiChildFlags_Border') or 1);
@@ -977,7 +1160,7 @@ local function drawSpells(mate, fs)
             lastKind = sp.kind;
             ctxt(COLORS.rare, (sp.kind == 6) and 'Blue magic (learned from monsters, not scrolls)' or (SPELL_TYPE[sp.kind] .. ' magic'));
         end
-        local learned = S.learned[sp.norm] == true;
+        local learned = r.learned;
         local scroll = S.scrolls[sp.norm];
         local icon = scroll and itemIcon(scroll.id) or nil;
         if icon then pcall(imgui.Image, icon.ptr, { fs * 1.3, fs * 1.3 }); else imgui.Dummy({ fs * 1.3, fs * 1.3 }); end
@@ -990,8 +1173,12 @@ local function drawSpells(mate, fs)
         txt(r.who[1]:match('^.-: (%a+)') or '');
         if #r.who > 1 then imgui.SameLine(); ctxt(COLORS.dim, '+' .. (#r.who - 1)); tip(table.concat(r.who, '\n')); end
         imgui.SameLine(fs * 22);
-        if learned then
+        if r.state == 'pending' then
+            ctxt(COLORS.warn, 'Learned: call again');
+            tip('The squad learned it, but this mate was out before that: it can cast it from its next call (Apply now, or dismiss and call).');
+        elseif learned then
             ctxt(COLORS.given, 'Learned');
+            if r.exact then tip('The mate knows it: read from the mate itself while it is out.'); end
         elseif sp.kind == 6 then
             ctxt(COLORS.dim, 'missing: from monsters');
             tip('Blue magic is learned by a squad Blue Mage out with you when the party defeats a monster that uses it (a chance each time).');
@@ -1013,7 +1200,7 @@ local function drawSpells(mate, fs)
         if imgui.Button(string.format('Give all scrolls you have (%d)', haveScroll), { 0, 0 }) then
             for _, r in ipairs(rows) do
                 local scroll = S.scrolls[r.spell.norm];
-                if scroll and r.spell.kind ~= 6 and not S.learned[r.spell.norm] then queueScroll(scroll); end
+                if scroll and r.spell.kind ~= 6 and not r.learned then queueScroll(scroll); end
             end
         end
         tip('Give every scroll you have for a missing spell above, one at a time.');
@@ -1037,7 +1224,15 @@ local function viewButton(label, view)
     local col = G('ImGuiCol_Button');
     local on = S.view == view;
     if on and col and has('PushStyleColor') then imgui.PushStyleColor(col, { 0.30, 0.45, 0.70, 1.0 }); end
-    if imgui.Button(label .. '##view', { 0, 0 }) then S.view = view; end
+    if imgui.Button(label .. '##view', { 0, 0 }) then
+        -- (1.3.2) opening Spells asks the server again, so scrolls given elsewhere show
+        if view == 'spells' and S.view ~= 'spells' then
+            S.wantSpells = true; S.spellsNoAnswer = false;
+            local m = S.mate and mateBySlot(S.mate) or nil;
+            askSheets(m and { m } or S.mates);
+        end
+        S.view = view;
+    end
     if on and col and has('PushStyleColor') then imgui.PopStyleColor(1); end
 end
 
@@ -1073,7 +1268,10 @@ local function drawWindow()
     imgui.PushItemWidth(fs * 16);
     local pick = combo('##mate', labels, current);
     imgui.PopItemWidth();
-    if pick then S.mate = slots[pick] or nil; mate = S.mate and mateBySlot(S.mate) or nil; end
+    if pick then
+        S.mate = slots[pick] or nil; mate = S.mate and mateBySlot(S.mate) or nil;
+        if S.view == 'spells' then askSheets(mate and { mate } or S.mates); end
+    end
     tip('Pick a mate to put the gear on after it is given. Given gear belongs to the whole squad: every mate can wear it.');
     imgui.SameLine();
     if imgui.Button('Refresh', { 0, 0 }) then askPanel(); scan(); end
@@ -1205,6 +1403,8 @@ local function checkCharacter()
         S.mates, S.matesAt, S.mate, S.caps, S.channel = {}, nil, nil, {}, false;
         S.queue, S.cur, S.queued, S.checked = {}, nil, {}, {};
         S.learned, S.learnedAt, S.scrollMode, S.pendingLearn, S.spellsAsked, S.spellsNoAnswer = {}, nil, nil, nil, false, false;
+        S.known, S.sheetIn, S.sheetWant = {}, nil, {};
+        S.learnedIds, S.learnedIdSet, S.spellDebug, S.unmatched, S.spellsShort, S.learnedNames = nil, nil, nil, nil, nil, nil;
         if name then loadCfg(name); end
         if name and S.open[1] then askPanel(); end
     end
@@ -1220,10 +1420,15 @@ ashita.events.register('d3d_present', 'squadtrade_present', function()
         local t = now();
         if checkCharacter() == nil then return; end
         -- (1.3.1) the !squad spells answer ran out: keep what came in (a names line we missed is better than asking forever)
+        if S.pendingLearn and t > S.pendingLearn.deadline then
+            local pl = S.pendingLearn;
+            S.learnedTotal, S.unmatched, S.learnedNames = pl.total, pl.unmatched, pl.names;
+            for id in pairs(S.learnedIdSet or {}) do local sp = spellById[id]; if sp then pl.got[sp.norm] = true; end end
+            S.scrollMode, S.learnedAt, S.learned, S.pendingLearn = true, t, pl.got, nil;
+            if pl.left > 0 then S.spellsShort = pl.left; else S.spellsShort = nil; end
+        end
         if S.spellsAskUntil > 0 and t > S.spellsAskUntil and not S.wantSpells then
-            if S.pendingLearn then
-                S.scrollMode, S.learnedAt, S.learned, S.pendingLearn = true, t, S.pendingLearn.got, nil;
-            elseif S.learnedAt == nil then
+            if S.learnedAt == nil and S.pendingLearn == nil then
                 S.spellsNoAnswer = true;
             end
             S.spellsAskUntil = 0;
@@ -1237,8 +1442,12 @@ ashita.events.register('d3d_present', 'squadtrade_present', function()
         elseif S.wantSpells and S.cur == nil and canSend(t) then
             S.wantSpells = false;
             S.spellsAskUntil = t + PANEL_WAIT;
-            S.pendingLearn = nil;
+            S.pendingLearn, S.learnedIdSet, S.learnedIds = nil, nil, nil;
             send('!squad spells');
+        elseif S.sheetWant[1] and S.cur == nil and not S.wantPanel and not S.wantSpells and canSend(t) then
+            local slot = table.remove(S.sheetWant, 1);
+            S.sheetHideUntil = t + PANEL_WAIT;
+            send('!squad sheet ' .. slot);
         elseif S.applyNow and canSend(t) then
             send('!squad reapply ' .. S.applyNow);
             S.applyNow = nil;
@@ -1257,6 +1466,12 @@ end);
 ashita.events.register('text_in', 'squadtrade_text_in', function(e)
     local text = unstamp(strip(e.message_modified or e.message));
     local t = now();
+    local sheetAt = text:find('squadsheet:', 1, true);
+    if sheetAt then
+        onSheet(text:sub(sheetAt + 11), t);
+        if not e.blocked and t < S.sheetHideUntil then e.blocked = true; end
+        return;
+    end
     local at = text:find('squadpanel:', 1, true);
     if at then
         onPanel(text:sub(at + 11));
@@ -1265,14 +1480,16 @@ ashita.events.register('text_in', 'squadtrade_text_in', function(e)
         if not e.blocked and t < S.panelHideUntil then e.blocked = true; end
         return;
     end
+    -- (1.3.3) answers are read even from a line another add-on hid already; only the hiding waits for an unhidden line
+    local answer = onReply(text, t);
     if e.blocked then return; end
-    if onReply(text, t) then
+    if answer then
         if S.quiet[1] then e.blocked = true; end
         return;
     end
     if t < S.hideUntil then
         -- the echo of our own typed command, and the game's generic line after an add-on's /say
-        if text:find('!squad give %d') or text:find('!squad equip %d') or text:find('!squad panel') or text:find('!squad spells') or text:find('!squad reapply %d') then
+        if text:find('!squad give %d') or text:find('!squad equip %d') or text:find('!squad panel') or text:find('!squad spells') or text:find('!squad sheet %d') or text:find('!squad reapply %d') then
             e.blocked = true;
         elseif text:match('^%.%.%.%s*A command error occurred%.$') then
             e.blocked = true;
@@ -1299,7 +1516,32 @@ ashita.events.register('command', 'squadtrade_command', function(e)
     if first ~= '/sqtrade' and first ~= '/squadtrade' then return; end
     e.blocked = true;
     local sub = (args[2] or ''):lower();
-    if sub == 'refresh' then
+    if sub == 'spells' then
+        -- (1.3.3) what the window read from the last !squad spells, and what it shows as missing
+        local d = S.spellDebug;
+        say(string.format('learned list: %s; server count %s; names read %d; ids line %s; matched %d spell(s).',
+            S.scrollMode == false and 'switch off (nothing needs a scroll)' or (S.learnedAt and 'read' or 'not read yet'),
+            tostring(S.learnedTotal or '?'), S.learnedNames and #S.learnedNames or 0, S.learnedIdSet and 'yes' or 'no',
+            (function() local c = 0; for _ in pairs(S.learned) do c = c + 1; end return c; end)()));
+        if d then
+            say('count line: ' .. d.header);
+            for i, l in ipairs(d.lines) do say('names line ' .. i .. ': ' .. l); end
+        end
+        if S.unmatched and #S.unmatched > 0 then say('not recognised: ' .. table.concat(S.unmatched, ', ')); end
+        for _, m in ipairs(S.mates) do
+            local k = S.known[m.slot];
+            say(string.format('%s (slot %d, %s): %s', m.name, m.slot, m.out and 'out' or 'away',
+                k and (k.live and string.format('sheet read %d s ago, %d spell(s)%s', math.floor(now() - k.at), k.n,
+                    #k.names > 0 and ('; not matched: ' .. table.concat(k.names, ', ')) or '') or 'sheet without spells (not out)') or 'no sheet read'));
+        end
+        local mate = S.mate and mateBySlot(S.mate) or nil;
+        local miss = {};
+        for _, r in ipairs(spellRows(mate and { mate } or S.mates)) do
+            if not r.learned then miss[#miss + 1] = r.spell.name .. ' (' .. r.spell.norm .. ')'; end
+        end
+        say('shown as missing for ' .. (mate and mate.name or 'all mates') .. ': ' .. (#miss > 0 and table.concat(miss, ', ') or 'none'));
+        return;
+    elseif sub == 'refresh' then
         S.open[1] = true;
         askPanel();
     elseif sub == 'show' then
