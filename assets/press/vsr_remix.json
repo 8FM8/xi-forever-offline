@@ -1,0 +1,45 @@
+{
+  "name": "VSR Remix",
+  "about": "VSR, VanaSync Radio, for everyone (the user, 2026-11-30): the three VSR themes (VSR Original, VSR After Dark, VSR Underground) remixed into one that every player can pick, with or without VanaSync. Street colours from VSR Original with violet in the buttons' tint; its banners take turns between the three grades of J-NULL's own VSR artwork (copies of the other themes' banners, art-src\\scripts\\vsr_banners.py). The other three stay offered only while the vanasync add-on is on. Its song is J-NULL × NOX's 'Straight Outta Vana'diel' (vsr_straight_outta_vanadiel.mp3), track 01 of the VSR album, which VanaSync also plays. Not the standard look: nobody wears it without picking it.",
+  "colours": {
+    "BG": "#121212",
+    "PANEL": "#1c1c1c",
+    "PANEL2": "#262626",
+    "FG": "#eeeae0",
+    "DIM": "#b9b5aa",
+    "BORDER": "#ff672b",
+    "LINE": "#333333",
+    "OFF": "#6a6a6a",
+    "GOLD": "#c7f83e",
+    "GOLD_LIT": "#e4ff8a",
+    "GOLD_DIM": "#6f9c0e",
+    "PARCH": "#eeeae0",
+    "ACCENT": "#b14cff",
+    "GREEN": "#7ee05a",
+    "RED": "#ff672b",
+    "GREY": "#8a8a8a"
+  },
+  "art": {
+    "ramp": [
+      [
+        0,
+        "#191919"
+      ],
+      [
+        0.45,
+        "#7a3fc4"
+      ],
+      [
+        0.75,
+        "#c7f83e"
+      ],
+      [
+        1,
+        "#eeeae0"
+      ]
+    ],
+    "mix": 0.55
+  },
+  "sound": "vsr_straight_outta_vanadiel.mp3",
+  "vanasync": "Also in VanaSync (the vanasync add-on on OPTIONS > Addons): the album Straight Outta Vana'diel, three more VSR themes, and the VSR player look."
+}

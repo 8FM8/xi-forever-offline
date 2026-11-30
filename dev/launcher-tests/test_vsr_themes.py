@@ -1,5 +1,5 @@
 """(2026-11-30, J's VSR launcher release) The three VSR launcher themes: only offered while the vanasync add-on is switched on
-(the user), each with its song credited in music.json, its banners in assets\\press, and the song a VanaSync album track too.
+(the user); VSR Remix, made from them, is offered to everyone, each with its song credited in music.json, its banners in assets\\press, and the song a VanaSync album track too.
 A PC that had picked one wears the standard look again once VanaSync is off. Runs without a screen: tkinter is stood in for.
     python dev/launcher-tests/test_vsr_themes.py"""
 import json
@@ -40,6 +40,16 @@ class KitTest(unittest.TestCase):
             self.assertGreaterEqual(len(banners), 4, key)
             self.assertTrue(all(theme.is_colour(v) for v in look["colours"].values()), key)
         self.assertFalse(any("jeuno" in n.lower() and n.lower().endswith((".mp3", ".wav")) for n in names))
+
+    def test_vsr_remix_is_for_everyone(self):
+        """(2026-11-30, the user) one VSR theme every player can pick, with or without VanaSync"""
+        with open(os.path.join(PRESS, "vsr_remix.json"), encoding="utf-8") as f:
+            look = json.load(f)
+        self.assertNotIn("needs_addon", look)
+        self.assertNotIn("standard", look)
+        self.assertEqual(look["sound"], "vsr_straight_outta_vanadiel.mp3")
+        banners = [n for n in os.listdir(PRESS) if n.lower().endswith("__theme-vsr_remix.jpg")]
+        self.assertEqual(len(banners), 5)
 
 
 class OfferTest(unittest.TestCase):
