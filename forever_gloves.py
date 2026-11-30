@@ -18,6 +18,8 @@ checked in game yet.)
 """
 import argparse, json, os, shutil, struct, sys
 
+import forever_gear_records as gear
+
 KIT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, KIT)
 import forever_beta_shirt as fbs                     # shared: game files, DXT3 encoder, item record helpers
@@ -38,7 +40,7 @@ ITEM = {
     "name": "Forever Gloves", "log": "pair of Forever Gloves", "plural": "pairs of Forever Gloves",
     "desc": "DEF:1 Fishing skill +1\nEnchantment: Teleport (Windurst Fishermen's Guild)",
     "flags": 0xFC40,              # as the others: CanUse + CanEquip, NoAuction, NoSale, NoDelivery, Ex, Rare
-    "targets": 1, "charges": 1, "cast": 8, "delay": 8, "recast": 600,     # as the Forever Track Pants
+    "targets": 1, "charges": 1, "cast": 32, "delay": 8, "recast": 600,     # as the Forever Track Pants
 }
 
 
@@ -226,22 +228,20 @@ def save_state(st):
     os.replace(STATE + ".tmp", STATE)
 
 
-def item_ok(g):
-    try:
-        return fbs.strings(record(fbs.read(fbs.gpath(g, ITEM_FILE)), ITEM_ID, ITEM_FIRST))[0] == ITEM["name"]
-    except (ValueError, struct.error, RuntimeError):
-        return False
+def expected_record(g):
+    raw = gear.read_slot(fbs.gpath(g, TEMPLATE_FILE), TEMPLATE_ID, TEMPLATE_FIRST)
+    return build_record(raw.translate(gear.DEC))
 
 
 def _apply_look(g, st, rebuild, log):
     done = []
     new_files = model_files(g)
+    fbs.check_model_paths(g, new_files)
     for race in RACES:
-        if shared_with(g, new_files[race]) != 1:
-            raise RuntimeError("hands model %d's file for %s is shared with other models; not changed" % (NEW_MODEL, race))
         sp, np_ = fbs.gpath(g, SRC_FILES[race]), fbs.gpath(g, new_files[race])
-        if rebuild or fbs.sha(fbs.read(np_)) != st.get("models", {}).get(race):
-            src = fbs.read(sp)
+        src = fbs.read(sp)
+        if (rebuild or fbs.sha(src) != st.get("source", {}).get(race)
+                or fbs.sha(fbs.read(np_)) != st.get("models", {}).get(race)):
             keep_original(g, new_files[race])
             data, _, _ = build_model(src, race)
             fbs.write(np_, data)
@@ -251,55 +251,26 @@ def _apply_look(g, st, rebuild, log):
 
 
 def apply(g, log=print, force=False):
-    """Writes only what is missing. Returns a message, or None when everything was already in place."""
-    st = load_state(); done = []; problem = None
+    changed = gear.ensure_records(g, ITEM_ID, ITEM["name"], BACKUP, expected_record(g))
+    st = load_state()
     rebuild = force or st.get("version") != VERSION
     try:
-        done += _apply_look(g, st, rebuild, log)
-    except PermissionError:
-        raise
-    except Exception as e:                   # the item still gets its name; the look is tried again at the next PLAY
-        problem = e; st["version"] = None
-    save_state(st)
-    if rebuild or not item_ok(g):
-        path = fbs.gpath(g, ITEM_FILE)
-        keep_original(g, ITEM_FILE)
-        data = bytearray(fbs.read(path))
-        cur = record(data, ITEM_ID, ITEM_FIRST)
-        if fbs.strings(cur)[0] not in (".", ITEM["name"]):
-            raise RuntimeError("item slot %d is used by '%s'" % (ITEM_ID, fbs.strings(cur)[0]))
-        rec = build_record(record(fbs.read(fbs.gpath(g, TEMPLATE_FILE)), TEMPLATE_ID, TEMPLATE_FIRST))
-        i = ITEM_ID - ITEM_FIRST
-        data[i * RS:(i + 1) * RS] = fbs.rot_enc(rec)
-        try:
-            fbs.write(path, bytes(data))
-        except PermissionError:
-            raise RuntimeError("the item file is in use: close FINAL FANTASY XI and run this again")
-        if not item_ok(g):
-            raise RuntimeError("read-back check of the item failed")
-        done.append("item")
-    if problem is None:
+        models = _apply_look(g, st, rebuild, log)
+    except Exception as exc:
+        st["version"] = None
+        save_state(st)
+        return f"{ITEM['name']}: item records ready; model update incomplete ({exc})."
+    if models or rebuild:
         st["version"] = VERSION
-    save_state(st)
-    if problem is not None:
-        return "Forever Gloves: item %s; their look was skipped (%s)." % ("updated" if "item" in done else "in place", problem)
-    if not done:
-        return None
-    return "Forever Gloves: game files updated (%s)." % ", ".join(done)
+        save_state(st)
+    changed.extend(models)
+    if changed:
+        return f"{ITEM['name']}: updated {', '.join(changed)}."
 
 
 def status(g):
-    st = load_state(); out = []
-    try:
-        rec = record(fbs.read(fbs.gpath(g, TEMPLATE_FILE)), TEMPLATE_ID, TEMPLATE_FIRST)
-        out.append("template %d: %s" % (TEMPLATE_ID, fbs.strings(rec)[0]))
-    except Exception as e:
-        out.append("template %d: NOT FOUND (%s)" % (TEMPLATE_ID, e))
-    try:
-        name = fbs.strings(record(fbs.read(fbs.gpath(g, ITEM_FILE)), ITEM_ID, ITEM_FIRST))[0]
-        out.append("item slot %d: '%s' (%s)" % (ITEM_ID, name, "ours" if item_ok(g) else "free" if name == "." else "USED BY ANOTHER ITEM"))
-    except Exception as e:
-        out.append("item slot %d: unreadable (%s)" % (ITEM_ID, e))
+    st = load_state()
+    out = gear.status(g, ITEM_ID, expected_record(g))
     for race, p in model_files(g).items():
         cur = fbs.sha(fbs.read(fbs.gpath(g, p)))
         n = shared_with(g, p)
@@ -311,17 +282,11 @@ def status(g):
 
 def restore(g):
     """Puts back the model files. The item file is shared with the other Forever gifts, so only our record is blanked."""
-    out = []
+    out = gear.ensure_records(g, ITEM_ID, ITEM["name"], BACKUP, restore=True)
     for rel in model_files(g).values():
         bk = os.path.join(BACKUP, *rel.split("/")) + ".DAT"
         if os.path.exists(bk):
             shutil.copy2(bk, fbs.gpath(g, rel)); out.append("restored " + rel)
-    bk = os.path.join(BACKUP, *ITEM_FILE.split("/"))
-    if os.path.exists(bk):
-        orig = fbs.read(bk); path = fbs.gpath(g, ITEM_FILE); data = bytearray(fbs.read(path))
-        i = ITEM_ID - ITEM_FIRST
-        data[i * RS:(i + 1) * RS] = orig[i * RS:(i + 1) * RS]
-        fbs.write(path, bytes(data)); out.append("item %d blanked" % ITEM_ID)
     if os.path.exists(STATE):
         os.replace(STATE, STATE + ".restored")
     return out

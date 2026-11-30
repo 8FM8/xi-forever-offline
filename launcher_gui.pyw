@@ -5182,6 +5182,14 @@ class App(tk.Tk):
             except Exception as e:
                 self.say(f"Could not check the add-on tables ({e}) - starting anyway.")
         else:
+            import launcher_client
+            game = cfg.get("ffxi_client_dir")
+            if game:
+                try:
+                    launcher_client.hide_forever_in_packs(HERE, game, cfg.get("ashita_dir"), log=self.say)
+                except Exception as exc:
+                    self.say(f"Could not check texture packs for Forever gear ({exc}).")
+                launcher_client.apply_beta_gear(HERE, game, log=self.say)
             svc = cfg.get("mariadb_service", "MariaDB")
             if not core.ensure_service(svc):
                 raise RuntimeError(f"The database service '{svc}' was not found or would not start.")

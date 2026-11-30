@@ -13,32 +13,24 @@ The server side is modules\\custom\\lua\\forever_whistle.lua + modules\\custom\\
 
     python forever_whistle.py status | apply | restore | preview | server   (server: the item's rows into the running database)
 """
-import argparse, colorsys, json, os, shutil, struct, sys
+import argparse, colorsys, json, os, struct, sys
+
+import forever_gear_records as gear
 
 KIT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, KIT)
 import forever_beta_shirt as fbs                     # shared: game files, item record helpers
 
-VERSION = 1
 ITEM_ID, TEMPLATE_ID, TEMPLATE_NAMES = 23875, 15533, ("Chocobo Whistle",)
 TEMPLATE_FILE, TEMPLATE_FIRST = "ROM/118/109.DAT", 10240   # the English armor file (holds 15533)
 ITEM_FILE, ITEM_FIRST, RS = "ROM/286/73.DAT", 23040, 0x1400
 BACKUP = os.path.join(KIT, "backups", "forever-whistle")
-STATE = os.path.join(BACKUP, "state.json")
 
 ITEM = {
     "name": "Forever Whistle", "log": "Forever Whistle", "plural": "Forever Whistles",
     "desc": "Enchantment: Call mount\nA gift for the XI: Forever Offline beta.\nRecharge at a chocobo stable.",
     "charges": 15,
 }
-
-
-def keep_original(g, rel):
-    bk = os.path.join(BACKUP, *rel.split("/"))
-    if not os.path.exists(bk):
-        os.makedirs(os.path.dirname(bk), exist_ok=True)
-        shutil.copy2(fbs.gpath(g, rel), bk)
-    return bk
 
 
 def forever_colour(r, g, b):
@@ -78,6 +70,7 @@ def build_record(template):
     if struct.unpack_from("<I", rec, 0)[0] != TEMPLATE_ID or fbs.strings(rec)[0] not in TEMPLATE_NAMES:
         raise RuntimeError("the Chocobo Whistle record is not where expected")
     struct.pack_into("<I", rec, 0x00, ITEM_ID)
+    struct.pack_into("<H", rec, 0x10, 1)   # beta whistle is available at level 1
     rec[0x20] = ITEM["charges"]
     entries = [(0, ITEM["name"]), (1, 0), (0, ITEM["log"]), (0, ITEM["plural"]), (0, ITEM["desc"])]
     table = bytearray(); heads = []; base = 4 + 8 * len(entries)
@@ -108,81 +101,23 @@ def record(data, item_id, first):
     return bytearray(fbs.rot_dec(data[i * RS:(i + 1) * RS]))
 
 
-def load_state():
-    try:
-        with open(STATE, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
-
-
-def save_state(st):
-    os.makedirs(BACKUP, exist_ok=True)
-    with open(STATE + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(st, f, indent=1)
-    os.replace(STATE + ".tmp", STATE)
-
-
-def item_ok(g):
-    try:
-        rec = record(fbs.read(fbs.gpath(g, ITEM_FILE)), ITEM_ID, ITEM_FIRST)
-        return fbs.strings(rec)[0] == ITEM["name"] and rec[0x20] == ITEM["charges"]
-    except (ValueError, struct.error, RuntimeError, OSError):
-        return False
+def expected_record(g):
+    raw = gear.read_slot(fbs.gpath(g, TEMPLATE_FILE), TEMPLATE_ID, TEMPLATE_FIRST)
+    return build_record(raw.translate(gear.DEC))
 
 
 def apply(g, log=print, force=False):
-    """Writes the item entry when it is missing or older. Returns a message, or None when already in place."""
-    st = load_state()
-    if not force and st.get("version") == VERSION and item_ok(g):
-        return None
-    path = fbs.gpath(g, ITEM_FILE)
-    keep_original(g, ITEM_FILE)
-    data = bytearray(fbs.read(path))
-    cur = record(data, ITEM_ID, ITEM_FIRST)
-    if fbs.strings(cur)[0] not in (".", ITEM["name"]):
-        raise RuntimeError("item slot %d is used by '%s'" % (ITEM_ID, fbs.strings(cur)[0]))
-    rec = build_record(record(fbs.read(fbs.gpath(g, TEMPLATE_FILE)), TEMPLATE_ID, TEMPLATE_FIRST))
-    i = ITEM_ID - ITEM_FIRST
-    data[i * RS:(i + 1) * RS] = fbs.rot_enc(rec)
-    try:
-        fbs.write(path, bytes(data))
-    except PermissionError:
-        raise RuntimeError("the item file is in use: close FINAL FANTASY XI and run this again")
-    if not item_ok(g):
-        raise RuntimeError("read-back check of the item failed")
-    st["version"] = VERSION
-    save_state(st)
-    return "Forever Whistle: game files updated (item)."
+    changed = gear.ensure_records(g, ITEM_ID, ITEM["name"], BACKUP, expected_record(g))
+    if changed:
+        return f"Forever Whistle: updated {', '.join(changed)}."
 
 
 def status(g):
-    out = []
-    try:
-        rec = record(fbs.read(fbs.gpath(g, TEMPLATE_FILE)), TEMPLATE_ID, TEMPLATE_FIRST)
-        out.append("template %d: %s" % (TEMPLATE_ID, fbs.strings(rec)[0]))
-    except Exception as e:
-        out.append("template %d: NOT FOUND (%s)" % (TEMPLATE_ID, e))
-    try:
-        name = fbs.strings(record(fbs.read(fbs.gpath(g, ITEM_FILE)), ITEM_ID, ITEM_FIRST))[0]
-        out.append("item slot %d: '%s' (%s)" % (ITEM_ID, name, "ours" if item_ok(g) else "free" if name == "." else "USED BY ANOTHER ITEM"))
-    except Exception as e:
-        out.append("item slot %d: unreadable (%s)" % (ITEM_ID, e))
-    return out
+    return gear.status(g, ITEM_ID, expected_record(g))
 
 
 def restore(g):
-    """The item file is shared with the other Forever gifts, so only our record is put back."""
-    out = []
-    bk = os.path.join(BACKUP, *ITEM_FILE.split("/"))
-    if os.path.exists(bk):
-        orig = fbs.read(bk); path = fbs.gpath(g, ITEM_FILE); data = bytearray(fbs.read(path))
-        i = ITEM_ID - ITEM_FIRST
-        data[i * RS:(i + 1) * RS] = orig[i * RS:(i + 1) * RS]
-        fbs.write(path, bytes(data)); out.append("item %d blanked" % ITEM_ID)
-    if os.path.exists(STATE):
-        os.replace(STATE, STATE + ".restored")
-    return out
+    return gear.ensure_records(g, ITEM_ID, ITEM["name"], BACKUP, restore=True)
 
 
 def server_db(log=print):

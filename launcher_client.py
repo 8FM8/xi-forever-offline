@@ -718,6 +718,7 @@ def forever_files(kit, game):
         except Exception:
             pass
     out.add(fbs.ITEM_FILE if fbs.ITEM_FILE.upper().endswith(".DAT") else fbs.ITEM_FILE + ".DAT")
+    out.add("ROM/286/72.DAT")                     # Japanese armor names and icons
     out.add("/".join(CRAB_FILE))                  # (2026-11-29) the Forever crab
     return out
 
@@ -734,6 +735,18 @@ def hide_forever_in_packs(kit, game, ashita, log=print):
     return ("Forever items: %d file(s) in your texture packs covered their look; moved to backups\\hd-hidden." % moved)
 
 
+def beta_gear_steps(kit, game, log):
+    return (("Forever Beta Shirt", lambda: forever_beta_shirt(kit, game, log)),
+            ("Forever Patch", lambda: forever_patch(kit, game, log)),
+            ("Forever Track Pants", lambda: forever_jeans(kit, game, log)),
+            ("Forever Gloves", lambda: forever_gloves(kit, game, log)),
+            ("Forever Whistle", lambda: forever_whistle(kit, game, log)))
+
+
+def apply_beta_gear(kit, game, log=print):
+    return run_steps(beta_gear_steps(kit, game, log), game, log)
+
+
 def apply_all(kit, game, server, log=print, ashita=None):
     """Runs the eight steps; returns the messages. Never raises."""
     messages = []
@@ -745,22 +758,24 @@ def apply_all(kit, game, server, log=print, ashita=None):
                 log(note)
         except Exception as problem:
             log(f"Forever items: texture packs not checked ({problem}).")
-    for name, step in (("Home Points", lambda: homepoints(kit, game, server, log)),
-                       ("Crystal Boy", lambda: crystalboy(kit, game, log)),
-                       ("Experience bands", lambda: exp_bands(kit, game, log)),
-                       ("Forever Ring", lambda: forever_ring(kit, game, log)),
-                       ("Tutorial", lambda: tutorial_text(kit, game, log)),
-                       ("Forever weapons", lambda: forever_weapons(kit, game, log)),
-                       ("Item stacks", lambda: item_stacks(kit, game, server, log)),
-                       ("Forever Beta Shirt", lambda: forever_beta_shirt(kit, game, log)),
-                       ("Forever Patch", lambda: forever_patch(kit, game, log)),
-                       ("Forever Jeans", lambda: forever_jeans(kit, game, log)),
-                       ("Forever Gloves", lambda: forever_gloves(kit, game, log)),
-                       ("Forever Whistle", lambda: forever_whistle(kit, game, log)),
-                       ("Spells on squad mates", lambda: spell_targets(kit, game, log)),
-                       ("Mode titles", lambda: mode_titles(kit, game, log)),
-                       ("Mode marks", lambda: mode_marks(kit, game, log)),
-                       ("Forever Crab", lambda: forever_crab(kit, game, log))):
+    steps = (("Home Points", lambda: homepoints(kit, game, server, log)),
+             ("Crystal Boy", lambda: crystalboy(kit, game, log)),
+             ("Experience bands", lambda: exp_bands(kit, game, log)),
+             ("Forever Ring", lambda: forever_ring(kit, game, log)),
+             ("Tutorial", lambda: tutorial_text(kit, game, log)),
+             ("Forever weapons", lambda: forever_weapons(kit, game, log)),
+             ("Item stacks", lambda: item_stacks(kit, game, server, log)),
+             *beta_gear_steps(kit, game, log),
+             ("Spells on squad mates", lambda: spell_targets(kit, game, log)),
+             ("Mode titles", lambda: mode_titles(kit, game, log)),
+             ("Mode marks", lambda: mode_marks(kit, game, log)),
+             ("Forever Crab", lambda: forever_crab(kit, game, log)))
+    return messages + run_steps(steps, game, log)
+
+
+def run_steps(steps, game, log):
+    messages = []
+    for name, step in steps:
         try:
             message = step()
         except PermissionError:

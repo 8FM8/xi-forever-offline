@@ -3,7 +3,7 @@
 What it changes in the FINAL FANTASY XI folder (originals kept once in backups\\forever-beta-shirt):
   * Look: body model 399 (unused by any item) gets the Maat Unity Shirt's model with a new texture:
     "Crystal Night" recolour (royal purple cloth, gold scrollwork, black side panels), a crystal on the chest, a
-    bigger crystal on the back and FOREVER / BETA in gold on the side panels. Built from the player's own game files; no Square Enix art is stored in the kit.
+    bigger crystal on the back and a mirror-safe embroidered diamond on each side. Built from the player's own game files; no Square Enix art is stored in the kit.
   * Item: the empty armor slot 25725 in ROM\\286\\73.DAT (English armor, era pack) gets name, description, icon
     (the Maat shirt icon, recoloured) and 5 charges / 15 hours like the Chariot Band.
 The server side is modules\\custom\\lua\\forever_beta_shirt.lua + modules\\custom\\sql\\forever_beta_shirt.sql.
@@ -21,11 +21,13 @@ would read backwards on one side). Tarutaru's map is assumed from the shared lay
 """
 import argparse, hashlib, io, json, os, shutil, struct, sys
 
+import forever_gear_records as gear
+
 KIT = os.path.dirname(os.path.abspath(__file__))
 GAME_GUESSES = [r"C:\Program Files (x86)\PlayOnline\SquareEnix\FINAL FANTASY XI",
                 r"C:\Program Files\PlayOnline\SquareEnix\FINAL FANTASY XI",
                 os.path.expanduser("~/mnt/FINAL FANTASY XI")]
-VERSION = 4                       # bump when the design or encoder changes, so installs rebuild (2: own DXT3 encoder, 3: no ring, side text, 4: Fishing skill +1 in the description)
+VERSION = 5                       # bump when the design or encoder changes, so installs rebuild (2: own DXT3 encoder, 3: no ring, side text, 4: Fishing skill +1, 5: embroidered side panels)
 ITEM_ID, TEMPLATE_ID = 25725, 25738
 SRC_MODEL, NEW_MODEL = 428, 399   # Maat Unity Shirt's body model -> our model number
 ITEM_FILE, ITEM_FIRST, RS = "ROM/286/73.DAT", 23040, 0x1400
@@ -84,19 +86,18 @@ def read(p):
 
 
 def write(p, data):
-    tmp = p + ".fbs-tmp"
-    try:
-        with open(tmp, "wb") as f:
-            f.write(data)
-        os.replace(tmp, p)
-    except PermissionError:                 # a folder that lets us change files but not create them: write in place
-        if os.path.exists(tmp):
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
-        with open(p, "wb") as f:
-            f.write(data)
+    """Publish a complete model only after its replacement is ready."""
+    from pathlib import Path
+    from weapons.client_items import atomic
+    atomic(Path(p), data, sha(read(p)))
+
+
+def check_model_paths(g, mappings):
+    from collections import Counter
+    counts = Counter(file_table(g).values())
+    for race, rel in mappings.items():
+        if counts[rel] != 1:
+            raise RuntimeError(f"The model DAT for {race} is shared: {rel}")
 
 
 def keep_original(g, rel):
@@ -212,48 +213,30 @@ def crest(w, h):
     return L
 
 
-TEXT = ("FOREVER", "BETA")
-PANEL = (150, 330, 362, 540)      # the side panel in stored order on the 512x1024 textures (upright on the body)
-FONTS = [os.path.join(KIT, "assets", "forever-beta-shirt", "font.ttf"), r"C:\Windows\Fonts\georgiab.ttf",
-         r"C:\Windows\Fonts\timesbd.ttf", r"C:\Windows\Fonts\arialbd.ttf",
-         "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"]
-
-
-def side_text(out, orig, h):
-    """Gold text with a dark outline on the side panel; brightness follows the cloth's folds."""
-    from PIL import Image, ImageDraw, ImageFont, ImageFilter
-    font_path = next((f for f in FONTS if os.path.exists(f)), None)
-    x0, y0, x1, y1 = PANEL; bw, bh = x1 - x0, y1 - y0
-    pt = 80
-    while True:
-        font = ImageFont.truetype(font_path, pt) if font_path else ImageFont.load_default()
-        boxes = [font.getbbox(t, stroke_width=4) for t in TEXT]
-        ws = [b[2] - b[0] for b in boxes]; hs = [b[3] - b[1] for b in boxes]; gap = pt // 4
-        if (max(ws) <= bw - 16 and sum(hs) + gap <= bh - 30) or pt <= 12 or not font_path:
-            break
-        pt -= 2
-    fill = Image.new("L", (512, 1024), 0); edge = Image.new("L", (512, 1024), 0)
-    df, de = ImageDraw.Draw(fill), ImageDraw.Draw(edge)
-    y = y0 + (bh - (sum(hs) + gap)) // 2
-    for t, b, tw, th in zip(TEXT, boxes, ws, hs):
-        x = x0 + (bw - tw) // 2 - b[0]
-        de.text((x, y - b[1]), t, font=font, fill=255, stroke_width=4, stroke_fill=255)
-        df.text((x, y - b[1]), t, font=font, fill=255)
-        y += th + gap
-    fill = fill.filter(ImageFilter.GaussianBlur(0.5)); edge = edge.filter(ImageFilter.GaussianBlur(0.8))
-    if h != 1024:                 # Tarutaru: the same rows at 0.46 height (y_taru = 2.56 + 0.46 y)
-        def squash(m):
-            c = Image.new("L", (512, h), 0); c.paste(m.resize((512, int(1024 * 0.46)), Image.LANCZOS), (0, 3)); return c
-        fill, edge = squash(fill), squash(edge)
-    lum = orig.convert("L")
-    gold = Image.merge("RGB", [lum.point(lambda v: min(255, int(150 + v * 1.1))),
-                               lum.point(lambda v: min(255, int(115 + v * 1.0))),
-                               lum.point(lambda v: min(255, int(40 + v * 0.6)))])
-    dark = Image.new("RGB", out.size, (20, 12, 4))
-    rgb = out.convert("RGB")
-    rgb = Image.composite(dark, rgb, edge.point(lambda v: int(v * 0.9)))
-    rgb = Image.composite(gold, rgb, fill)
-    out.paste(rgb.convert("RGBA"), (0, 0))
+def side_embroidery(out, h):
+    """A mirror-safe gold braid on the side panels. Scale the stitches to Tarutaru's shorter UV."""
+    from PIL import Image, ImageDraw
+    scale = 4
+    patch = Image.new("RGBA", (120 * scale, 112 * scale))
+    pen = ImageDraw.Draw(patch)
+    def thread(points, color, width):
+        pen.line([(int(x * scale), int(y * scale)) for x, y in points],
+                 fill=color, width=width * scale, joint="curve")
+    # Two chevrons face the centre jewel. The darker under-stitch gives the gold a woven edge.
+    rows = [[(26, 36), (60, 12), (94, 36)], [(34, 40), (60, 22), (86, 40)],
+            [(26, 76), (60, 100), (94, 76)], [(34, 72), (60, 90), (86, 72)],
+            [(60, 34), (75, 56), (60, 78), (45, 56), (60, 34)]]
+    for points in rows:
+        thread(points, (58, 33, 35, 255), 5)
+        thread(points, (211, 171, 95, 255), 2)
+    for x in (28, 38, 82, 92):
+        thread([(x, 53), (x + 2, 56), (x, 59), (x - 2, 56), (x, 53)],
+               (225, 193, 126, 255), 1)
+    thread([(60, 45), (66, 56), (60, 67), (54, 56), (60, 45)], (150, 202, 225, 255), 2)
+    height = 112 if h == 1024 else round(112 * 0.46)
+    cy = 435 if h == 1024 else round(3 + 435 * 0.46)
+    patch = patch.resize((120, height), Image.Resampling.LANCZOS)
+    out.alpha_composite(patch, (196, cy - height // 2))
 
 
 def design(img):
@@ -270,8 +253,7 @@ def design(img):
     put(out, c, 0, Y(256))
     # back: the same crystal, bigger, centred on the spine (x = 511), upper back (the gold ring was taken off)
     put(out, glow(crystal_sprite(86, int(240 * sy)), 4, 0.6), w, Y(290))
-    # side panels: "FOREVER / BETA" in gold. The panel is mirrored too, so it reads normally on one side only.
-    side_text(out, img, h)
+    side_embroidery(out, h)
     a = img.getchannel("A")
     out = out.convert("RGB"); out.putalpha(a)
     return out
@@ -435,22 +417,21 @@ def save_state(st):
     os.replace(STATE + ".tmp", STATE)
 
 
-def item_ok(g):
-    data = read(gpath(g, ITEM_FILE))
-    try:
-        return strings(record(data, ITEM_ID))[0] == ITEM["name"]
-    except (ValueError, struct.error):
-        return False
+def expected_record(g):
+    raw = gear.read_slot(gpath(g, ITEM_FILE), TEMPLATE_ID, ITEM_FIRST)
+    return build_record(raw.translate(gear.DEC))
 
 
 def _apply_look(g, st, rebuild, log):
     """The shirt's look (body model 399, all races). Returns the races written."""
     done = []
     src_files, new_files = model_files(g, SRC_MODEL), model_files(g, NEW_MODEL)
+    check_model_paths(g, new_files)
     for race in RACES:
         sp, np_ = gpath(g, src_files[race]), gpath(g, new_files[race])
-        if rebuild or sha(read(np_)) != st.get("models", {}).get(race):
-            src = read(sp)
+        src = read(sp)
+        if (rebuild or sha(src) != st.get("maat", {}).get(race)
+                or sha(read(np_)) != st.get("models", {}).get(race)):
             if sha(src) != st.get("maat", {}).get(race) and st.get("maat", {}).get(race):
                 log("Forever Beta Shirt: the Maat shirt model for %s changed (game update?), rebuilding from it." % race)
             keep_original(g, new_files[race])
@@ -462,47 +443,21 @@ def _apply_look(g, st, rebuild, log):
 
 
 def apply(g, log=print, force=False):
-    """Writes only what is missing. Returns a message, or None when everything was already in place."""
-    st = load_state(); done = []; problem = None
+    changed = gear.ensure_records(g, ITEM_ID, ITEM["name"], BACKUP, expected_record(g))
+    st = load_state()
     rebuild = force or st.get("version") != VERSION
-    # (2026-11-22, Ricc, FalconX51, PTgamerguy, Egon: the shirt arrived with no name) the item entry no longer depends on
-    # the look: the look needs more of Pillow than the launcher exe of v0.1.58 carried, and a look that could not be built
-    # used to stop the item entry too
     try:
-        look_done = _apply_look(g, st, rebuild, log)
-    except PermissionError:
-        raise
-    except Exception as e:                   # the item still gets its name; the look is tried again at the next PLAY
-        look_done, problem = [], e
-        st["version"] = None                 # (so the next PLAY retries the look)
-    done += look_done
-    save_state(st)                          # models are kept even if the item file is locked (game running)
-    if rebuild or not item_ok(g):
-        path = gpath(g, ITEM_FILE)
-        keep_original(g, ITEM_FILE)
-        data = bytearray(read(path))
-        cur = record(data, ITEM_ID)
-        if strings(cur)[0] not in (".", ITEM["name"]):
-            raise RuntimeError("item slot %d is used by '%s'" % (ITEM_ID, strings(cur)[0]))
-        rec = build_record(record(data, TEMPLATE_ID))
-        i = ITEM_ID - ITEM_FIRST
-        data[i * RS:(i + 1) * RS] = rot_enc(rec)
-        try:
-            write(path, bytes(data))
-        except PermissionError:
-            raise RuntimeError("the item file is in use: close FINAL FANTASY XI and run this again")
-        if not item_ok(g):
-            raise RuntimeError("read-back check of the item failed")
-        done.append("item")
-    if problem is None:
+        models = _apply_look(g, st, rebuild, log)
+    except Exception as exc:
+        st["version"] = None
+        save_state(st)
+        return f"{ITEM['name']}: item records ready; model update incomplete ({exc})."
+    if models or rebuild:
         st["version"] = VERSION
-    save_state(st)
-    if problem is not None:
-        return "Forever Beta Shirt: item %s; its look was skipped (%s)." % (
-            "updated" if "item" in done else "in place", problem)
-    if not done:
-        return None
-    return "Forever Beta Shirt: game files updated (%s)." % ", ".join(done)
+        save_state(st)
+    changed.extend(models)
+    if changed:
+        return f"{ITEM['name']}: updated {', '.join(changed)}."
 
 
 def status(g):
@@ -510,13 +465,13 @@ def status(g):
     for race, p in model_files(g, NEW_MODEL).items():
         cur = sha(read(gpath(g, p)))
         out.append("%-9s model %-14s %s" % (race, p, "ours" if cur == st.get("models", {}).get(race) else "NOT ours"))
-    out.append("item %d in %s: %s" % (ITEM_ID, ITEM_FILE, "ours" if item_ok(g) else "missing"))
+    out.extend(gear.status(g, ITEM_ID, expected_record(g)))
     return out
 
 
 def restore(g):
-    out = []
-    rels = list(model_files(g, NEW_MODEL).values()) + [ITEM_FILE]
+    out = gear.ensure_records(g, ITEM_ID, ITEM["name"], BACKUP, restore=True)
+    rels = model_files(g, NEW_MODEL).values()
     for rel in rels:
         bk = os.path.join(BACKUP, *rel.split("/")) + ("" if rel.endswith(".DAT") else ".DAT")
         if os.path.exists(bk):

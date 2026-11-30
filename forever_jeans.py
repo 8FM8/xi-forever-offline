@@ -2,25 +2,27 @@
 sneakers built in), which stay as they were.
 
 What it changes in the FINAL FANTASY XI folder (originals kept once in backups\\forever-jeans):
-  * Look: legs model 517 (the legs of a free set; the Forever Patch uses that set's head) gets the Denim Pants' model
-    (legs model 479) with a new texture in the Forever Beta Shirt's colours: the denim turns royal purple, the
+  * Look: legs model 517 (the legs of a free set; the Forever Patch uses that set's head) gets the Track Pants model
+    (legs model 579) with a new texture in the Forever Beta Shirt's colours: the denim turns royal purple, the
     stitching turns gold, the waistband, cuffs and a side stripe turn black, and a small glowing crystal sits on each knee and on the back pocket. Built from the player's own game files; no Square Enix art is stored in the kit.
-  * Item: the empty armor slot 23868 in ROM\\286\\73.DAT gets name, description and the Denim Pants icon recoloured,
+  * Item: the empty armor slot 23868 in ROM\\286\\73.DAT gets name, description and the Track Pants icon recoloured,
     and the Warp Ring's use (one charge that never runs out, 8 seconds after equipping, 10 minutes between uses).
 The server side is modules\\custom\\lua\\forever_jeans.lua + modules\\custom\\sql\\forever_jeans.sql.
-Stats: DEF:1, Fishing skill +1. Use: Warp (to your home point), like the Warp Ring.
+Stats: DEF:1, Fishing skill +2. Use: Warp (to your home point), like the Warp Ring.
 
     python forever_jeans.py status | apply | restore | preview | server   (server: the item's rows into the running database)
     preview writes logs\\forever-jeans\\<race>_before.png and <race>_after.png (changes nothing).
 """
 import argparse, json, os, shutil, struct, sys
 
+import forever_gear_records as gear
+
 KIT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, KIT)
 import forever_beta_shirt as fbs                     # shared: game files, DXT3 encoder, item record helpers
 
-VERSION = 4                       # bump when the design changes, so installs rebuild (2: black accents, 3: Track Pants,
-                                  # 4: only the shorts texture is ours; legs, socks and Mithra's skin stay the game's)
+VERSION = 5                       # bump when the design changes, so installs rebuild (2: black accents, 3: Track Pants,
+                                  # 4: leave legs and socks alone; 5: dye the Mithra donor's opaque knit panels)
 ITEM_ID = 23868
 TEMPLATES = [(27325, "Track Pants"), (25911, "Denim Pants")]   # the first one the item file holds (its icon, and the
                                   # client then knows the feet slot is blocked); the Denim Pants are sure to be there
@@ -35,7 +37,7 @@ ITEM = {
     "name": "Forever Track Pants", "log": "pair of Forever Track Pants", "plural": "pairs of Forever Track Pants",
     "desc": "DEF:1 Fishing skill +2\nCannot equip footgear\nEnchantment: Teleport (Home Point)",
     "flags": 0xFC40,              # as the shirt: CanUse + CanEquip, NoAuction, NoSale, NoDelivery, Ex, Rare
-    "targets": 1, "charges": 1, "cast": 8, "delay": 8, "recast": 600,     # the Warp Ring's
+    "targets": 1, "charges": 1, "cast": 32, "delay": 8, "recast": 600,     # the Warp Ring's
 }
 
 def file_id(r, model):
@@ -177,15 +179,49 @@ def textures(d):
     return out
 
 
-# (2026-11-27, Rysan and other Mithra players: skin showed through the socks in stripes on a Mithra) Only the shorts
-# texture (<race>_l) is ours. The legs and socks texture (<race>_f) and Mithra's own texture (mt_l: skin with see-through
-# levels, the only one that has them) stay exactly the game's: a Mithra's shorts and socks are drawn with the Hume
-# female's textures by name, and re-encoding those (and the crystals put on them) showed up as streaks on her legs.
-KEEP = ("mt_l",)
-
-
 def ours(name):
-    return name.endswith("_l") and name not in KEEP
+    return name.endswith("_l") and name != "mt_l"
+
+
+def mithra_fabric(raw, w, h):
+    """Dye only the opaque dark knit on the mt_l415b atlas; preserve all other DXT3 blocks."""
+    if (w, h) != (256, 512):
+        raise ValueError("Unrecognized mt_l415b atlas dimensions")
+    source = Image.frombytes("RGBA", (w, h), raw, "bcn", (2,))
+    encoded = bytearray(raw)
+    # UV windows wholly within the two upper knit panels and the lower knit panel.
+    # The central tan texture, metallic edges and transparent texels sit outside these stitches.
+    for left, top, right, bottom in ((0, 0, 48, 28), (208, 0, 256, 24), (192, 428, 256, 500)):
+        for y in range(top, bottom, 4):
+            for x in range(left, right, 4):
+                tile = source.crop((x, y, x+4, y+4))
+                if any(a != 255 or max(r, g, b) > 90 or max(r, g, b)-min(r, g, b) > 35
+                       for r, g, b, a in tile.getdata()):
+                    continue
+                colors = []
+                for i, (r, g, b, a) in enumerate(tile.getdata()):
+                    shade = (r + 2*g + b) // 4
+                    u, v = x + i % 4, y + i // 4
+                    # A double row of narrow gold stitches in the lower fabric panel.
+                    diamond = abs(u-224) + abs(v-464)
+                    if diamond in (11, 12, 16, 17):
+                        dye = (150+shade, 109+shade, 52+shade//2)
+                    elif abs(u-224)*2 + abs(v-464) <= 5:
+                        dye = (100+shade, 159+shade, 188+shade//2)
+                    else:
+                        dye = (26+shade, 12+shade//2, 44+shade)
+                    # Fade the dye into the knit before its seam meets the adjacent leather.
+                    edge = min(u-left, right-1-u, v-top, bottom-1-v)
+                    mix = min(1.0, max(0.0, (edge-3)/9))
+                    original = (r, g, b)
+                    colors.append(tuple(round(c+(t-c)*mix) for c, t in zip(original, dye)) + (a,))
+                tile.putdata(colors)
+                pos = ((y//4)*(w//4) + x//4) * 16
+                encoded[pos+8:pos+16] = fbs.dxt3_encode(tile)[8:16]
+    result = bytes(encoded)
+    if result == raw:
+        raise ValueError("Mithra garment panels did not match the source texture")
+    return result
 
 
 def build_model(src, race):
@@ -193,17 +229,27 @@ def build_model(src, race):
     before, after = [], []
     for off, w, h in textures(src):
         name = bytes(src[off - 85:off - 81]).decode("latin-1")
-        if not ours(name):
+        material = src[off-68:off-52]
+        fabric_atlas = race == "Mithra" and material == b"tim     mt_l415b"
+        mithra_shorts = race == "Mithra" and material == b"tim     mt_l515 "
+        if not (ours(name) or fabric_atlas or mithra_shorts):
             continue
         n = w * h
-        img = Image.frombytes("RGBA", (w, h), bytes(src[off:off + n]), "bcn", (2,))
-        new = design(img, race)
-        enc = fbs.dxt3_encode(new)
+        raw = bytes(src[off:off+n])
+        img = Image.frombytes("RGBA", (w, h), raw, "bcn", (2,))
+        if fabric_atlas:
+            enc = mithra_fabric(raw, w, h)
+            new = Image.frombytes("RGBA", (w, h), enc, "bcn", (2,))
+        else:
+            new = design(img, race)
+            enc = fbs.dxt3_encode(new)
         if len(enc) != n:
             raise RuntimeError("texture encoder size mismatch (%d of %d bytes)" % (len(enc), n))
         fbs.check_encoding(enc, new)
         d[off:off + n] = enc
         before.append(img); after.append(new)
+    if not after:
+        raise ValueError(f"No supported garment texture for {race}")
     return bytes(d), before, after
 
 
@@ -220,18 +266,6 @@ def icon_recolor(block):
             continue
         block[pal_at + i * 4:pal_at + i * 4 + 3] = bytes((b, g, r))
     return bytes(block)
-
-
-def template(data):
-    """The first of TEMPLATES that the item file holds, as (id, record)."""
-    for tid, name in TEMPLATES:
-        try:
-            rec = record(data, tid)
-            if struct.unpack_from("<I", rec, 0)[0] == tid and fbs.strings(rec)[0] == name:
-                return tid, rec
-        except (RuntimeError, ValueError, struct.error):
-            pass
-    raise RuntimeError("neither the Track Pants nor the Denim Pants record is where expected")
 
 
 def build_record(template):
@@ -263,14 +297,6 @@ def build_record(template):
     return bytes(rec)
 
 
-def record(data, item_id):
-    i = item_id - ITEM_FIRST
-    if i < 0 or (i + 1) * RS > len(data):
-        raise RuntimeError("item %d is not in %s" % (item_id, ITEM_FILE))
-    return bytearray(fbs.rot_dec(data[i * RS:(i + 1) * RS]))
-
-
-# ------------------------------------------------------------------ apply / status / restore
 def load_state():
     try:
         with open(STATE, encoding="utf-8") as f:
@@ -286,22 +312,26 @@ def save_state(st):
     os.replace(STATE + ".tmp", STATE)
 
 
-def item_ok(g):
-    try:
-        return fbs.strings(record(fbs.read(fbs.gpath(g, ITEM_FILE)), ITEM_ID))[0] == ITEM["name"]
-    except (ValueError, struct.error, RuntimeError):
-        return False
+def expected_record(g):
+    for tid, donor in TEMPLATES:
+        try:
+            raw = gear.read_slot(fbs.gpath(g, ITEM_FILE), tid, ITEM_FIRST)
+            if gear.item_name(raw, "EN") == donor:
+                return build_record(raw.translate(gear.DEC))
+        except ValueError:
+            continue
+    raise ValueError("Track Pants and Denim Pants donor records are unavailable")
 
 
 def _apply_look(g, st, rebuild, log):
     done = []
     src_files, new_files = model_files(g, SRC_MODEL), model_files(g, NEW_MODEL)
+    fbs.check_model_paths(g, new_files)
     for race in RACES:
-        if shared_with(g, new_files[race]) != 1:
-            raise RuntimeError("legs model %d's file for %s is shared with other models; not changed" % (NEW_MODEL, race))
         sp, np_ = fbs.gpath(g, src_files[race]), fbs.gpath(g, new_files[race])
-        if rebuild or fbs.sha(fbs.read(np_)) != st.get("models", {}).get(race):
-            src = fbs.read(sp)
+        src = fbs.read(sp)
+        if (rebuild or fbs.sha(src) != st.get("denim", {}).get(race)
+                or fbs.sha(fbs.read(np_)) != st.get("models", {}).get(race)):
             keep_original(g, new_files[race])
             data, _, _ = build_model(src, race)
             fbs.write(np_, data)
@@ -311,56 +341,26 @@ def _apply_look(g, st, rebuild, log):
 
 
 def apply(g, log=print, force=False):
-    """Writes only what is missing. Returns a message, or None when everything was already in place."""
-    st = load_state(); done = []; problem = None
+    changed = gear.ensure_records(g, ITEM_ID, ITEM["name"], BACKUP, expected_record(g))
+    st = load_state()
     rebuild = force or st.get("version") != VERSION
     try:
-        done += _apply_look(g, st, rebuild, log)
-    except PermissionError:
-        raise
-    except Exception as e:                   # the item still gets its name; the look is tried again at the next PLAY
-        problem = e; st["version"] = None
-    save_state(st)
-    if rebuild or not item_ok(g):
-        path = fbs.gpath(g, ITEM_FILE)
-        keep_original(g, ITEM_FILE)
-        data = bytearray(fbs.read(path))
-        cur = record(data, ITEM_ID)
-        if fbs.strings(cur)[0] not in (".", ITEM["name"]):
-            raise RuntimeError("item slot %d is used by '%s'" % (ITEM_ID, fbs.strings(cur)[0]))
-        rec = build_record(template(data)[1])
-        i = ITEM_ID - ITEM_FIRST
-        data[i * RS:(i + 1) * RS] = fbs.rot_enc(rec)
-        try:
-            fbs.write(path, bytes(data))
-        except PermissionError:
-            raise RuntimeError("the item file is in use: close FINAL FANTASY XI and run this again")
-        if not item_ok(g):
-            raise RuntimeError("read-back check of the item failed")
-        done.append("item")
-    if problem is None:
+        models = _apply_look(g, st, rebuild, log)
+    except Exception as exc:
+        st["version"] = None
+        save_state(st)
+        return f"{ITEM['name']}: item records ready; model update incomplete ({exc})."
+    if models or rebuild:
         st["version"] = VERSION
-    save_state(st)
-    if problem is not None:
-        return "Forever Track Pants: item %s; their look was skipped (%s)." % ("updated" if "item" in done else "in place", problem)
-    if not done:
-        return None
-    return "Forever Track Pants: game files updated (%s)." % ", ".join(done)
+        save_state(st)
+    changed.extend(models)
+    if changed:
+        return f"{ITEM['name']}: updated {', '.join(changed)}."
 
 
 def status(g):
-    st = load_state(); out = []
-    data = fbs.read(fbs.gpath(g, ITEM_FILE))
-    try:
-        tid, rec = template(data)
-        out.append("item record made from %d: %s" % (tid, fbs.strings(rec)[0]))
-    except Exception as e:
-        out.append("template: NOT FOUND (%s)" % e)
-    try:
-        out.append("item slot %d: '%s' (%s)" % (ITEM_ID, fbs.strings(record(data, ITEM_ID))[0],
-                                                 "ours" if item_ok(g) else "free" if fbs.strings(record(data, ITEM_ID))[0] == "." else "USED BY ANOTHER ITEM"))
-    except Exception as e:
-        out.append("item slot %d: unreadable (%s)" % (ITEM_ID, e))
+    st = load_state()
+    out = gear.status(g, ITEM_ID, expected_record(g))
     src = model_files(g, SRC_MODEL)
     for race, p in model_files(g, NEW_MODEL).items():
         cur = fbs.sha(fbs.read(fbs.gpath(g, p)))
@@ -373,17 +373,11 @@ def status(g):
 
 def restore(g):
     """Puts back the model files. The item file is shared with the shirt and the patch, so only our record is blanked."""
-    out = []
+    out = gear.ensure_records(g, ITEM_ID, ITEM["name"], BACKUP, restore=True)
     for rel in model_files(g, NEW_MODEL).values():
         bk = os.path.join(BACKUP, *rel.split("/")) + ".DAT"
         if os.path.exists(bk):
             shutil.copy2(bk, fbs.gpath(g, rel)); out.append("restored " + rel)
-    bk = os.path.join(BACKUP, *ITEM_FILE.split("/"))
-    if os.path.exists(bk):
-        orig = fbs.read(bk); path = fbs.gpath(g, ITEM_FILE); data = bytearray(fbs.read(path))
-        i = ITEM_ID - ITEM_FIRST
-        data[i * RS:(i + 1) * RS] = orig[i * RS:(i + 1) * RS]
-        fbs.write(path, bytes(data)); out.append("item %d blanked" % ITEM_ID)
     if os.path.exists(STATE):
         os.replace(STATE, STATE + ".restored")
     return out

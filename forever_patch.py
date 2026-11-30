@@ -13,6 +13,8 @@ Not yet checked in game (2026-11-25): where the texture's parts land on the head
 """
 import argparse, json, os, shutil, struct, sys
 
+import forever_gear_records as gear
+
 KIT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, KIT)
 import forever_beta_shirt as fbs                     # shared: game files, DXT3 encoder, item record helpers
@@ -129,7 +131,7 @@ def strap_text(out, orig, segments):
     for text, (x0, y0, x1, y1) in segments:
         pt = 30
         while pt > 7:
-            font = ImageFont.truetype(font_path, pt)
+            font = ImageFont.truetype(font_path, pt) if font_path else ImageFont.load_default()
             b = font.getbbox(text, stroke_width=2)
             if b[2] - b[0] <= x1 - x0 - 4 and b[3] - b[1] <= y1 - y0 - 2:
                 break
@@ -277,20 +279,20 @@ def save_state(st):
     os.replace(STATE + ".tmp", STATE)
 
 
-def item_ok(g):
-    try:
-        return fbs.strings(record(fbs.read(fbs.gpath(g, ITEM_FILE)), ITEM_ID, ITEM_FIRST))[0] == ITEM["name"]
-    except (ValueError, struct.error):
-        return False
+def expected_record(g):
+    raw = gear.read_slot(fbs.gpath(g, TEMPLATE_FILE), TEMPLATE_ID, TEMPLATE_FIRST)
+    return build_record(raw.translate(gear.DEC))
 
 
 def _apply_look(g, st, rebuild, log):
     done = []
     new_files = model_files(g)
+    fbs.check_model_paths(g, new_files)
     for race in RACES:
         sp, np_ = fbs.gpath(g, SRC_FILES[race]), fbs.gpath(g, new_files[race])
-        if rebuild or fbs.sha(fbs.read(np_)) != st.get("models", {}).get(race):
-            src = fbs.read(sp)
+        src = fbs.read(sp)
+        if (rebuild or fbs.sha(src) != st.get("eyepatch", {}).get(race)
+                or fbs.sha(fbs.read(np_)) != st.get("models", {}).get(race)):
             keep_original(g, new_files[race])
             data, _ = build_model(src, race)
             fbs.write(np_, data)
@@ -300,41 +302,21 @@ def _apply_look(g, st, rebuild, log):
 
 
 def apply(g, log=print, force=False):
-    """Writes only what is missing. Returns a message, or None when everything was already in place."""
-    st = load_state(); done = []; problem = None
+    changed = gear.ensure_records(g, ITEM_ID, ITEM["name"], BACKUP, expected_record(g))
+    st = load_state()
     rebuild = force or st.get("version") != VERSION
     try:
-        done += _apply_look(g, st, rebuild, log)
-    except PermissionError:
-        raise
-    except Exception as e:                   # the item still gets its name; the look is tried again at the next PLAY
-        problem = e; st["version"] = None
-    save_state(st)
-    if rebuild or not item_ok(g):
-        path = fbs.gpath(g, ITEM_FILE)
-        keep_original(g, ITEM_FILE)
-        data = bytearray(fbs.read(path))
-        cur = record(data, ITEM_ID, ITEM_FIRST)
-        if fbs.strings(cur)[0] not in (".", ITEM["name"]):
-            raise RuntimeError("item slot %d is used by '%s'" % (ITEM_ID, fbs.strings(cur)[0]))
-        rec = build_record(record(fbs.read(fbs.gpath(g, TEMPLATE_FILE)), TEMPLATE_ID, TEMPLATE_FIRST))
-        i = ITEM_ID - ITEM_FIRST
-        data[i * RS:(i + 1) * RS] = fbs.rot_enc(rec)
-        try:
-            fbs.write(path, bytes(data))
-        except PermissionError:
-            raise RuntimeError("the item file is in use: close FINAL FANTASY XI and run this again")
-        if not item_ok(g):
-            raise RuntimeError("read-back check of the item failed")
-        done.append("item")
-    if problem is None:
+        models = _apply_look(g, st, rebuild, log)
+    except Exception as exc:
+        st["version"] = None
+        save_state(st)
+        return f"{ITEM['name']}: item records ready; model update incomplete ({exc})."
+    if models or rebuild:
         st["version"] = VERSION
-    save_state(st)
-    if problem is not None:
-        return "Forever Patch: item %s; its look was skipped (%s)." % ("updated" if "item" in done else "in place", problem)
-    if not done:
-        return None
-    return "Forever Patch: game files updated (%s)." % ", ".join(done)
+        save_state(st)
+    changed.extend(models)
+    if changed:
+        return f"{ITEM['name']}: updated {', '.join(changed)}."
 
 
 def status(g):
@@ -342,23 +324,17 @@ def status(g):
     for race, p in model_files(g).items():
         cur = fbs.sha(fbs.read(fbs.gpath(g, p)))
         out.append("%-9s model %-14s %s" % (race, p, "ours" if cur == st.get("models", {}).get(race) else "NOT ours"))
-    out.append("item %d in %s: %s" % (ITEM_ID, ITEM_FILE, "ours" if item_ok(g) else "missing"))
+    out.extend(gear.status(g, ITEM_ID, expected_record(g)))
     return out
 
 
 def restore(g):
     """Puts back the model files. The item file is shared with the shirt, so only our record is blanked."""
-    out = []
+    out = gear.ensure_records(g, ITEM_ID, ITEM["name"], BACKUP, restore=True)
     for rel in model_files(g).values():
         bk = os.path.join(BACKUP, *rel.split("/")) + ".DAT"
         if os.path.exists(bk):
             shutil.copy2(bk, fbs.gpath(g, rel)); out.append("restored " + rel)
-    bk = os.path.join(BACKUP, *ITEM_FILE.split("/"))
-    if os.path.exists(bk):
-        orig = fbs.read(bk); path = fbs.gpath(g, ITEM_FILE); data = bytearray(fbs.read(path))
-        i = ITEM_ID - ITEM_FIRST
-        data[i * RS:(i + 1) * RS] = orig[i * RS:(i + 1) * RS]
-        fbs.write(path, bytes(data)); out.append("item %d blanked" % ITEM_ID)
     if os.path.exists(STATE):
         os.replace(STATE, STATE + ".restored")
     return out
