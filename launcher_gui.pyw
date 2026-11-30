@@ -5244,6 +5244,11 @@ class App(tk.Tk):
             except Exception as e:
                 self.say(f"Co-op: could not set up hosting ({e}) - starting as a private world.")
 
+        try:                               # (2026-11-30, Billy, Kroked) files an older server version left behind
+            import launcher_update
+            launcher_update.remove_stale(cfg["server_dir"], log=self.say)
+        except Exception:
+            pass
         self.say("Applying your rates...")
         try:
             if float(self.rates.get("map.EXP_RATE", 1) or 0) <= 0:

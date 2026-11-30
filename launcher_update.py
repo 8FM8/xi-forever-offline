@@ -297,6 +297,79 @@ def _unpack(zip_path, dest, keep=(), log=print, running_exe=None):
     return count
 
 
+# (2026-11-30, Billy, Kroked: new hardcore and Randomized characters stayed WAR 1) An update only adds and replaces files,
+# so a file the server no longer has stays behind. Phoenix replaced five scripts/enum files with generated ones
+# (*.codegen.lua) between v0.4.1 and v0.4.3; the old inventory_location.lua still loads after the new one and puts the old
+# names back into xi.inv (MOGSATCHEL for MOG_SATCHEL...), which broke the log-in and server-start steps. These are every
+# file a server release ever had and later lost; any of them can be on an install that has been updated for a while.
+STALE_SERVER_FILES = (
+    "scripts/enum/inventory_location.lua",
+    "scripts/enum/mount.lua",
+    "scripts/enum/target_type.lua",
+    "scripts/enum/title.lua",
+    "scripts/enum/trait.lua",
+    "modules/era/lua/globals/homepoint.lua",
+    "modules/custom/lua/crowds_chat_ai.lua",
+    "sql/traits.sql",
+)
+# folders whose every .lua file the server loads: a .lua there that the release does not have is left from an older one
+LOADED_WHOLE = ("scripts/enum/", "scripts/commands/", "modules/era/", "modules/phoenix/")
+
+
+def _archive_names(path):
+    """The files in a release archive, as paths inside its single top folder."""
+    names = set()
+    if path.lower().endswith(".zip"):
+        with zipfile.ZipFile(path) as archive:
+            items = [i.filename for i in archive.infolist() if not i.is_dir()]
+    else:
+        import tarfile
+        with tarfile.open(path, "r:*") as archive:
+            items = [m.name for m in archive if m.isfile()]
+    for name in items:
+        rest = name.partition("/")[2]
+        if rest:
+            names.add(rest)
+    return names
+
+
+def remove_stale(server, log=print, release_names=None):
+    """Moves files an older server release left behind into server/backups/removed-files (nothing is deleted).
+    Always the known ones (STALE_SERVER_FILES); with release_names (the new release's files) also any .lua in a folder
+    the server loads whole that the release does not have. Returns the paths moved."""
+    if not server or not os.path.isdir(os.path.join(server, "scripts")):
+        return []
+    stale = set(STALE_SERVER_FILES)
+    if release_names:
+        release_names = set(release_names)
+        for folder in LOADED_WHOLE:
+            root = os.path.join(server, *folder.strip("/").split("/"))
+            for dirpath, dirs, files in os.walk(root):
+                dirs[:] = [d for d in dirs if d not in ("tests", "backups") and not d.startswith(".")]
+                for name in files:
+                    if name.endswith(".lua"):
+                        rel = os.path.relpath(os.path.join(dirpath, name), server).replace(os.sep, "/")
+                        if rel not in release_names:
+                            stale.add(rel)
+    moved = []
+    for rel in sorted(stale):
+        path = os.path.join(server, *rel.split("/"))
+        if not os.path.isfile(path):
+            continue
+        target = os.path.join(server, "backups", "removed-files", *rel.split("/"))
+        try:
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            if os.path.exists(target):
+                os.remove(target)
+            os.replace(path, target)
+            moved.append(rel)
+        except OSError as problem:
+            log(f"Could not move an old server file out of the way ({rel}): {problem}")
+    if moved:
+        log(f"Moved {len(moved)} file(s) an older server version left behind to backups\\removed-files: " + ", ".join(moved))
+    return moved
+
+
 def cleanup_old_exes(kit):
     """Deletes the launcher copies an update moved aside (XI Forever Offline.old.exe, .old-<time>.exe). Called when the
     launcher starts (the old one has closed by then) and before an update. One still running is left for next time."""
@@ -399,6 +472,10 @@ def update_server(kit, cfg, release, fetch, log=print, run=None, connect=None):
     if result.returncode != 0:
         raise RuntimeError("Could not save the database, so nothing was changed: " + (result.stderr or "")[-300:])
     _unpack(path, server, keep=("settings/network.lua",), log=log)
+    try:                                   # (2026-11-30) files the new release no longer has (see STALE_SERVER_FILES)
+        remove_stale(server, log=log, release_names=_archive_names(path))
+    except Exception as problem:
+        log(f"Could not check for old server files ({problem}).")
     update_database(cfg, server, log=log, run=run, connect=connect)
     log(f"Server updated to {release.get('tag_name')}. Your database from before is in {dump}.")
     try:
