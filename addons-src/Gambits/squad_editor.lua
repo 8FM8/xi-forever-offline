@@ -92,8 +92,8 @@ M.say = say
 
 -- ---------------------------------------------------------------- rule codec (the same as gambits_squad.lua)
 -- (F10, server version 12) burstcap = a magic burst of at most tier <name> (1-6)
-local KIND_CODE = { family = 'f', ja = 'j', spell = 's', ranged = 'r', nuke = 'n', burst = 'b', burstcap = 'c' }
-local CODE_KIND = { f = 'family', j = 'ja', s = 'spell', r = 'ranged', n = 'nuke', b = 'burst', c = 'burstcap' }
+local KIND_CODE = { family = 'f', ja = 'j', spell = 's', ranged = 'r', nuke = 'n', burst = 'b', burstcap = 'c', gaweak = 'g' }
+local CODE_KIND = { f = 'family', j = 'ja', s = 'spell', r = 'ranged', n = 'nuke', b = 'burst', c = 'burstcap', g = 'gaweak' }
 M.NAMED_KINDS   = { family = true, ja = true, spell = true, burstcap = true } -- kinds with a name (ranged, nuke, burst have none)
 M.MIN_SERVER    = 3                                             -- the wire format this editor writes (gambits_squad.lua)
 
@@ -106,7 +106,7 @@ M.SUBJECT_SUFFIX = { SELF = 'S', ENEMY = 'E' }
 M.SUFFIX_SUBJECT = { S = 'SELF', E = 'ENEMY' }
 -- conditions that do not read a subject (the same list as squad_rulesets.lua R.SUBJECTLESS)
 M.SUBJECTLESS = { ALWAYS = true, RANDOM = true, TIMER = true, PARTY_COUNT = true, ENEMY_COUNT = true, ENEMY_FAMILY = true,
-                  PT_HAS_TANK = true, NOT_PT_HAS_TANK = true, JA_ON_COOLDOWN = true }
+                  PT_HAS_TANK = true, NOT_PT_HAS_TANK = true, JA_ON_COOLDOWN = true, ENEMY_ECOSYSTEM = true, OUT_OF_COMBAT = true }
 
 -- the conditions of a row in order: { { cond, arg, of }, ... } (slots after an empty one are not read)
 function M.cond_pairs(r)
@@ -568,6 +568,13 @@ M.FAMILY_ORDER = {
     'EFT', 'ADAMANTOISE', 'BUGARD', 'MANDRAGORA', 'FUNGUAR', 'SAPLING', 'TREANT', 'CACTAUR', 'MORBOL', 'DRAGON', 'WYVERN',
     'HYDRA', 'PUK', 'ELEMENTAL', 'HIPPOGRYPH',
 }
+-- (2026-11-29, catm "jmfso") ENEMY_ECOSYSTEM "UNDEAD": the ecosystems (xi.ecosystem names) offered
+M.ECOSYSTEM_ORDER = {
+    'UNDEAD', 'ARCANA', 'DEMON', 'DRAGON', 'BEASTMEN', 'BEAST', 'BIRD', 'AQUAN', 'AMORPH', 'LIZARD', 'PLANTOID', 'VERMIN',
+    'ELEMENTAL', 'EMPTY', 'LUMINIAN', 'LUMINION', 'HUMANOID', 'ARCHAIC_MACHINE', 'VORAGEAN',
+} -- (data/ecosystems.yaml; the server refuses a name its xi.ecosystem does not have)
+-- PARTY_COUNT "AT_LEAST.3.HPLT40": members below 40% HP (the server's "pchp" word)
+M.PCOUNT_HP = 'HPLT'
 M.COUNT_CMPS = { 'AT_LEAST', 'EXACTLY', 'AT_MOST', 'MORE_THAN', 'FEWER_THAN' }
 M.COUNT_CMP_LABEL = { AT_LEAST = 'at least', EXACTLY = 'exactly', AT_MOST = 'at most', MORE_THAN = 'more than', FEWER_THAN = 'fewer than' }
 M.COUNT_CMP_SHORT = { AT_LEAST = '>= ', EXACTLY = '= ', AT_MOST = '<= ', MORE_THAN = '> ', FEWER_THAN = '< ' }
@@ -606,12 +613,17 @@ end
 function M.count_problem(kind, arg)
     if kind == 'y' then
         return string.match(tostring(arg or ''), '^[A-Z][A-Z0-9_]*$') == nil and 'needs a monster family' or nil
+    elseif kind == 'o' then
+        return string.match(tostring(arg or ''), '^[A-Z][A-Z0-9_]*$') == nil and 'needs an ecosystem' or nil
     elseif kind == 'p' then
         local cmp, n, status = M.pcount_parse(arg)
+        local hp = status and tonumber(string.match(status, '^' .. M.PCOUNT_HP .. '(%d+)$'))
         if cmp == nil then
             return 'needs a comparison and a number'
         elseif n > M.PARTY_COUNT_MAX then
             return string.format('needs a number 0-%d', M.PARTY_COUNT_MAX)
+        elseif hp ~= nil and (hp < 1 or hp > 99) then
+            return 'the HP must be 1-99%'
         elseif status ~= nil and status ~= 'ASLEEP' and not string.match(status, '^[A-Z][A-Z0-9_]*$') then
             return 'needs a status effect'
         end
@@ -633,7 +645,7 @@ end
 
 -- "Party members asleep: at least 2", "Enemies above 30% HP within 10 yalms of the enemy: at least 3", "Enemy is a Goblin"
 function M.count_text(id, arg)
-    if id == 'ENEMY_FAMILY' then
+    if id == 'ENEMY_FAMILY' or id == 'ENEMY_ECOSYSTEM' then
         return 'Enemy is ' .. (arg and arg ~= '' and M.pretty(arg) or '?')
     elseif id == 'PARTY_COUNT' then
         local cmp, n, status = M.pcount_parse(arg)
@@ -641,8 +653,9 @@ function M.count_text(id, arg)
             return 'Party members: ?'
         end
 
-        return string.format('Party members%s: %s %d', status == 'ASLEEP' and ' asleep' or (status and (' with ' .. M.pretty(status)) or ''),
-            M.COUNT_CMP_LABEL[cmp], n)
+        local hp = status and string.match(status, '^' .. M.PCOUNT_HP .. '(%d+)$')
+        return string.format('Party members%s: %s %d', hp and string.format(' below %s%% HP', hp)
+            or (status == 'ASLEEP' and ' asleep' or (status and (' with ' .. M.pretty(status)) or '')), M.COUNT_CMP_LABEL[cmp], n)
     elseif id == 'ENEMY_COUNT' then
         local cmp, n, hp, radius = M.ecount_parse(arg)
         if cmp == nil then
@@ -657,11 +670,12 @@ function M.count_text(id, arg)
 end
 
 function M.count_short(id, arg)
-    if id == 'ENEMY_FAMILY' then
+    if id == 'ENEMY_FAMILY' or id == 'ENEMY_ECOSYSTEM' then
         return (arg and arg ~= '' and M.pretty(arg) or '?')
     elseif id == 'PARTY_COUNT' then
         local cmp, n, status = M.pcount_parse(arg)
-        return string.format('%s %s%s', status == 'ASLEEP' and 'Asleep' or (status and M.pretty(status) or 'Members'),
+        local hp = status and string.match(status, '^' .. M.PCOUNT_HP .. '(%d+)$')
+        return string.format('%s %s%s', hp and ('HP<' .. hp .. '%') or (status == 'ASLEEP' and 'Asleep' or (status and M.pretty(status) or 'Members')),
             cmp and M.COUNT_CMP_SHORT[cmp] or '? ', tostring(n or '?'))
     elseif id == 'ENEMY_COUNT' then
         local cmp, n, hp = M.ecount_parse(arg)
@@ -798,7 +812,7 @@ function M.check_draft(d, cat)
                 if why then
                     return string.format('rule %d: %s %s', i, M.cond_label(pair[1]), why)
                 end
-            elseif c and (c.kind == 'y' or c.kind == 'p' or c.kind == 'q') then
+            elseif c and (c.kind == 'y' or c.kind == 'p' or c.kind == 'q' or c.kind == 'o') then
                 local why = M.count_problem(c.kind, pair[2]) -- (F1/F2, server version 11)
                 if why then
                     return string.format('rule %d: %s %s', i, M.cond_label(pair[1]), why)
@@ -1245,7 +1259,8 @@ M.CAT_KINDS  = { 't', 'c', 'f', 'j', 's' }
 M.CATM_KINDS = { 't', 'c', 'f', 'j', 's', 'u' } -- (version 4, one mate's catalog: u = allowed by job and level, not confirmed)
 local CAT_ENTRY = {
     t = '^[A-Z][A-Z_]*$',
-    c = '^[A-Z][A-Z0-9_]*:[nrejmypq][:%d]*$', -- (j: a job ability argument, server version 5 when asked for with catm "j";
+    c = '^[A-Z][A-Z0-9_]*:[nrejmypqo][:%d]*$', -- (o: an ecosystem, catm "jmfso", 2026-11-29;
+                                           --  j: a job ability argument, server version 5 when asked for with catm "j";
                                            --  m: a modifier and a number, MOD_LT, server version 6 with catm "jm";
                                            --  y / p / q: an enemy family, a party count, an enemy count, server version 11
                                            --  with catm "jmf")
@@ -1379,7 +1394,10 @@ function M.load_catalog_for(m)
     -- (version 11, community feedback) "jmf": enemy family and count arguments too (ENEMY_FAMILY, PARTY_COUNT, ENEMY_COUNT)
     -- (version 12, F20/F21) "jmfs": the long rule form too (ERASABLE, the target ENEMY_ADD)
     local words = { 'catm', tostring(m.slot) }
-    if (S.server.version or 0) >= M.F22_SERVER then
+    -- (2026-11-29) "jmfso": the ecosystem argument too (ENEMY_ECOSYSTEM), with the server's "ecosys" word
+    if (S.server.version or 0) >= M.F22_SERVER and M.cap('ecosys') then
+        words[3] = 'jmfso'
+    elseif (S.server.version or 0) >= M.F22_SERVER then
         words[3] = 'jmfs'
     elseif (S.server.version or 0) >= M.COUNT_SERVER then
         words[3] = 'jmf'
@@ -3273,7 +3291,10 @@ M.TARGET_HELP = {
         .. 'E.g. "MP below 50 %" -> Aspir the enemy, or "HP below 50 %" -> Drain the enemy.',
     ENEMY_ADD = 'The nearest add: a monster fighting the party that is not the party\'s current target, awake (no Sleep, Sleep II '
         .. 'or Lullaby), within the spell\'s reach. One mate at a time takes an add; after 3 resists in a minute it is left '
-        .. 'alone for 30 s. For Sleep, Sleep II, Foe Lullaby and Foe Lullaby II.',
+        .. 'alone for 30 s. For Sleep, Sleep II, Foe Lullaby and Foe Lullaby II.'
+        .. '\n\nJob abilities (Provoke, Flash ...) go to the add too, within the ability\'s reach; Provoke and Animated Flourish '
+        .. 'also take an add that is asleep. In conditions, "Target" means the add and "Enemy" the mate\'s main target '
+        .. '(e.g. Aggro "does not have it" on the Target: the add is not on the mate).',
 }
 -- (role clarity) the four role targets are Gambits Party Roles, never the Squad menu's Role. Text only: who a target
 -- means is unchanged (the server's party roles decide).
@@ -3287,11 +3308,14 @@ end
 M.DEFAULT_RULES_HELP = 'Default job rules: the job\'s built-in rules, filtered by the Squad Role and Mode (Squad menu; '
     .. 'e.g. Damage cures only below 30% HP). An assigned Rule Set replaces them and is not filtered.'
 M.KIND_LABELS   = { family = 'Best of Family', spell = 'Specific Spell', ja = 'Job Ability', ranged = 'Ranged attack',
-                    nuke = 'Best nuke (weakness)', burst = 'Magic burst', burstcap = 'Magic burst (max tier)' }
+                    nuke = 'Best nuke (weakness)', burst = 'Magic burst', burstcap = 'Magic burst (max tier)',
+                    gaweak = 'Best -ga nuke (weakness)' }
 -- (job expansion) offered for new rules: ranged (RNG/COR), nuke (the best nuke for the enemy's weakness) and burst (the
 -- best spell for the open magic burst window) too. (F10) burstcap only with the server update (M.f22_ready).
-M.NEW_KINDS     = { 'family', 'spell', 'ja', 'ranged', 'nuke', 'burst', 'burstcap' }
+-- (2026-11-29) gaweak only when the server says "gaweak" (M.cap)
+M.NEW_KINDS     = { 'family', 'spell', 'ja', 'ranged', 'nuke', 'gaweak', 'burst', 'burstcap' }
 M.LATE_KINDS    = { burstcap = true } -- offered only when M.f22_ready()
+M.CAP_KINDS     = { gaweak = 'gaweak' } -- offered only when the server has this capability word
 M.TIER_NAMES    = { 'I', 'II', 'III', 'IV', 'V', 'VI' }
 M.KIND_HELP     = {
     burstcap = 'A magic burst like "Magic burst", but never above the tier you choose: with III it casts Fire III, or Fire II '
@@ -3302,6 +3326,9 @@ M.KIND_HELP     = {
     ja     = 'One job ability.',
     ranged = 'A ranged attack (needs a ranged weapon and ammunition).',
     nuke   = 'The strongest elemental nuke of the element the enemy is weakest to.',
+    gaweak = 'The strongest -ga nuke (Firaga, Blizzaga ...) of the element the enemy is weakest to; if the mate has no -ga of '
+        .. 'that element, its strongest -ga of any element. Nothing when it knows no -ga, so a single nuke rule below can act. '
+        .. 'Hits every monster near the target: pair it with "Enemies: count".',
     burst  = 'The best spell for the open magic burst: an element of the skillchain, the enemy\'s weakest resistance, '
         .. 'enough MP, not on recast, and a cast that ends before the window closes. Use it with "A magic burst is possible".',
 }
@@ -3339,6 +3366,10 @@ M.SUBJECTS = {
     { key = 'FAMILY',  label = 'Enemy family',  ops = { { 'is', 'ENEMY_FAMILY' } }, default = 'GOBLIN' },
     { key = 'PCOUNT',  label = 'Party members', ops = { { 'count', 'PARTY_COUNT' } }, default = 'AT_LEAST.2.ASLEEP' },
     { key = 'ECOUNT',  label = 'Enemies',       ops = { { 'count', 'ENEMY_COUNT' } }, default = 'AT_LEAST.3.0.10' },
+    -- (2026-11-29) the enemy's ecosystem (Undead, Aquan ...; catm "jmfso") and "not in a fight" (the rule then also runs
+    -- out of combat, when the squad gathers): offered only when the server's catalog describes them
+    { key = 'ECOSYS',  label = 'Enemy ecosystem', ops = { { 'is', 'ENEMY_ECOSYSTEM' } }, default = 'UNDEAD' },
+    { key = 'OOC',     label = 'Out of combat', ops = { { 'yes (nobody is fighting)', 'OUT_OF_COMBAT' } } },
     -- (F20, server version 12) an effect Erase can remove now (Erase's own check: the Erasable flag and a duration, so a
     -- permanent effect never makes the rule repeat). Offered only when the catalog describes it (catm "jmfs").
     { key = 'ERASE',   label = 'Erasable debuff', ops = { { 'has one (Erase can remove it)', 'ERASABLE' } } },
@@ -3396,6 +3427,10 @@ M.SUBJECT_HELP = {
         .. 'asleep, or the ones with a status. E.g. at least 2 asleep -> Curaga, otherwise -> Cure.',
     ECOUNT     = 'How many monsters fighting the party are within reach of the mate\'s enemy, above an HP %. Monsters only '
         .. 'standing nearby do not count. E.g. at least 3 above 30% -> Stonega, otherwise -> Stone.',
+    ECOSYS     = 'The enemy the mate fights is of this ecosystem (Undead, Arcana, Aquan ...), whatever the rule\'s target. '
+        .. 'E.g. Undead -> Banish, or for the party: Aquan -> Barthundra.',
+    OOC        = 'Nobody is fighting: not the mate, not you. The rule also runs between fights, when the squad gathers, '
+        .. 'and never in a fight. E.g. Protect missing -> Protectra, so everyone is in reach when it lands.',
     SKILLCHAIN = 'The enemy\'s skillchain state (target Enemy only): an open skillchain, or a magic burst window now.',
     LEVEL      = 'The target\'s level.',
     TIMER      = 'True the first time, then once every so many seconds.',
@@ -3452,6 +3487,8 @@ M.COND_LABELS = {
     JA_ON_COOLDOWN     = { 'On cooldown:', 'ja' },
     MOD_LT             = { 'Below:', 'mod' },
     ENEMY_FAMILY       = { 'Enemy is', 'family' },   -- (F1/F2, server version 11)
+    ENEMY_ECOSYSTEM    = { 'Enemy is', 'ecosys' },   -- (2026-11-29, catm "jmfso")
+    OUT_OF_COMBAT      = { 'Out of combat' },
     PARTY_COUNT        = { 'Party members', 'pcount' },
     ENEMY_COUNT        = { 'Enemies', 'ecount' },
     ERASABLE           = { 'Has an erasable debuff' },   -- (F20, server version 12)
@@ -3495,7 +3532,8 @@ function M.cond_unit(id, cat)
 
     local c = cat and cat.conds and cat.conds[id or '']
     return c and (c.kind == 'e' and 'effect' or c.kind == 'j' and 'ja' or c.kind == 'm' and 'mod' or c.kind == 'r' and ''
-        or c.kind == 'y' and 'family' or c.kind == 'p' and 'pcount' or c.kind == 'q' and 'ecount' or nil) or nil
+        or c.kind == 'y' and 'family' or c.kind == 'p' and 'pcount' or c.kind == 'q' and 'ecount' or c.kind == 'o' and 'ecosys'
+        or nil) or nil
 end
 
 -- "UTSUSEMI.2" -> "Utsusemi shadows below 2"
@@ -3520,8 +3558,8 @@ function M.cond_text(id, arg, cat)
         return (arg and arg ~= '' and M.pretty(arg) or '?') .. ' is on cooldown' -- "Provoke is on cooldown"
     elseif unit == 'mod' then
         return M.mod_text(arg)
-    elseif unit == 'family' or unit == 'pcount' or unit == 'ecount' then
-        return M.count_text(id, arg) -- (F1/F2)
+    elseif unit == 'family' or unit == 'pcount' or unit == 'ecount' or unit == 'ecosys' then
+        return M.count_text(id, arg) -- (F1/F2; 2026-11-29 ecosystem)
     elseif unit == nil then
         return label
     elseif unit == 'effect' and M.tier_song(arg) then
@@ -3612,8 +3650,8 @@ function M.cond_short(id, arg, cat)
         local name, n = M.mod_parse(arg)
         local short = { UTSUSEMI = 'Shadows', BLINK = 'Images' }
         return (name and short[name] or '?') .. ' < ' .. tostring(n or '?')
-    elseif id == 'ENEMY_FAMILY' or id == 'PARTY_COUNT' or id == 'ENEMY_COUNT' then
-        return M.count_short(id, arg) -- (F1/F2)
+    elseif id == 'ENEMY_FAMILY' or id == 'PARTY_COUNT' or id == 'ENEMY_COUNT' or id == 'ENEMY_ECOSYSTEM' then
+        return M.count_short(id, arg) -- (F1/F2; 2026-11-29 ecosystem)
     end
 
     return M.cond_text(id, arg, cat)
@@ -4313,9 +4351,9 @@ function M.set_condition(r, slot, cond, cat)
         r[ak] = string.format('%d', math.max(spec.lo, math.min(spec.hi, v)))
     elseif spec and spec.kind == 'm' then
         r[ak] = (sn and sn.subj.default) or 'UTSUSEMI.2' -- (job expansion) MOD_LT: "MODIFIER.number"
-    elseif spec and (spec.kind == 'y' or spec.kind == 'p' or spec.kind == 'q') then
+    elseif spec and (spec.kind == 'y' or spec.kind == 'p' or spec.kind == 'q' or spec.kind == 'o') then
         -- (F1/F2) "GOBLIN", "AT_LEAST.2.ASLEEP", "AT_LEAST.3.0.10"
-        r[ak] = (sn and sn.subj.default) or ({ y = 'GOBLIN', p = 'AT_LEAST.2', q = 'AT_LEAST.3.0.10' })[spec.kind]
+        r[ak] = (sn and sn.subj.default) or ({ y = 'GOBLIN', p = 'AT_LEAST.2', q = 'AT_LEAST.3.0.10', o = 'UNDEAD' })[spec.kind]
     else
         r[ak] = nil
     end
@@ -4693,6 +4731,19 @@ local function condition_editor(r, slot, cat, labelW)
         width(famW)
         r[ak] = combo('##gsq-fam' .. slot, r[ak], names, function(v) return v and M.pretty(v) or '(choose)' end) or r[ak]
         tooltip('The enemy the squad mate fights is this kind of monster. Works with any target: Self, Party, Enemy ...')
+    elseif spec and spec.kind == 'o' then
+        -- (2026-11-29, catm "jmfso") ENEMY_ECOSYSTEM: one ecosystem; a saved name outside the list stays
+        local names = {}
+        for _, n in ipairs(M.ECOSYSTEM_ORDER) do names[#names + 1] = n end
+        local inList = false
+        for _, n in ipairs(names) do inList = inList or n == r[ak] end
+        if r[ak] and not inList then names[#names + 1] = r[ak] end
+        local ecoW = math.max(s(150), text_w('Archaic Machine') + s(34))
+        same_if_fits(ecoW, labelW)
+        width(ecoW)
+        r[ak] = combo('##gsq-eco' .. slot, r[ak], names, function(v) return v and M.pretty(v) or '(choose)' end) or r[ak]
+        tooltip('The enemy the squad mate fights is of this ecosystem (Undead, Arcana, Aquan ...): e.g. Undead -> Banish, '
+            .. 'Aquan -> Barthundra. Works with any target: Self, Party, Enemy ...')
     elseif spec and (spec.kind == 'p' or spec.kind == 'q') then
         -- (F2, server version 11) PARTY_COUNT / ENEMY_COUNT: comparison, number, and the filter
         local cmp, n, a, b
@@ -4717,11 +4768,27 @@ local function condition_editor(r, slot, cat, labelW)
             local statusW = math.max(s(130), text_w('with Petrification') + s(34))
             same_if_fits(statusW, labelW)
             width(statusW)
-            local status = combo('##gsq-pst' .. slot, a or '', M.PCOUNT_STATUS, function(v)
-                return (v == nil or v == '') and 'any member' or (v == 'ASLEEP' and 'asleep' or ('with ' .. M.pretty(v)))
+            -- (2026-11-29, server word "pchp") "below HP %": members under an HP % (a Curaga for 3 hurt members)
+            local hpNow = a and tonumber(string.match(a, '^' .. M.PCOUNT_HP .. '(%d+)$')) or nil
+            local statuses = {}
+            for _, v in ipairs(M.PCOUNT_STATUS) do statuses[#statuses + 1] = v end
+            if M.cap('pchp') or hpNow ~= nil then
+                table.insert(statuses, 2, M.PCOUNT_HP)
+            end
+
+            local status = combo('##gsq-pst' .. slot, hpNow ~= nil and M.PCOUNT_HP or (a or ''), statuses, function(v)
+                return (v == nil or v == '') and 'any member' or (v == M.PCOUNT_HP and 'below HP %')
+                    or (v == 'ASLEEP' and 'asleep' or ('with ' .. M.pretty(v)))
             end)
+            tooltip('Counted: living party members within 20 yalms of this mate, the mate included. "asleep" = Sleep, Sleep II or '
+                .. 'Lullaby. "below HP %" = members under the HP % you set (e.g. at least 3 below 75% -> Curaga).')
+            if status == M.PCOUNT_HP then
+                local hp = tonumber(num_group('##gsq-php' .. slot, 'below', tostring(hpNow or 75), 2, '% HP', labelW,
+                    'Only members below this HP % count (1-99).')) or hpNow or 75
+                status = M.PCOUNT_HP .. tostring(math.floor(hp))
+            end
+
             r[ak] = string.format('%s.%d%s', cmp, typed, (status and status ~= '') and ('.' .. status) or '')
-            tooltip('Counted: living party members within 20 yalms of this mate, the mate included. "asleep" = Sleep, Sleep II or Lullaby.')
         else
             local hp = tonumber(num_group('##gsq-ehp' .. slot, 'above HP %', tostring(a or 0), 2, nil, labelW,
                 'Only monsters above this HP % count (0: any HP).')) or a or 0
@@ -5856,7 +5923,7 @@ local function rule_editor(d, r, cat, readonly)
     width(s(160))
     local kinds = {}
     for _, k in ipairs(M.NEW_KINDS) do
-        if not M.LATE_KINDS[k] or M.f22_ready() or r.kind == k then
+        if (not M.LATE_KINDS[k] or M.f22_ready() or r.kind == k) and (not M.CAP_KINDS[k] or M.cap(M.CAP_KINDS[k]) or r.kind == k) then
             kinds[#kinds + 1] = k
         end
     end
