@@ -95,7 +95,9 @@ def _with_hub_rates(tables, charid, rates):
 GAOL = 131                           # Mordion Gaol: without GM rights a character there can do nothing (jail)
 MAX_MATES = 12                # squad mates one character may bring (the game keeps nine)
 SQUAD_TABLES = ("squad_mate", "squad_job", "squad_equip", "squad_unlock")
-MATE_VAR = re.compile(r"^(SQUAD_[A-Z_]*_)(\d+)((?:_\d+)?)$")                # a mate's own setting: SQUAD_AI_<mate id>, SQUAD_LOOK_<mate id>...
+# a mate's own setting: SQUAD_AI_<mate id>, SQUAD_LOOK_<mate id>... and (2026-11-30, Ricc: a random squad rolled new
+# level 1 jobs on the hub and back home) the random squad's rolls, [HC]RSJobs<mate id>, RSFirst, RSLook, RSGrants, RSPrev
+MATE_VAR = re.compile(r"^(SQUAD_[A-Z_]*_|\[HC\]RS(?:Jobs|First|Look|Grants|Prev))(\d+)((?:_\d+)?)$")
 GUEST_VAR = "COOP_GUEST"
 MAX_PASSPORT_BYTES = 64 * 1024 * 1024
 MAX_ROWS = 20000

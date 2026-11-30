@@ -35,7 +35,7 @@ Nothing is sent anywhere but your own world's server.
 
 addon.name    = 'hcicons';
 addon.author  = 'XI: Forever Offline';
-addon.version = '1.6';
+addon.version = '1.7';
 addon.desc    = 'Icons over the heads of Iron, Steel, Silver and Randomized characters.';
 addon.link    = 'https://xiforever.com';
 
@@ -373,7 +373,9 @@ end
 ashita.events.register('d3d_present', 'hcicons_present', function()
     if S.ask_at > 0 and os.clock() >= S.ask_at then
         S.ask_at = 0;
-        AshitaCore:GetChatManager():QueueCommand(1, '!hcicons');
+        -- (1.7, 2026-11-30, Meli) said, not typed into the chat mode that was last used: from party chat with no
+        -- party it brought "There are no party members." at every zone
+        AshitaCore:GetChatManager():QueueCommand(1, '/say !hcicons');
     end
     if not S.on or imgui == nil or (next(S.known) == nil and not S.party_moving) then return; end
     local drawNames = S.names == 'plate' or S.names == 'float';

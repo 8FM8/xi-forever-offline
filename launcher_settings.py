@@ -104,9 +104,10 @@ S("main.EXP_CHAIN_TIME_MULTIPLIER", "rules", "Experience and fame", RATE, "Exper
       "below level 10 that is 50 seconds for the first chain, shrinking to 10 seconds for chain 5; from level 60 it is "
       "350 seconds down to 70. 2x = twice as long. (Gilder)")
 S("main.NM_LOTTERY_CHANCE", "rules", "Notorious monsters", RATE, "Lottery spawn chance", special={-1: "always"},
-  tip="Leaping Lizzy, Valkurm Emperor and the like. 1 = retail. One step below 0 is 'always': the NM always comes next.")
+  tip="Leaping Lizzy, Valkurm Emperor and the like: the chance each time its placeholder is killed. 1 = retail; 2x = twice "
+      "as likely (a 15% chance becomes 30%). One step below 0 is 'always': the NM always comes next.")
 S("main.NM_LOTTERY_COOLDOWN", "rules", "Notorious monsters", RATE, "Wait after a kill",
-  tip="The time after a kill before the NM can be rolled again. 1 = retail, 0 = none.")
+  tip="The time after a kill before the NM can be rolled again. 1 = retail, 2x = twice as long, 0 = none.")
 S("main.NM_TIMED_RESPAWN", "rules", "Notorious monsters", RATE, "Timed NM wait",
   tip="How long a notorious monster with its own timer takes to come back (the Orcish Barricader and Wallbreacher, "
       "and the big ones like Fafnir and King Behemoth). 1x = retail, 0.1x = a tenth (70 minutes becomes about 7), "
