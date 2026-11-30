@@ -1158,6 +1158,40 @@ gp.cv[S.choiceVar(301)] = 9
 kiri.engaged = nil
 S.state[kiri:getID()] = nil
 
+-- (2026-11-30) "Burst pact" (BURST): the avatar's magic pact for the element the open skillchain window takes
+xi.element = { FIRE = 1, ICE = 2, WIND = 3, EARTH = 4, THUNDER = 5, WATER = 6, LIGHT = 7, DARK = 8 }
+xi.combat = xi.combat or {}
+xi.combat.magicBurst = { getMagicBurstTier = function(t, el) return (t.burst and t.burst[el]) or 0 end }
+check((fields(run('hello 70')[1])[8] or ''):find('pact2'), 'hello carries pact2 (Burst pact)')
+check(R.pactProblem('BURST', 'TARGET') == nil and R.pactProblem('BURST', 'PARTY') ~= nil, 'Burst pact: on the enemy only')
+local burstRule = { on = true, target = 'TARGET', cond = { 'MB_AVAILABLE', 0 }, action = { 'pact', 'BURST' } }
+check(R.unusableReason(burstRule, { job = 15, level = 9 }) ~= nil and R.unusableReason(burstRule, { job = 15, level = 10 }) == nil,
+    'Burst pact: from level 10 (the II pacts)')
+S.state[kiri:getID()] = nil
+kiri.lv = { SQUAD_ID = 301, SQUAD_PACT_RULES = 1 }
+kiri.pet, kiri.lvl, kiri.engaged = nil, 75, true
+enemy.burst = { [xi.element.THUNDER] = 2 }
+check(S.burstPact(kiri, gp, enemy) == 'THUNDER_IV', 'a Thunder window at level 75: Thunder IV (Ramuh)')
+kiri.lvl = 40
+check(S.burstPact(kiri, gp, enemy) == 'THUNDER_II', '... at level 40: Thunder II')
+kiri.lvl = 75
+enemy.burst = { [xi.element.THUNDER] = 2, [xi.element.FIRE] = 2 }
+kiri.pet = newPet(xi.petId.IFRIT)
+check(S.burstPact(kiri, gp, enemy) == 'FIRE_IV', 'Fire or Thunder, Ifrit out: Fire IV (no switch)')
+kiri.pet = nil
+enemy.burst = nil
+check(S.burstPact(kiri, gp, enemy) == nil, 'no window: no Burst pact')
+enemy.burst = { [xi.element.WIND] = 1 }
+check(S.requestFromEngine(kiri, enemy, 0, 1) == true and S.state[kiri:getID()].intent.name == 'AERO_IV',
+    'the engine\'s Burst pact request (ability 0) becomes Aero IV for a Wind window')
+enemy.burst = nil
+S.state[kiri:getID()] = nil
+kiri.engaged = nil
+ES.server.caps.pact2 = true
+local burstNames, burstLabels = Ed.pact_choices({ { name = 'CLAW', avatar = 'GARUDA', kind = 'rage', level = 1, usable = true } }, nil)
+check(burstNames[1] == 'BURST' and burstLabels.BURST == Ed.BURST_PACT_LABEL, 'the picker offers Burst pact first (cap pact2)')
+check(Ed.action_text({ kind = 'pact', name = 'BURST' }) == 'Burst pact', 'a Burst pact rule reads "Burst pact"')
+
 -- the Summoner section: how many pact rules the chosen set has, and the copy into a Rule Set
 local smnFields = fields(run('smg 50 1')[1])
 check(smnFields[20] ~= nil and Ed.parse_smn({ smnFields }) ~= nil and Ed.parse_smn({ smnFields }).setPacts ~= nil,
