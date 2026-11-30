@@ -21,8 +21,9 @@ KIT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, KIT)
 import forever_beta_shirt as fbs                     # shared: game files, DXT3 encoder, item record helpers
 
-VERSION = 5                       # bump when the design changes, so installs rebuild (2: black accents, 3: Track Pants,
-                                  # 4: leave legs and socks alone; 5: dye the Mithra donor's opaque knit panels)
+VERSION = 6                       # bump when the design changes, so installs rebuild (2: black accents, 3: Track Pants,
+                                  # 4: leave legs and socks alone; 5: dye the Mithra donor's opaque knit panels;
+                                  # 6: purple sneakers, and feet model 517 emptied like the Track Pants' own)
 ITEM_ID = 23868
 TEMPLATES = [(27325, "Track Pants"), (25911, "Denim Pants")]   # the first one the item file holds (its icon, and the
                                   # client then knows the feet slot is blocked); the Denim Pants are sure to be there
@@ -54,6 +55,26 @@ def file_id(r, model):
 def model_files(g, model):
     t = fbs.file_table(g)
     return {race: t[file_id(r, model)] for r, race in enumerate(RACES)}
+
+
+# (2026-11-29 night, the user: "the track suit pants look off", silver greaves over the sneakers) pants that block the
+# feet slot are drawn with the feet look set to the pants' own model number (charutils: rslot falls back to the model).
+# The Track Pants' feet model 579 is an empty placeholder, so only the sneakers built into the legs show; our feet model
+# 517 held another set's greaves. It gets the Track Pants' empty placeholder too.
+FEET_SLOT = 4
+
+
+def feet_files(g, model):
+    t = fbs.file_table(g)
+    out = {}
+    for r, race in enumerate(RACES):
+        if 320 <= model < 576:
+            out[race] = t[70927 + r * 1536 + FEET_SLOT * 256 + model]
+        elif 576 <= model < 608:
+            out[race] = t[98211 + r * 160 + FEET_SLOT * 32 + model]
+        else:
+            raise ValueError("model %d is outside the known blocks" % model)
+    return out
 
 
 def shared_with(g, path):
@@ -183,6 +204,29 @@ def ours(name):
     return name.endswith("_l") and name != "mt_l"
 
 
+def shoes(name):
+    return name.endswith("_f")
+
+
+# (2026-11-29 night, the user: "make the shoes purple") the sneakers' white and grey -> the shirt's royal purple; the
+# brightest parts (laces, the sole's edge) a pale lilac so the shoe keeps its shape; skin and the rest stay as they are
+SHOE_PURPLE = 196
+
+
+def purple_shoes(img):
+    a = img.getchannel("A")
+    H, S, V = img.convert("RGB").convert("HSV").split()
+    grey = ImageChops.multiply(S.point(lambda v: 255 if v < 48 else 0), V.point(lambda v: 255 if v > 40 else 0))
+    light = ImageChops.multiply(grey, V.point(lambda v: 255 if v > 225 else 0))
+    c = lambda v: Image.new("L", img.size, v)
+    H2 = Image.composite(c(SHOE_PURPLE), H, grey)
+    S2 = Image.composite(c(170), S, grey); S2 = Image.composite(c(70), S2, light)
+    V2 = Image.composite(V.point(lambda v: min(255, int(v * 0.72 + 10))), V, grey)
+    V2 = Image.composite(V.point(lambda v: min(255, int(v * 0.95))), V2, light)
+    out = Image.merge("HSV", (H2, S2, V2)).convert("RGB"); out.putalpha(a)
+    return out
+
+
 def mithra_fabric(raw, w, h):
     """Dye only the opaque dark knit on the mt_l415b atlas; preserve all other DXT3 blocks."""
     if (w, h) != (256, 512):
@@ -232,7 +276,8 @@ def build_model(src, race):
         material = src[off-68:off-52]
         fabric_atlas = race == "Mithra" and material == b"tim     mt_l415b"
         mithra_shorts = race == "Mithra" and material == b"tim     mt_l515 "
-        if not (ours(name) or fabric_atlas or mithra_shorts):
+        sneakers = shoes(name) and race != "Mithra"
+        if not (ours(name) or fabric_atlas or mithra_shorts or sneakers):
             continue
         n = w * h
         raw = bytes(src[off:off+n])
@@ -240,6 +285,9 @@ def build_model(src, race):
         if fabric_atlas:
             enc = mithra_fabric(raw, w, h)
             new = Image.frombytes("RGBA", (w, h), enc, "bcn", (2,))
+        elif sneakers:
+            new = purple_shoes(img)
+            enc = fbs.dxt3_encode(new)
         else:
             new = design(img, race)
             enc = fbs.dxt3_encode(new)
@@ -337,6 +385,18 @@ def _apply_look(g, st, rebuild, log):
             fbs.write(np_, data)
             st.setdefault("models", {})[race] = fbs.sha(data); st.setdefault("denim", {})[race] = fbs.sha(src)
             done.append(race)
+    # the feet: the Track Pants' empty feet placeholder in place of feet model 517 (see feet_files)
+    empty, ours_feet = feet_files(g, SRC_MODEL), feet_files(g, NEW_MODEL)
+    for race in RACES:
+        if shared_with(g, ours_feet[race]) != 1:
+            raise ValueError(f"feet model file {ours_feet[race]} is shared, left alone")
+        blank = fbs.read(fbs.gpath(g, empty[race]))
+        fp = fbs.gpath(g, ours_feet[race])
+        if fbs.read(fp) != blank:
+            keep_original(g, ours_feet[race])
+            fbs.write(fp, blank)
+            if race not in done:
+                done.append(race)
     return done
 
 
@@ -374,8 +434,8 @@ def status(g):
 def restore(g):
     """Puts back the model files. The item file is shared with the shirt and the patch, so only our record is blanked."""
     out = gear.ensure_records(g, ITEM_ID, ITEM["name"], BACKUP, restore=True)
-    for rel in model_files(g, NEW_MODEL).values():
-        bk = os.path.join(BACKUP, *rel.split("/")) + ".DAT"
+    for rel in list(model_files(g, NEW_MODEL).values()) + list(feet_files(g, NEW_MODEL).values()):
+        bk = os.path.join(BACKUP, *rel.split("/")) + ("" if rel.endswith(".DAT") else ".DAT")
         if os.path.exists(bk):
             shutil.copy2(bk, fbs.gpath(g, rel)); out.append("restored " + rel)
     if os.path.exists(STATE):
