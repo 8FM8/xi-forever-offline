@@ -92,9 +92,10 @@ M.say = say
 
 -- ---------------------------------------------------------------- rule codec (the same as gambits_squad.lua)
 -- (F10, server version 12) burstcap = a magic burst of at most tier <name> (1-6)
-local KIND_CODE = { family = 'f', ja = 'j', spell = 's', ranged = 'r', nuke = 'n', burst = 'b', burstcap = 'c', gaweak = 'g' }
-local CODE_KIND = { f = 'family', j = 'ja', s = 'spell', r = 'ranged', n = 'nuke', b = 'burst', c = 'burstcap', g = 'gaweak' }
-M.NAMED_KINDS   = { family = true, ja = true, spell = true, burstcap = true } -- kinds with a name (ranged, nuke, burst have none)
+-- (0.4.3, 2026-11-30, server cap pact1) pact = a Blood Pact of a squad Summoner's avatar, the name = the pact
+local KIND_CODE = { family = 'f', ja = 'j', spell = 's', ranged = 'r', nuke = 'n', burst = 'b', burstcap = 'c', gaweak = 'g', pact = 'p' }
+local CODE_KIND = { f = 'family', j = 'ja', s = 'spell', r = 'ranged', n = 'nuke', b = 'burst', c = 'burstcap', g = 'gaweak', p = 'pact' }
+M.NAMED_KINDS   = { family = true, ja = true, spell = true, burstcap = true, pact = true } -- kinds with a name (ranged, nuke, burst have none)
 M.MIN_SERVER    = 3                                             -- the wire format this editor writes (gambits_squad.lua)
 
 -- (F22, server version 12) up to four conditions, all of them must hold; each about a subject: the rule's target (nil),
@@ -752,7 +753,8 @@ function M.check_draft(d, cat)
         end
 
         if M.NAMED_KINDS[r.kind] and (r.name == nil or r.name == '') then
-            return 'rule ' .. i .. ': choose the ' .. (r.kind == 'spell' and 'spell' or r.kind == 'ja' and 'job ability' or 'spell family')
+            return 'rule ' .. i .. ': choose the ' .. (r.kind == 'spell' and 'spell' or r.kind == 'ja' and 'job ability'
+                or r.kind == 'pact' and 'Blood Pact' or 'spell family')
         end
 
         if not M.NAMED_KINDS[r.kind] and r.name ~= nil then
@@ -1888,12 +1890,32 @@ M.TEMPLATES = {
             { on = true, target = 'TARGET', cond = 'ALWAYS', kind = 'ranged' },
         },
     } },
+    -- (0.4.3, 2026-11-30) Blood Pacts are Rule Set actions now (server cap pact1): the Summoner gets a template like every job
+    SMN = { {
+        name = 'Basic Summoner',
+        needsCap = 'pact1',
+        about = 'Garuda for support. Rule 1: Hastega on you when you lack Haste (level 48). Rule 2: Claw on the enemy while '
+            .. 'the Summoner has at least 60 % MP, so MP is kept for support. The mate summons and switches to Garuda for these '
+            .. 'pacts itself (summon, pact and upkeep paid with MP, the Blood Pact timer respected) and keeps acting while the '
+            .. 'avatar works. With Blood Pact rules in its set, the Summoner section\'s pact rules and the automatic Rage / Ward '
+            .. 'choice are not used; its avatar settings still are.',
+        rules = {
+            { on = true, target = 'MASTER', cond = 'NOT_STATUS', arg = 'HASTE', kind = 'pact', name = 'HASTEGA' },
+            { on = true, target = 'TRIGGER_SELF_ACTION_TARGET', cond = 'MPP_GTE', arg = '60', kind = 'pact', name = 'CLAW' },
+        },
+    } },
 }
--- (job expansion) no Summoner template: an avatar is the squad's (called by level, Blood Pacts on its own); a Rule Set
--- has no pet target to give it orders. PUP is not covered yet.
+-- PUP is not covered yet. (0.4.3) The Summoner template needs a server with Blood Pact rules (needsCap).
 
 function M.templates_for(job)
-    return M.TEMPLATES[job or ''] or {}
+    local out = {}
+    for _, t in ipairs(M.TEMPLATES[job or ''] or {}) do
+        if t.needsCap == nil or (M.cap and M.cap(t.needsCap)) then
+            out[#out + 1] = t
+        end
+    end
+
+    return out
 end
 
 -- A new, unsaved Rule Set from a template (a copy: the template itself never changes). A target the server does not offer
@@ -3309,13 +3331,15 @@ M.DEFAULT_RULES_HELP = 'Default job rules: the job\'s built-in rules, filtered b
     .. 'e.g. Damage cures only below 30% HP). An assigned Rule Set replaces them and is not filtered.'
 M.KIND_LABELS   = { family = 'Best of Family', spell = 'Specific Spell', ja = 'Job Ability', ranged = 'Ranged attack',
                     nuke = 'Best nuke (weakness)', burst = 'Magic burst', burstcap = 'Magic burst (max tier)',
-                    gaweak = 'Best -ga nuke (weakness)' }
+                    gaweak = 'Best -ga nuke (weakness)', pact = 'Blood Pact' }
 -- (job expansion) offered for new rules: ranged (RNG/COR), nuke (the best nuke for the enemy's weakness) and burst (the
 -- best spell for the open magic burst window) too. (F10) burstcap only with the server update (M.f22_ready).
 -- (2026-11-29) gaweak only when the server says "gaweak" (M.cap)
-M.NEW_KINDS     = { 'family', 'spell', 'ja', 'ranged', 'nuke', 'gaweak', 'burst', 'burstcap' }
+-- (0.4.3) pact only for a Summoner mate, and only when the server says "pact1"
+M.NEW_KINDS     = { 'family', 'spell', 'ja', 'ranged', 'nuke', 'gaweak', 'burst', 'burstcap', 'pact' }
 M.LATE_KINDS    = { burstcap = true } -- offered only when M.f22_ready()
-M.CAP_KINDS     = { gaweak = 'gaweak' } -- offered only when the server has this capability word
+M.CAP_KINDS     = { gaweak = 'gaweak', pact = 'pact1' } -- offered only when the server has this capability word
+M.JOB_KINDS     = { pact = 'SMN' } -- offered only for a mate of this main job
 M.TIER_NAMES    = { 'I', 'II', 'III', 'IV', 'V', 'VI' }
 M.KIND_HELP     = {
     burstcap = 'A magic burst like "Magic burst", but never above the tier you choose: with III it casts Fire III, or Fire II '
@@ -3326,6 +3350,11 @@ M.KIND_HELP     = {
     ja     = 'One job ability.',
     ranged = 'A ranged attack (needs a ranged weapon and ammunition).',
     nuke   = 'The strongest elemental nuke of the element the enemy is weakest to.',
+    pact = 'A Blood Pact of the Summoner\'s avatar (Claw, Hastega, Earthen Ward ...). The mate summons or switches to the avatar '
+        .. 'the pact needs (paid with MP), waits for the Blood Pact timer and has the avatar use it, while the mate itself keeps '
+        .. 'acting. Pacts on the enemy need the target Enemy, Self->Enemy or Add; party buffs a party target. With Blood Pact '
+        .. 'rules in its set, the Summoner section\'s pact rules and the automatic Rage / Ward choice are not used (its avatar '
+        .. 'settings still are). "Out of combat" works for buffs between fights.',
     gaweak = 'The strongest -ga nuke (Firaga, Blizzaga ...) of the element the enemy is weakest to; if the mate has no -ga of '
         .. 'that element, its strongest -ga of any element. Nothing when it knows no -ga, so a single nuke rule below can act. '
         .. 'Hits every monster near the target: pair it with "Enemies: count".',
@@ -5728,6 +5757,19 @@ local function name_picker(r, cat)
     end
 
     local mate = M.mate()
+    if r.kind == 'pact' then
+        -- (0.4.3) the Blood Pacts: the server's list of the Summoner section (smp), loaded once for this mate
+        if mate and (S.smn == nil or S.smn.slot ~= mate.slot) and M.smn_load then
+            M.smn_load(mate.slot)
+        end
+
+        local names, labels = M.pact_choices(S.smn and S.smn.slot == (mate and mate.slot) and S.smn.pacts or nil, r.name)
+        same_if_fits(s(260), s(100))
+        width(fill_w(s(260), s(110)))
+        r.name = combo('##gsq-pact', r.name, names, function(v) return labels[v or ''] or (v and M.pretty(v) or '(choose)') end)
+        tooltip('The avatar and its level are in brackets; "not yet" = above the mate\'s level or no pact with that avatar yet.')
+        return
+    end
     same_if_fits(s(260), s(100))
     width(fill_w(s(260), s(110))) -- (0.3.5: as wide as the row allows, with room for Show all)
     -- (0.3.1) families and spells by the mate's jobs: usable now first, then what it learns later (to level 75, marked
@@ -5922,8 +5964,10 @@ local function rule_editor(d, r, cat, readonly)
     label('Action')
     width(s(160))
     local kinds = {}
+    local kindMate = M.mate()
     for _, k in ipairs(M.NEW_KINDS) do
-        if (not M.LATE_KINDS[k] or M.f22_ready() or r.kind == k) and (not M.CAP_KINDS[k] or M.cap(M.CAP_KINDS[k]) or r.kind == k) then
+        if (not M.LATE_KINDS[k] or M.f22_ready() or r.kind == k) and (not M.CAP_KINDS[k] or M.cap(M.CAP_KINDS[k]) or r.kind == k)
+            and (not M.JOB_KINDS[k] or (kindMate and kindMate.job == M.JOB_KINDS[k]) or r.kind == k) then
             kinds[#kinds + 1] = k
         end
     end
@@ -7276,7 +7320,16 @@ end
 -- whether rules may switch the avatar) and ordered pact rules ("use PACT on TARGET when COND"). The server owns what the
 -- mate may do and what it pays (summon MP, perpetuation, the player's Blood Pact check). Requests: smg (load), sms
 -- (settings), smr (one rule), smd (delete), smm (move), smp (the pact list).
-M.SMN_AVATARS = { [0] = 'Auto (weakness)', 'Carbuncle', 'Ifrit', 'Titan', 'Leviathan', 'Garuda', 'Shiva', 'Ramuh', 'Fenrir', 'Keep current' }
+M.SMN_AVATARS = { [0] = 'Auto (weakness)', 'Carbuncle', 'Ifrit', 'Titan', 'Leviathan', 'Garuda', 'Shiva', 'Ramuh', 'Fenrir', 'Keep current',
+                  'None: only for pacts' } -- (0.4.3, server cap smn4: 10 = no avatar of its own)
+-- the avatar choices this server takes (None only with cap smn4)
+function M.smn_avatar_values()
+    local v = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }
+    if M.cap('smn4') then
+        v[#v + 1] = 10
+    end
+    return v
+end
 M.SMN_MODES = { [0] = 'Auto (job default)', 'Off', 'Rules only' }
 M.SMN_BETWEEN = { [0] = 'Keep it out', 'Release it', 'Release when MP < 50%' }
 M.SMN_TARGETS = { 'SELF', 'MASTER', 'PARTY', 'ENEMY' }
@@ -7289,6 +7342,15 @@ M.SMN_WHEN_NAMES = { COMBAT = 'In combat', IDLE = 'Out of combat', ANY = 'Both' 
 M.SMN_HELP = {
     avatar = 'Auto: the avatar the enemy is weakest to (switches when a new fight starts). Keep current: never switches by itself. '
         .. 'A pact rule may still switch to the avatar it needs, unless you turn that off below.',
+    -- (0.4.3) default avatar None
+    none = 'None: only for pacts. No avatar comes out when a fight starts; a pact rule calls the avatar it needs, and it is '
+        .. 'released when the pact is done (a moment later, in case the next rule wants the same avatar). Saves the upkeep '
+        .. 'between pacts, but the avatar does not fight with normal attacks in between.',
+    -- (0.4.3) with Blood Pact rules in the chosen Rule Set
+    defaultAvatar = 'The avatar called at the start of a fight, and the one the mate goes back to after a Rule Set rule borrowed '
+        .. 'another for a pact (a moment after that pact, unless the next rule wants the same avatar). Auto: the avatar the '
+        .. 'enemy is weakest to. A switch waits for the switch hold and your own orders ("Lina Garuda", "release"); a pact that '
+        .. 'has not gone off in 30 s is dropped.',
     engage = 'Whether the avatar fights the mate\'s target with normal attacks. Rage, its timer and MP never stop them.',
     rage = 'Auto: the strongest Rage for the level whenever it is ready (with the MP left over after protected rules). '
         .. 'Rules only: only your Rage rules. A kind of pact you have rules for never uses the job default.',
@@ -7319,6 +7381,7 @@ function M.parse_smn(items)
                 out = f[13] == '1', current = f[14] ~= '-' and f[14] or nil, intent = f[15] ~= '-' and f[15] or nil,
                 mp = tonumber(f[16]), maxmp = tonumber(f[17]), engine = f[18] == '1', rules = {} }
     d.switchAll = d.ruleSwitch and f[19] == '1' -- (server cap smn3: "Rules may switch: All pacts"; older servers send no 19th field)
+    d.setPacts = tonumber(f[20] or '') or 0       -- (0.4.3, cap pact1: the chosen Rule Set's Blood Pact rules; 0 from an older server)
     for i = 2, #items do
         local r = items[i]
         if r[3] ~= 'smr' or #r < 11 then
@@ -7395,6 +7458,95 @@ local function smn_request(words, slot, done, failWhat)
             say((failWhat or 'Could not load the Summoner settings') .. ': ' .. why, false)
         end
     end)
+end
+
+-- (0.4.3, 2026-11-30) the Summoner section's pact rules as Rule Set rules (the "Copy to a new Rule Set" button). Target
+-- Enemy -> the target Enemy ("Check Self -> Act on Enemy" when the condition is the Summoner's own MP); "the Summoner's MP"
+-- elsewhere -> MP with the subject Self; "out of combat" -> the condition Out of combat; "both" -> two rules (in a fight,
+-- and out of combat). "Protected MP" has no Rule Set form and is left out (counted). Returns rules, protectedCount.
+M.SMN_TO_RS_TARGET = { SELF = 'SELF', MASTER = 'MASTER', PARTY = 'PARTY', ENEMY = 'TARGET' }
+M.SMN_TO_RS_COND   = { MY_MPP_GTE = 'MPP_GTE', MY_MPP_LT = 'MPP_LT' }
+function M.smn_rules_to_ruleset(rules)
+    local out, protected = {}, 0
+    for _, r in ipairs(rules or {}) do
+        local target = M.SMN_TO_RS_TARGET[r.target or '']
+        if target ~= nil and r.pact ~= nil then
+            protected = protected + (r.protect and 1 or 0)
+            local own = M.SMN_TO_RS_COND[r.cond or '']
+            local base = { on = r.on ~= false, target = target, kind = 'pact', name = r.pact }
+            if own and target == 'TARGET' then
+                base.target, base.cond, base.arg = 'TRIGGER_SELF_ACTION_TARGET', own, tostring(r.arg)
+            elseif own and target ~= 'SELF' then
+                base.cond, base.arg, base.of1 = own, tostring(r.arg), 'SELF'
+            elseif own then
+                base.cond, base.arg = own, tostring(r.arg)
+            else
+                base.cond = r.cond or 'ALWAYS'
+                base.arg = (base.cond ~= 'ALWAYS' and r.arg ~= nil) and tostring(r.arg) or nil
+            end
+
+            local function copy(extraOoc)
+                local c = {}
+                for k, v in pairs(base) do c[k] = v end
+                if extraOoc then
+                    if c.cond == 'ALWAYS' then
+                        c.cond, c.arg, c.of1 = 'OUT_OF_COMBAT', nil, nil
+                    else
+                        c.cond2 = 'OUT_OF_COMBAT'
+                    end
+                end
+                return c
+            end
+
+            if r.when == 'IDLE' then
+                out[#out + 1] = copy(true)
+            elseif r.when == 'ANY' then
+                out[#out + 1] = copy(false)
+                out[#out + 1] = copy(true)
+            else
+                out[#out + 1] = copy(false)
+            end
+        end
+    end
+
+    return out, protected
+end
+
+-- the copy as a new, unsaved Rule Set draft for the mate (as a template is): nil + why when there is nothing to copy
+function M.smn_copy_to_ruleset(mate, rules)
+    local list, protected = M.smn_rules_to_ruleset(rules)
+    if #list == 0 then
+        return nil, 'no pact rules to copy'
+    end
+
+    M.keep_unsaved()
+    S.draft = { num = 0, rev = nil, job = 'SMN', name = (mate and mate.name or 'Summoner') .. ' pacts', flags = 'o', dirty = true,
+                rules = list }
+    S.checks = {}
+    S.sel = 1
+    say(string.format('%d pact rule(s) copied into a new Rule Set (not saved). Save it and choose it for %s: then its pacts '
+        .. 'come from the Rule Set.%s', #list, mate and mate.name or 'the mate',
+        protected > 0 and string.format(' "Protected MP" (%d rule(s)) has no Rule Set form and was left out.', protected) or ''),
+        protected > 0 and 'warn' or nil)
+    return S.draft
+end
+
+-- (0.4.3) the Blood Pact choices of a Rule Set rule: names in the server's order and their labels "Claw (Garuda rage, Lv1)".
+-- pacts = the smp list (nil while it loads); a saved pact that is not in it stays selectable.
+function M.pact_choices(pacts, current)
+    local names, labels = {}, {}
+    for _, p in ipairs(pacts or {}) do
+        names[#names + 1] = p.name
+        labels[p.name] = string.format('%s (%s %s, Lv%d)%s', M.pretty(p.name), M.pretty(p.avatar), p.kind, p.level,
+            p.usable and '' or ' - not yet')
+    end
+
+    if current ~= nil and current ~= '' and labels[current] == nil then
+        names[#names + 1] = current
+        labels[current] = M.pretty(current)
+    end
+
+    return names, labels
 end
 
 function M.smn_load(slot)
@@ -7832,30 +7984,38 @@ local function smn_panel(mate)
         g.SameLine(labelW)
     end
 
-    label('Avatar')
+    -- (0.4.3, 2026-11-30, the owner: "a default avatar is reasonable, the rest should be controlled by Gambits") the chosen Rule
+    -- Set has Blood Pact rules: they decide every pact, avatar switches included, so only the avatar's own settings stay here
+    local fromSet = (d.setPacts or 0) > 0
+    label(fromSet and 'Default avatar' or 'Avatar')
     width(s(180))
-    e.avatar = combo('##gsq-smn-av', e.avatar, { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }, function(v) return M.SMN_AVATARS[v] end)
-    tooltip(M.SMN_HELP.avatar)
+    e.avatar = combo('##gsq-smn-av', e.avatar, M.smn_avatar_values(), function(v) return M.SMN_AVATARS[v] end,
+        function(v) return v == 10 and M.SMN_HELP.none or nil end)
+    tooltip((fromSet and M.SMN_HELP.defaultAvatar or M.SMN_HELP.avatar) .. (M.cap('smn4') and ('\n\n' .. M.SMN_HELP.none) or ''))
     label('Normal attacks')
     width(s(90))
     e.engage = onoff('##gsq-smn-eng', e.engage, M.SMN_HELP.engage)
-    label('Rage')
-    width(s(180))
-    e.rage = combo('##gsq-smn-rage', e.rage, { 0, 1, 2 }, function(v) return M.SMN_MODES[v] end)
-    tooltip(M.SMN_HELP.rage)
-    label('Ward')
-    width(s(180))
-    e.ward = combo('##gsq-smn-ward', e.ward, { 0, 1, 2 }, function(v) return M.SMN_MODES[v] end)
-    tooltip(M.SMN_HELP.ward)
+    if not fromSet then
+        label('Rage')
+        width(s(180))
+        e.rage = combo('##gsq-smn-rage', e.rage, { 0, 1, 2 }, function(v) return M.SMN_MODES[v] end)
+        tooltip(M.SMN_HELP.rage)
+        label('Ward')
+        width(s(180))
+        e.ward = combo('##gsq-smn-ward', e.ward, { 0, 1, 2 }, function(v) return M.SMN_MODES[v] end)
+        tooltip(M.SMN_HELP.ward)
+    end
     label('Between pulls')
     width(s(180))
     e.between = combo('##gsq-smn-btw', e.between, { 0, 1, 2 }, function(v) return M.SMN_BETWEEN[v] end)
     tooltip(M.SMN_HELP.between)
-    label('Support out of combat')
-    width(s(90))
-    e.idle = onoff('##gsq-smn-idle', e.idle, M.SMN_HELP.idle)
-    label('Rules may switch')
-    smn_switch_field('##gsq-smn-sw', e, onoff)
+    if not fromSet then
+        label('Support out of combat')
+        width(s(90))
+        e.idle = onoff('##gsq-smn-idle', e.idle, M.SMN_HELP.idle)
+        label('Rules may switch')
+        smn_switch_field('##gsq-smn-sw', e, onoff)
+    end
 
     local dirty = M.smn_dirty()
     with_colors({ { 'ImGuiCol_Button', M.theme.goGold }, { 'ImGuiCol_ButtonHovered', times(M.theme.goGold, 1.15) },
@@ -7867,9 +8027,27 @@ local function smn_panel(mate)
     tooltip('Store these for ' .. mate.name .. ' (the server checks them). An out mate uses them at once.')
 
     g.Separator()
+    if fromSet then
+        -- (0.4.3) the pacts come from the Rule Set: this list and the settings above that are hidden are not used
+        heading('Pacts: from the Rule Set')
+        wrapped(M.theme.secondary, string.format('%s\'s chosen Rule Set has %d Blood Pact rule(s): they decide every pact, in '
+            .. 'their order, and may borrow another avatar for one; %s then goes back to the default avatar. The pact rules '
+            .. 'below (%d) are not used while that set is chosen.', mate.name, d.setPacts, mate.name, #d.rules))
+        return
+    end
+
     heading('Pact rules (in order: the first one that fits is used)')
     if #d.rules == 0 then
         note('No pact rules: the job default (the settings above) decides.')
+    elseif M.cap('pact1') then
+        -- (0.4.3) move them into a Rule Set: there they get every condition, target and the rule order of the set
+        same_if_fits(s(220))
+        if button('Copy to a new Rule Set##gsq-smn-copy') then
+            M.smn_copy_to_ruleset(mate, d.rules)
+        end
+        tooltip('Puts these pact rules into a new, unsaved Summoner Rule Set (nothing here is changed or deleted). Save it and '
+            .. 'choose it for ' .. mate.name .. ': then the pacts come from the Rule Set, with every condition and target, and '
+            .. 'this section keeps only the avatar settings.')
     end
 
     for i, r in ipairs(d.rules) do

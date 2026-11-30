@@ -803,8 +803,10 @@ do
     check(M.target_label('TRIGGER_SELF_ACTION_TARGET') == 'Check Self -> Act on Enemy' and M.TARGET_SHORT.TRIGGER_SELF_ACTION_TARGET == 'Self->Enemy'
           and M.TARGET_HELP.TRIGGER_SELF_ACTION_TARGET:find('checked on the squad mate itself', 1, true), 'the new target\'s label, short name and help')
     local kinds = table.concat(M.NEW_KINDS, ',')
-    check(kinds == 'family,spell,ja,ranged,nuke,gaweak,burst,burstcap' and M.CAP_KINDS.gaweak == 'gaweak' and M.KIND_HELP.gaweak and M.LATE_KINDS.burstcap and M.KIND_HELP.burstcap and M.KIND_HELP.burst and M.KIND_HELP.nuke and M.KIND_HELP.ranged,
-          'new rules may use ranged, nuke and burst, each with its explanation')
+    -- (0.4.3) pact: Blood Pacts, only with the server's pact1 and for a Summoner mate
+    check(kinds == 'family,spell,ja,ranged,nuke,gaweak,burst,burstcap,pact' and M.CAP_KINDS.gaweak == 'gaweak' and M.KIND_HELP.gaweak and M.LATE_KINDS.burstcap and M.KIND_HELP.burstcap and M.KIND_HELP.burst and M.KIND_HELP.nuke and M.KIND_HELP.ranged
+          and M.CAP_KINDS.pact == 'pact1' and M.JOB_KINDS.pact == 'SMN' and M.KIND_HELP.pact,
+          'new rules may use ranged, nuke, burst and (Summoner) Blood Pacts, each with its explanation')
     check(M.check_draft({ name = 'X', job = 'RNG', rules = { { on = true, target = 'TARGET', cond = 'ALWAYS', kind = 'ranged' } } }, cat) == nil,
           'a ranged rule passes the checks')
 end
