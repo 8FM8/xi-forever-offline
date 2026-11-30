@@ -739,6 +739,10 @@ def forever_files(kit, game):
     out.add(fbs.ITEM_FILE if fbs.ITEM_FILE.upper().endswith(".DAT") else fbs.ITEM_FILE + ".DAT")
     out.add("ROM/286/72.DAT")                     # Japanese armor names and icons
     out.add("/".join(CRAB_FILE))                  # (2026-11-29) the Forever crab
+    try:                                          # (2026-11-30) the seven wyvern colours (wyvern_colours.py)
+        out.update(_kit_module(kit, "wyvern_colours").model_files(kit, game).values())
+    except Exception:
+        pass
     # (2026-11-29, the user: "players are still reporting issues with their beta items, their HD packs might be
     # overwriting them") the Forever weapons and the FOXI Polo too: the item files their names and icons are in
     # (ROM/118/108 and ROM/0/6 for the weapons, ROM/286/73 and 72 for the polo; texture and icon packs carry their own
@@ -801,7 +805,8 @@ def apply_all(kit, game, server, log=print, ashita=None):
              ("Spells on squad mates", lambda: spell_targets(kit, game, log)),
              ("Mode titles", lambda: mode_titles(kit, game, log)),
              ("Mode marks", lambda: mode_marks(kit, game, log)),
-             ("Forever Crab", lambda: forever_crab(kit, game, log)))
+             ("Forever Crab", lambda: forever_crab(kit, game, log)),
+             ("Wyvern colours", lambda: _kit_module(kit, "wyvern_colours").apply(kit, game, log)))
     return messages + run_steps(steps, game, log)
 
 

@@ -81,6 +81,7 @@
 !/forever_patch.py
 # (2026-11-25) Forever Jeans: the same for the beta testers' legs (launcher_client step 5c)
 !/forever_jeans.py
+!/wyvern_colours.py
 !/forever_gloves.py
 # (2026-11-29) Forever Whistle: the beta mount whistle's item entry (launcher_client step "Forever Whistle")
 !/forever_whistle.py
@@ -275,6 +276,7 @@ drawdistance.json
 
 # (2026-11-29) a copy of a Square Enix game file, used only to make the Forever crab texture
 /art-src/forever-crab/*.DAT.original
+/art-src/wyvern-colours/
 
 # (2026-11-29) the two Forever weapons ship their own model files
 !/weapons/payload/models/*.DAT

@@ -7,6 +7,7 @@ How it fits together:
 - launcher_settings.py says which setting goes on which page. A new setting needs a line there.
 - "classic_ui": true in config.json brings the old pages back; so does any error while these are being made."""
 import os
+import sys
 import tkinter as tk
 from tkinter import messagebox, ttk
 
@@ -579,6 +580,10 @@ class PlayPage:
                                       lambda: launcher_hardcore_gui.open_menu(app))
                 self.hc_link.pack(side="top", anchor="w", pady=(2, 0))
                 self.made.append(self.hc_link)
+            if not sys.platform.startswith("win"):   # (2026-11-30, odqahn; the user: Linux only) for another game client
+                self.world_link = w.link(self.strip, "Start the world only (for another game client)", app.start_world_only)
+                self.world_link.pack(side="top", anchor="w", pady=(2, 0))
+                self.made.append(self.world_link)
         except Exception:
             log_problem("The character cards link could not be made")
         if not self.player:              # the dev PC: the server lights and the log, shown in the picture's place

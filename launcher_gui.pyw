@@ -5092,6 +5092,7 @@ class App(tk.Tk):
         finally:
             self.cleanup()
             self.running = False
+            self.world_only = False            # (a world-only start never carries over to the next PLAY)
             self.q.put(("done", None))
 
     def launch(self):
@@ -5316,10 +5317,33 @@ class App(tk.Tk):
         if self.rates.get("squad_chat", True):
             self.start_squad_chat()
         self.start_crowd_chat_ai()
+        if getattr(self, "world_only", False):
+            self.run_world_only()
+            return
         if self.ashita:
             self.launch_ashita()
         else:
             self.launch_plain()
+
+    def start_world_only(self):
+        """(2026-11-30, odqahn; the user: Linux only) START THE WORLD ONLY: the database and the servers as PLAY starts them,
+        but not the game, so another game client (vana client, a second PC) can log in. STOP closes the world."""
+        if self.running:
+            return
+        self.world_only = True
+        self.start()
+        if not self.running:              # PLAY's own checks said no (nothing started)
+            self.world_only = False
+
+    def run_world_only(self):
+        self.say("The world is running without the game. Log in from your own game client to 127.0.0.1 with your game "
+                 f"account ({self.cfg.get('game_user', '')}). Press STOP to close the world.")
+        try:
+            while True:
+                self.check()
+                time.sleep(1)
+        finally:
+            self.world_only = False
 
     def launch_visit(self, visit):
         """Co-op: the game starts in a friend's world with the visiting character's login (launcher_coop.py)."""
