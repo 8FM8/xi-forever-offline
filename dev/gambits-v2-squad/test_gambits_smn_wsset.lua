@@ -1010,5 +1010,179 @@ for _, case in ipairs({ { lvl = 40, has = function(name) return name ~= 'GARUDA'
 end
 kiri.lvl = 75
 
+-- ---------------------------------------------------------------- (2026-11-30) Blood Pacts as Rule Set rules
+section('Blood Pacts as Rule Set rules (G_REACTION::PACT, cap pact1, Gambits 0.4.3)')
+local R = require('modules/custom/lua/squad_rulesets')
+SquadPactEngine = nil
+check(R.pactProblem('CLAW', 'TARGET') ~= nil, 'an older map server (no SquadPactEngine): a pact rule is refused, with the reason')
+check(not (fields(run('hello 40')[1])[8] or ''):find('pact1'), '... and hello does not offer pact1')
+SquadPactEngine = function() return 1 end
+check((fields(run('hello 41')[1])[8] or ''):find('pact1'), 'with the engine: hello carries pact1')
+check(R.pactProblem('CLAW', 'TARGET') == nil and R.pactProblem('CLAW', 'TRIGGER_SELF_ACTION_TARGET') == nil,
+    'Claw on Enemy / Self->Enemy: fine')
+check(R.pactProblem('CLAW', 'PARTY') ~= nil, 'Claw on a party target: refused (it goes on the enemy)')
+check(R.pactProblem('HASTEGA', 'MASTER') == nil and R.pactProblem('HASTEGA', 'TARGET') ~= nil, 'Hastega: a party target, never the enemy')
+check(R.pactProblem('NO_SUCH_PACT', 'TARGET') ~= nil, 'an unknown pact is refused')
+local hastegaRule = { on = true, target = 'MASTER', cond = { 'NOT_STATUS', 'HASTE' }, action = { 'pact', 'HASTEGA' } }
+check(R.unusableReason(hastegaRule, { job = 15, level = 40 }) == 'HASTEGA needs level 48', 'level 40: Hastega waits (needs 48)')
+check(R.unusableReason(hastegaRule, { job = 15, level = 75 }) == nil, 'level 75: usable')
+check(R.unusableReason(hastegaRule, { job = 4, level = 75 }) ~= nil, 'not a Summoner: not usable')
+local setOk = { format = R.SET_FORMAT, version = R.VERSION, num = 7, id = 'smn7', name = 'S', job = 'SMN', rules = { hastegaRule } }
+local setBad = { format = R.SET_FORMAT, version = R.VERSION, num = 8, id = 'blm8', name = 'B', job = 'BLM', rules = { hastegaRule } }
+check(#R.setProblems(setOk) == 0, 'a SMN set with a pact rule is valid: ' .. table.concat(R.setProblems(setOk), '; '))
+local badText = table.concat(R.setProblems(setBad), '; ')
+check(badText:find('Summoner', 1, true) ~= nil, 'a pact rule in a BLM set is refused')
+
+-- the engine's request (S.requestFromEngine): taken on, the same again, an earlier rule first, a later one waits
+xi.squad.avatarHas = function() return nil end
+S.state[kiri:getID()] = nil
+kiri.lvl, kiri.lv, kiri.pet, kiri.mp, kiri.engaged = 75, { SQUAD_ID = 301, SQUAD_PACT_RULES = 1 }, nil, 600, true
+clock = clock + 200
+check(S.requestFromEngine(kiri, enemy, xi.jobAbility.CLAW, 2) == true, 'rule 2 Claw on the enemy: taken on')
+check(S.state[kiri:getID()].intent.engine and S.state[kiri:getID()].intent.name == 'CLAW', '... as the mate\'s intent')
+check(S.requestFromEngine(kiri, enemy, xi.jobAbility.CLAW, 2) == true, 'the same request again: still taken on')
+check(S.requestFromEngine(kiri, gp, xi.jobAbility.HASTEGA, 1) == true and S.state[kiri:getID()].intent.name == 'HASTEGA',
+    'rule 1 Hastega comes first: it replaces rule 2 (not sent yet)')
+check(S.requestFromEngine(kiri, enemy, xi.jobAbility.CLAW, 3) == false, 'a later rule waits while rule 1 is on its way')
+-- the planner carries it out: Garuda is summoned (paid) and Hastega goes to you; the Summoner section's own rules (Claw from
+-- 70% MP, saved above) and the built-in Rage / Ward choice are not used while the set has pact rules
+S.combatTick(kiri, gp, enemy, clock, nil, function() return xi.petId.CARBUNCLE end)
+S.combatTick(kiri, gp, enemy, clock + 1, nil, nil)
+local hastegaTo, otherPacts = nil, 0
+for _, u in ipairs(kiri.pet and kiri.pet.used or {}) do
+    if u.id == xi.jobAbility.HASTEGA then hastegaTo = u.aim else otherPacts = otherPacts + 1 end
+end
+check(kiri.pet and kiri.pet.petId == xi.petId.GARUDA and hastegaTo == gp, 'Garuda is called and Hastega goes to you')
+check(otherPacts == 0, 'nothing else: no Summoner-section Claw, no built-in Rage while the set decides')
+-- a Rage pact out of combat is never taken on; an unknown ability is refused
+S.state[kiri:getID()] = nil
+kiri.engaged = false
+check(S.requestFromEngine(kiri, enemy, xi.jobAbility.CLAW, 1) == false, 'out of combat: a Rage pact is not taken on')
+check(S.requestFromEngine(kiri, enemy, 99999, 1) == false, 'an ability that is not a pact: refused')
+-- (2026-11-30, the owner) the pact rule is the permission: the Summoner section's Rage / Ward mode and "Rules may switch" do
+-- not limit it; the chosen avatar is the default one it goes back to; the switch hold and your orders still apply
+kiri.engaged = true
+S.state[kiri:getID()] = nil
+gp.cv[S.choiceVar(301)] = 6 -- Shiva
+gp.cv[S.settingsVar(301)] = S.packSettings({ engage = true, rage = 1, ward = 1, between = 0, idle = false, ruleSwitch = false })
+kiri.lv = { SQUAD_ID = 301, SQUAD_PACT_RULES = 1 } -- (no Blood Pact timers running from the checks above)
+kiri.pet = nil
+check(S.requestFromEngine(kiri, enemy, xi.jobAbility.CLAW, 2) == true,
+    'default Shiva, Rage Off, Rules may switch Off: the Rule Set\'s Claw is still taken on (the rule decides)')
+local first = S.state[kiri:getID()].intent.expires
+clock = clock + 5
+S.requestFromEngine(kiri, enemy, xi.jobAbility.CLAW, 2)
+check(S.state[kiri:getID()].intent.expires == first, 'asking again does not give the pact more time (30 s from the first ask)')
+clock = clock + 40
+S.combatTick(kiri, gp, enemy, clock, nil, nil) -- (the intent ran out: dropped)
+check(S.state[kiri:getID()].intent == nil, 'a pact that did not go off in 30 s is dropped')
+check(S.requestFromEngine(kiri, enemy, xi.jobAbility.CLAW, 2) == false, '... and not asked for again at once (the avatar can go home)')
+clock = clock + 31
+S.state[kiri:getID()].gaveUp = nil
+-- the switch hold: Shiva is out and a switch happened a moment ago: Claw (Garuda) waits; Axe Kick (Shiva) does not
+S.state[kiri:getID()] = nil
+kiri.pet = { petId = xi.petId.SHIVA, alive = true, used = {}, action = 0 }
+setmetatable(kiri.pet, { __index = function(_, k) return newPet(14)[k] end })
+kiri.lv.SMN_SWAP_NEXT = clock + 20
+check(S.requestFromEngine(kiri, enemy, xi.jobAbility.CLAW, 2) == false, 'within the switch hold: no switch to Garuda for Claw')
+check(S.requestFromEngine(kiri, enemy, xi.jobAbility.AXE_KICK, 3) == true, '... Shiva\'s own Axe Kick needs no switch: taken on')
+kiri.lv.SMN_SWAP_NEXT = 0
+-- back home: after a borrowed avatar's pact, a moment for the set's next rule, then the default (Shiva)
+S.state[kiri:getID()] = nil
+kiri.pet = newPet(xi.petId.GARUDA)
+kiri.lv.SMN_BORROWED = 1
+S.onPactDone(kiri, xi.jobAbility.HASTEGA, clock)
+local settingsNow = S.getSettings(gp, 301)
+check(S.restoreChoice(kiri, gp, {}, settingsNow, 75, nil, clock + 1, true, enemy) == false,
+    'right after the borrowed Hastega: Garuda stays a moment (the next rule may want it)')
+check(S.restoreChoice(kiri, gp, {}, settingsNow, 75, nil, clock + 4, true, enemy) == true and kiri.pet.petId == xi.petId.SHIVA,
+    '... then back to the default avatar, Shiva')
+gp.cv[S.settingsVar(301)] = 0
+gp.cv[S.choiceVar(301)] = 9
+S.state[kiri:getID()] = nil
+kiri.engaged = nil
+kiri.lv.SMN_BORROWED = nil
+kiri.lv.SQUAD_PACT_RULES = nil
+
+-- the editor: the kind, its code, the pact list, and the Basic Summoner template (only with pact1)
+ES.server.caps.pact1 = nil
+check(#Ed.templates_for('SMN') == 0, 'without pact1: no Summoner Rule Set template')
+ES.server.caps.pact1 = true
+local tpl = Ed.templates_for('SMN')[1]
+check(tpl and tpl.name == 'Basic Summoner' and tpl.rules[1].kind == 'pact' and tpl.rules[1].name == 'HASTEGA'
+    and tpl.rules[2].name == 'CLAW' and tpl.rules[2].target == 'TRIGGER_SELF_ACTION_TARGET', 'with pact1: Basic Summoner = Hastega + Claw')
+local line = Ed.encode_rule({ on = true, target = 'TRIGGER_SELF_ACTION_TARGET', cond = 'MPP_GTE', arg = '60', kind = 'pact', name = 'CLAW' })
+local back = line and Ed.decode_rule(line)
+check(line ~= nil and line:find(',p,CLAW', 1, true) ~= nil and back and back.kind == 'pact' and back.name == 'CLAW',
+    'a pact rule goes over the wire as kind p and back: ' .. tostring(line))
+local names, labels = Ed.pact_choices({ { name = 'CLAW', avatar = 'GARUDA', kind = 'rage', level = 1, usable = true },
+                                        { name = 'HASTEGA', avatar = 'GARUDA', kind = 'ward', level = 48, usable = false } }, 'SPRING_WATER')
+check(#names == 3 and labels.CLAW == 'Claw (Garuda rage, Lv1)' and labels.HASTEGA:find('not yet', 1, true) and names[3] == 'SPRING_WATER',
+    'the pact picker: the server\'s list with avatar and level, "not yet" marked, a saved pact kept')
+
+-- (DEV log 2026-11-30: "Claw waits: the avatar is too far (4.9 yalms)" while Garuda stood in melee range) the reach counts
+-- both hitboxes, as the server does (pet_entity.cpp: distance + both modelHitboxSize)
+local function reachPet(size, dist)
+    return { getCurrentAction = function() return 1 end, getID = function() return 9013 end,
+             checkDistance = function() return dist end, getModelSize = function() return size end }
+end
+local goblin = { getID = function() return 500 end, getModelSize = function() return 1 end }
+check(S.avatarReady(reachPet(1, 4.9), 'CLAW', goblin) == true, 'Claw at 4.9 yalms (Garuda 1 + Goblin 1 + Claw 3 = 5): ready')
+check(S.avatarReady(reachPet(1, 5.5), 'CLAW', goblin) == false, '... at 5.5: too far')
+check(S.avatarReady({ getCurrentAction = function() return 1 end, getID = function() return 9013 end,
+                      checkDistance = function() return 4.5 end }, 'CLAW', { getID = function() return 500 end }) == false,
+    'sizes unknown: the old margin (3 + 1 = 4)')
+
+-- default avatar None (10): no avatar of its own; one only for a pact, released when the pact is done
+check((fields(run('hello 60')[1])[8] or ''):find('smn4'), 'hello carries smn4 (the avatar choice None)')
+check(fields(run('sms 61 1 10 1 2 2 0 0 1')[1])[3] == 'smn', 'the avatar choice 10 (None) is accepted')
+S.state[kiri:getID()] = nil
+kiri.lv = { SQUAD_ID = 301, SQUAD_PACT_RULES = 1 }
+kiri.pet, kiri.mp, kiri.engaged = nil, 600, true
+gp.cv[S.choiceVar(301)] = S.NONE
+clock = clock + 100
+S.combatTick(kiri, gp, enemy, clock, nil, function() return xi.petId.CARBUNCLE end)
+check(kiri.pet == nil, 'None: no avatar comes out when the fight starts')
+check(S.requestFromEngine(kiri, gp, xi.jobAbility.HASTEGA, 1) == true, '... a rule asks for Hastega: taken on')
+S.combatTick(kiri, gp, enemy, clock + 1, nil, nil)
+S.combatTick(kiri, gp, enemy, clock + 2, nil, nil)
+local usedHastega = false
+for _, u in ipairs(kiri.pet and kiri.pet.used or {}) do usedHastega = usedHastega or u.id == xi.jobAbility.HASTEGA end
+check(kiri.pet and kiri.pet.petId == xi.petId.GARUDA and usedHastega, '... Garuda is called for it and uses it')
+S.onPactDone(kiri, xi.jobAbility.HASTEGA, clock + 3)
+S.combatTick(kiri, gp, enemy, clock + 4, nil, nil)
+check(kiri.pet ~= nil, '... a moment after the pact Garuda is still out (the next rule may want it)')
+S.combatTick(kiri, gp, enemy, clock + 7, nil, nil)
+check(kiri.pet == nil, '... then it is released: no upkeep between pacts')
+gp.cv[S.choiceVar(301)] = 9
+kiri.engaged = nil
+S.state[kiri:getID()] = nil
+
+-- the Summoner section: how many pact rules the chosen set has, and the copy into a Rule Set
+local smnFields = fields(run('smg 50 1')[1])
+check(smnFields[20] ~= nil and Ed.parse_smn({ smnFields }) ~= nil and Ed.parse_smn({ smnFields }).setPacts ~= nil,
+    'smg sends the chosen set\'s pact rule count (field 20), the editor reads it: ' .. tostring(smnFields[20]))
+check(Ed.parse_smn({ { 'GSQ', '1', 'smn', '1', 'SMN', '6', '1', '2', '2', '0', '0', '1', '1', 'SHIVA', '-', '1', '2', '1', '0' } }).setPacts == 0,
+    'an older server (no field 20): 0, the section as before')
+local copied, prot = Ed.smn_rules_to_ruleset({
+    { on = true, pact = 'HASTEGA', target = 'MASTER', cond = 'NOT_STATUS', arg = 'HASTE', when = 'COMBAT', protect = true },
+    { on = true, pact = 'CLAW', target = 'ENEMY', cond = 'MY_MPP_GTE', arg = '60', when = 'COMBAT' },
+    { on = true, pact = 'EARTHEN_WARD', target = 'PARTY', cond = 'MY_MPP_GTE', arg = '50', when = 'ANY' },
+    { on = false, pact = 'SPRING_WATER', target = 'PARTY', cond = 'HPP_LT', arg = '50', when = 'IDLE' },
+})
+check(#copied == 5 and prot == 1, 'copy: 4 rules -> 5 Rule Set rules ("both" becomes two); 1 protected rule noted')
+check(copied[1].target == 'MASTER' and copied[1].cond == 'NOT_STATUS' and copied[1].arg == 'HASTE' and copied[1].kind == 'pact'
+    and copied[1].name == 'HASTEGA', 'copy: Hastega on you when you lack Haste')
+check(copied[2].target == 'TRIGGER_SELF_ACTION_TARGET' and copied[2].cond == 'MPP_GTE' and copied[2].arg == '60',
+    'copy: Claw on the enemy while the Summoner has 60% MP -> Check Self -> Act on Enemy')
+check(copied[3].of1 == 'SELF' and copied[3].cond == 'MPP_GTE' and copied[3].cond2 == nil and copied[4].cond2 == 'OUT_OF_COMBAT',
+    'copy: "both" = in a fight + out of combat, the Summoner\'s MP as subject Self')
+check(copied[5].on == false and copied[5].cond == 'HPP_LT' and copied[5].cond2 == 'OUT_OF_COMBAT', 'copy: out of combat only, off stays off')
+local oldVersion, oldSubj = ES.server.version, ES.server.caps.subj
+ES.server.version, ES.server.caps.subj = 12, true -- (a server with condition subjects, as this one is)
+local draftWhy = Ed.check_draft({ name = 'X', job = 'SMN', rules = copied }, nil)
+ES.server.version, ES.server.caps.subj = oldVersion, oldSubj
+check(draftWhy == nil, 'the copied rules pass the editor\'s own check (a server with subjects): ' .. tostring(draftWhy))
+
 io.write(string.format('\npassed %d, failed %d\n', passed, failed))
 os.exit(failed == 0 and 0 or 1)
