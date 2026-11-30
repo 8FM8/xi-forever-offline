@@ -739,6 +739,19 @@ def forever_files(kit, game):
     out.add(fbs.ITEM_FILE if fbs.ITEM_FILE.upper().endswith(".DAT") else fbs.ITEM_FILE + ".DAT")
     out.add("ROM/286/72.DAT")                     # Japanese armor names and icons
     out.add("/".join(CRAB_FILE))                  # (2026-11-29) the Forever crab
+    # (2026-11-29, the user: "players are still reporting issues with their beta items, their HD packs might be
+    # overwriting them") the Forever weapons and the FOXI Polo too: the item files their names and icons are in
+    # (ROM/118/108 and ROM/0/6 for the weapons, ROM/286/73 and 72 for the polo; texture and icon packs carry their own
+    # copies of these) and their models in ROM/508
+    import json
+    for sub, _label in FOREVER_WEAPON_PACKAGES:
+        try:
+            with open(os.path.join(kit, "weapons", sub, "payload", "manifest.json"), encoding="utf-8") as handle:
+                manifest = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        out.update(item["path"] for item in manifest.get("items", []) if item.get("path"))
+        out.update("ROM/508/%d.DAT" % row["n"] for row in manifest.get("models", []) if "n" in row)
     return out
 
 
