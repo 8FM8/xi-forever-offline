@@ -38,6 +38,10 @@ try:
     check(hc.session_rates(tmp, {"ah_sim": True}, 4)["ah_sim"] is True and p[4]["map.EXP_RATE"] == 2.5,
           "PLAY RANDOMIZED keeps the auction house simulator; its new rates load")
     check(hc.session_rates(tmp, mine, 0) is mine, "plain PLAY: unchanged")
+    # (2026-11-30, Altair) "Spells from scrolls" goes with the character: the world keeps your own value
+    for mode in (1, 2, 3, 4):
+        check(hc.session_rates(tmp, {"spell_scrolls": False}, mode)["spell_scrolls"] is False and p[mode].get("spell_scrolls") is True,
+              f"mode {mode}: the world keeps your own Spells from scrolls (off); the profile's (on) goes to the character")
 
     hc.add_pending(tmp, server, "Steely", 2)
     hc.add_pending(tmp, server, "steely", 3)
@@ -47,6 +51,7 @@ try:
     folder = os.path.join(server, "modules", "custom", "lua")
     text = open(os.path.join(folder, "hardcore_profiles.lua")).read()
     check("['map.EXP_RATE'] = 3.5" in text and "['main.HOMEPOINT_TELEPORT'] = 0" in text and "bots" not in text, "profiles lua: character keys only")
+    check(text.count("['spell_scrolls'] = true") == 4, "profiles lua: every mode carries its Spells from scrolls rule")
     wtext = open(os.path.join(folder, "hardcore_world.lua")).read()
     check("hub = true" in wtext and "Hurami\\'s World" in wtext, "world lua")
 

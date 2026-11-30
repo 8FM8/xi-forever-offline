@@ -52,6 +52,10 @@ OWN_CHOICES = ("bots", "bots_roster", "bots_online", "bots_growth", "bots_pass_l
                "bot_gates", "crowds", "crowds_per_zone", "crowds_chat", "crowds_chat_amount", "crowds_chat_ai", "crowds_field",
                "crowds_field_parties", "crowd_gates", "crowd_meet", "events", "event_harvest", "event_starlight",
                "event_egg_hunt", "event_horro", "event_doll")
+# (2026-11-30, Discord Altair) rules of a mode that go with the CHARACTER, never the world: hardcore_profiles.lua carries them
+# per mode (custom/late/hardcore.lua xi.hardcore.squadScrolls), and the world keeps your own value, so a normal character
+# in a world a Hardcore character started is not given the Hardcore squad's "Spells from scrolls"
+CHAR_RULES = ("spell_scrolls",)
 # the user's rules, whatever a profile file says: Steel and Silver never teleport
 FIXED = {2: {"main.HOMEPOINT_TELEPORT": 0, "main.ENABLE_SURVIVAL_GUIDE": 0},
          3: {"main.HOMEPOINT_TELEPORT": 0, "main.ENABLE_SURVIVAL_GUIDE": 0}}
@@ -126,7 +130,7 @@ def session_rates(kit, rates, mode):
         return rates
     out = dict(rates)
     for key, value in profiles(kit)[mode].items():
-        if key not in OWN_CHOICES:
+        if key not in OWN_CHOICES and key not in CHAR_RULES:
             out[key] = value
     if mode in HARDCORE:
         out["ah_sim"] = False                 # nobody here may use the auction house anyway (Randomized may: it keeps it)
@@ -149,7 +153,7 @@ def profiles_lua(kit):
              "return {"]
     for mode, rates in profiles(kit).items():
         parts = []
-        for key in CHAR_KEYS:
+        for key in CHAR_KEYS + CHAR_RULES:
             if key in rates:
                 value = _lua_value(rates[key])
                 if value is not None:
