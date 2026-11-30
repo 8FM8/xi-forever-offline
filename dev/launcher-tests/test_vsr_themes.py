@@ -47,9 +47,15 @@ class KitTest(unittest.TestCase):
             look = json.load(f)
         self.assertNotIn("needs_addon", look)
         self.assertNotIn("standard", look)
-        self.assertEqual(look["sound"], "vsr_straight_outta_vanadiel.mp3")
-        banners = [n for n in os.listdir(PRESS) if n.lower().endswith("__theme-vsr_remix.jpg")]
-        self.assertEqual(len(banners), 5)
+        # its song: Chocobo Drift, chopped and screwed by Valoredge (the user), credited in music.json
+        self.assertEqual(look["sound"], "vsr_chocobo_drift_chopped_and_screwed.mp3")
+        self.assertTrue(os.path.isfile(os.path.join(PRESS, look["sound"])))
+        with open(os.path.join(PRESS, "music.json"), encoding="utf-8-sig") as f:
+            credit = json.load(f)["songs"][look["sound"]]
+        self.assertEqual(credit, {"title": "Chocobo Drift (Chopped and Screwed)", "by": "J-NULL × NOX, screwed by Valoredge"})
+        banners = sorted(n for n in os.listdir(PRESS) if n.lower().endswith("__theme-vsr_remix.jpg"))
+        self.assertEqual(len(banners), 6)
+        self.assertTrue(banners[0].startswith("vsr_00_chocobo_drift"))      # its own song's cover first
 
 
 class OfferTest(unittest.TestCase):

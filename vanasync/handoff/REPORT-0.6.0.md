@@ -106,6 +106,16 @@ Not done: Favorites / Shuffle / Import labels have no counterpart control in Van
   the song as their opening theme). **Only offered while the vanasync add-on is on** (the user): `"needs_addon"` in the
   theme file and one check in `launcher_theme.looks()`; a PC that had picked one wears the standard look again once
   VanaSync is off. Never "standard", so nobody's pick changes.
+- **VSR Remix** (`vsr_remix.json`, the user, later the same day): a fourth VSR theme made from the three, offered to
+  **everyone** (no `needs_addon`): VSR Original's colours with violet in the button tint, five banners taking turns
+  between the three grades, and the "Also in VanaSync" line with the Addons button. Not standard.
+- **Chocobo Drift** (J, 12:53 PM: "under the Straight Outta Vana'diel album as track 2"): A002 track 02, bundled in
+  `battle-pack\VSR 02 - Chocobo Drift.mp3` (byte for byte). His "VSR 02 Chocobo Drift" cover now joins the banners
+  (`vsr_06_chocobo_drift__theme-*`, `vsr_00_chocobo_drift__theme-vsr_remix` first in VSR Remix).
+- **Chocobo Drift (Chopped and Screwed)**, J-NULL × NOX screwed by Valoredge (the user): VSR Remix's song
+  (`assets\presssr_chocobo_drift_chopped_and_screwed.mp3`, byte for byte), credited in `music.json`; the Launcher
+  Collection lists it as "(Launcher Version)". Not part of J's album. Host checked end to end: A002 = 01 Straight Outta
+  Vana'diel, 02 Chocobo Drift; L001 = both launcher songs with their themes.
 - Banners (15): J's own artwork, framed whole (nothing cut) and graded per theme by `art-src\scripts\vsr_banners.py`:
   the approved key art, the VSR crowd at the Auction House, the four race panels, the Tarutaru / chocobo / moogle panels,
   the nation monster cards. His "VSR 02 Chocobo Drift" cover is left out until that song exists (no placeholder tracks).

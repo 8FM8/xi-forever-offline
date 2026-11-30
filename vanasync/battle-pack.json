@@ -44,6 +44,10 @@
       "file": "vsr_straight_outta_vanadiel.mp3",
       "sha256": "e3f3d0941f526aa4f133afc727cfa92234c632179b4bfa55372025133b54c81d",
       "from": "launcher"
+    },
+    {
+      "file": "VSR 02 - Chocobo Drift.mp3",
+      "sha256": "b91dacdbc75a9f1bad2a27d13496cd3f4cb361f1fb47b9c4ef095c2fbe6bdd5f"
     }
   ]
 }

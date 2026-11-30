@@ -98,7 +98,7 @@ class CatalogTest(unittest.TestCase):
         extra = sorted(name for track, name in listed.items() if track not in defaults.values())
         # (2026-11-29) the alternative mount theme is an extra without a slot too
         # (0.6.0) and the VSR album's first track, read from the launcher's own file (seeded when the kit has it)
-        self.assertEqual([e for e in extra if not e.startswith("vsr_")],
+        self.assertEqual([e for e in extra if not e.lower().startswith("vsr")],
                          ["Choose to Fight (Special Battle Theme XIFO Exclusive).mp3", "Plume de Chocobo.mp3"])
         # (2026-11-27) J's activity and Mog House tunes have slots of their own
         self.assertEqual(listed[defaults["fishing"]], "Just One More Cast.mp3")

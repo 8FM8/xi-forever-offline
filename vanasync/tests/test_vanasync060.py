@@ -146,12 +146,17 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(vsr, [{"id": "A002", "group": "album", "name": "Straight Outta Vana'diel", "section": "",
                                 "artist": "J-NULL × NOX"}])
         mine = {k: v for k, v in tracks.items() if v["set"] == "A002"}
-        self.assertEqual([(v["no"], v["title"], v["album"]) for v in mine.values()],
-                         [(1, "Straight Outta Vana'diel", "Straight Outta Vana'diel")])
+        self.assertEqual(sorted((v["no"], v["title"], v["album"], v["artist"]) for v in mine.values()),
+                         [(1, "Straight Outta Vana'diel", "Straight Outta Vana'diel", "J-NULL × NOX"),
+                          (2, "Chocobo Drift", "Straight Outta Vana'diel", "J-NULL × NOX")])
         self.assertTrue(all(v["album"] != "Melodies of Forever" for v in mine.values()))
         manifest = json.loads((Path(server.__file__).with_name("battle-pack.json")).read_text(encoding="utf-8"))
-        extra = [e for e in manifest["extras"] if e.get("from") == "launcher"]
-        self.assertEqual([e["sha256"][:32] for e in extra], list(mine))
+        bundled = {e["sha256"][:32]: e for e in manifest["extras"]}
+        self.assertTrue(set(mine) <= set(bundled))                 # every album track has its file
+        # track 01 is the launcher's own file; track 02 is in the battle pack; Valoredge's screwed version is not here
+        self.assertEqual(bundled[[k for k, v in mine.items() if v["no"] == 1][0]].get("from"), "launcher")
+        self.assertNotIn("from", bundled[[k for k, v in mine.items() if v["no"] == 2][0]])
+        self.assertFalse(any("screw" in e["file"].lower() for e in manifest["extras"]))
 
 
 class AddonBattleTest(unittest.TestCase):

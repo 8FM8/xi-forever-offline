@@ -128,12 +128,18 @@
       "group": "album",
       "name": "Straight Outta Vana'diel",
       "artist": "J-NULL × NOX",
-      "about": "(0.6.0, J's VSR launcher release) VSR, VanaSync Radio: an independent album of ten planned tracks by J-NULL × NOX. Its own set: never part of Melodies of Forever (gameplay sets), Resonance of Vana'diel (A001) or any other album. Track 01 is the recording J sent as 'VSR 01 — Straight Outta Jeuno', retitled by him; one recording, no Jeuno entry. The same file is the launcher's VSR theme song (assets\\\\press\\\\vsr_straight_outta_vanadiel.mp3), which also shows in the Launcher Collection as 'Straight Outta Vana\\'diel (Launcher Version)'. Tracks 02-10: add them here with no:, nothing else changes.",
+      "about": "(0.6.0, J's VSR launcher release) VSR, VanaSync Radio: an independent album of ten planned tracks by J-NULL × NOX. Its own set: never part of Melodies of Forever (gameplay sets), Resonance of Vana'diel (A001) or any other album. Track 01 is the recording J sent as 'VSR 01 — Straight Outta Jeuno', retitled by him; one recording, no Jeuno entry. The same file is the launcher's VSR theme song (assets\\\\press\\\\vsr_straight_outta_vanadiel.mp3), which also shows in the Launcher Collection as 'Straight Outta Vana\\'diel (Launcher Version)'. Tracks 02-10: add them here with no:, nothing else changes. Track 02 'Chocobo Drift' (J, 30 Nov: 'under the Straight Outta Vana'diel album as track 2'), bundled in battle-pack. Valoredge's chopped and screwed version is the VSR Remix launcher theme's song and is not part of this album.",
       "tracks": [
         {
           "no": 1,
           "id": "e3f3d0941f526aa4f133afc727cfa922",
           "title": "Straight Outta Vana'diel",
+          "artist": "J-NULL × NOX"
+        },
+        {
+          "no": 2,
+          "id": "b91dacdbc75a9f1bad2a27d13496cd3f",
+          "title": "Chocobo Drift",
           "artist": "J-NULL × NOX"
         }
       ]

@@ -74,8 +74,10 @@ All of the launcher's music was made for XI: Forever Offline by **JØ (jnull)**,
 - "Plume de Chocobo (Les Ailes de l'Envol)": the Plume de Chocobo theme's song (`assets/press/plume_de_chocobo.mp3`) and
   VanaSync's mount theme, by JØ with **Nox**.
 - "Straight Outta Vana'diel" by **J-NULL × NOX**: track 01 of the VSR (VanaSync Radio) album, the song of the three VSR
-  launcher themes offered while the vanasync add-on is on, of VSR Remix (for everyone), and in VanaSync
-  (`assets/press/vsr_straight_outta_vanadiel.mp3`). The VSR banners are J-NULL's own artwork.
+  launcher themes offered while the vanasync add-on is on and in VanaSync (`assets/press/vsr_straight_outta_vanadiel.mp3`).
+- "Chocobo Drift" by **J-NULL × NOX**: track 02 of the VSR album, in VanaSync.
+- "Chocobo Drift (Chopped and Screwed)": J-NULL × NOX's song, **screwed by Valoredge**: the song of the VSR Remix
+  launcher theme, for everyone (`assets/press/vsr_chocobo_drift_chopped_and_screwed.mp3`). The VSR banners are J-NULL's own artwork.
 
 - **VanaSync** (`vanasync/`, the add-on `vanasync`): JØ's battle music player, **VanaSync by JØ × NOX**, with his
   battle themes "Against the Odds" (Solo), "Beyond the Veil" (Party) and "The March of Many" (Alliance).
