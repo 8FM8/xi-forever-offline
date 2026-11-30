@@ -30,7 +30,8 @@ def S(key, page, section, kind, label, tip="", note="", dev=False, attr=None, **
 S("crowds_per_zone", "world", "Town crowds", COUNT, "Adventurers per area", attr="crowds_size", lo=0, hi=40, step=5,
   tip="How many adventurers rest, shop and walk around in each town; outposts get a quarter of it. 0-40.")
 S("crowds_chat", "world", "Town crowds", SWITCH, "Crowd chat",
-  tip="Party-wanted shouts, people selling crafted items, and small talk near you.")
+  tip="Party-wanted shouts, people selling crafted items, and small talk near you (the town crowds and the bot "
+      "players say them). Off when Town crowds is off.")
 S("crowds_chat_amount", "world", "Town crowds", CHOICE, "Chat amount",
   options=(("quiet", "Quiet"), ("normal", "Normal"), ("busy", "Busy")))
 S("crowd_gates", "world", "Town crowds", SWITCH, "Come and go through the gates",
