@@ -122,6 +122,42 @@ def resolve_mariadb(fetch, linux=None):
                        "into the mariadb folder.")
 
 
+def local_mariadb_package(folder, linux=None):
+    """A complete MariaDB package already in downloads/mariadb (downloaded before, or put there by hand), else None."""
+    import tarfile
+    try:
+        names = sorted(os.listdir(folder), reverse=True)
+    except OSError:
+        return None
+    for name in names:
+        path = os.path.join(folder, name)
+        if not mariadb_package_wanted(name, linux) or not os.path.isfile(path):
+            continue
+        try:
+            ok = zipfile.is_zipfile(path) if name.endswith(".zip") else tarfile.is_tarfile(path)
+        except OSError:
+            ok = False
+        if ok:
+            return path
+    return None
+
+
+def mariadb_archive_url(found, linux=None):
+    """The same package on archive.mariadb.org (MariaDB's own server, every release), for when a mirror won't answer."""
+    linux = (not IS_WINDOWS) if linux is None else linux
+    sub = ("bintar-linux-systemd-x86_64" if "systemd" in found["name"] else "bintar-linux-x86_64") if linux \
+        else "winx64-packages"
+    return f"https://archive.mariadb.org/mariadb-{found['version']}/{sub}/{found['name']}"
+
+
+def mariadb_by_hand(folder, problem):
+    """What to do when MariaDB can't be downloaded from here (a firewall, a VPN, a mirror that won't answer)."""
+    kind = "-winx64.zip" if IS_WINDOWS else "-linux-systemd-x86_64.tar.gz"
+    return (f"MariaDB could not be downloaded ({problem}). Download it in your browser instead: {MARIADB_PAGE} , "
+            f"version {MARIADB_SERIES}.x, the file ending in {kind} . Put that file (don't unpack it) in {folder} , "
+            "then run the setup again: it uses the file from there.")
+
+
 def unpack_single_folder(zip_path, dest):
     """Unpacks a zip whose files are all inside one top folder, without that folder."""
     with zipfile.ZipFile(zip_path) as archive:
@@ -1080,16 +1116,31 @@ def run_setup(kit, choices, tp, log=print, fetch=None, run=subprocess.run, popen
 
     log("4/9 Database program (MariaDB)...")
     if not os.path.isfile(mariadb_exe(mdb, "mariadbd")):
-        found = resolve_mariadb(fetch)
-        log(f"Downloading MariaDB {found['version']}...")
         folder = os.path.join(kit, "downloads", "mariadb")
         os.makedirs(folder, exist_ok=True)
+        path = local_mariadb_package(folder)
+        if path:                                       # (2026-11-30, Laoshi: WinError 10060) one put there by hand
+            log(f"Using the MariaDB package already in downloads\\mariadb: {os.path.basename(path)}")
+            unpack_package(path, mdb)
+    if not os.path.isfile(mariadb_exe(mdb, "mariadbd")):
+        try:
+            found = resolve_mariadb(fetch)
+        except OSError as problem:
+            raise RuntimeError(mariadb_by_hand(folder, problem)) from problem
+        log(f"Downloading MariaDB {found['version']}...")
         path = os.path.join(folder, found["name"])
         # (2026-11-23, Art-Machine: setup sat on "Downloading MariaDB" with no sign of life) streamed to disk on Windows
         # too: a progress line every 10%, a stalled mirror gives up after 60 s instead of 30 minutes, a second try
         # carries on from the part already downloaded, and a zip already in downloads\mariadb is used as it is.
         log(f"   (from {found['url'].split('/')[2] if '//' in found['url'] else 'mariadb.org'}; about 100 MB on Windows)")
-        tp.download_file(found["url"], path, log=log, sha256=found.get("sha256"), fetch=fetch)
+        try:
+            tp.download_file(found["url"], path, log=log, sha256=found.get("sha256"), fetch=fetch)
+        except OSError as problem:                     # the mirror timed out: MariaDB's own archive has every release
+            log(f"   The download stopped ({problem}); trying MariaDB's archive server instead...")
+            try:
+                tp.download_file(mariadb_archive_url(found), path, log=log, sha256=found.get("sha256"), fetch=fetch)
+            except OSError as again:
+                raise RuntimeError(mariadb_by_hand(folder, again)) from again
         unpack_package(path, mdb)
     if not IS_WINDOWS:
         still = fill_missing_libs(mdb, os.path.join(kit, *COMPAT_LIBS), log=log)

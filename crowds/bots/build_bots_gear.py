@@ -169,6 +169,11 @@ def score(item, job, weapons, mods):
     return s
 
 
+# (2026-11-30, the user: "when new players or squad mates are starting out the cassie earring should no longer spawn")
+# pieces bot players never buy: the Cassie Earring is a level 1 earring every job took from the start
+NEVER = {13402: "Cassie Earring"}
+
+
 def build(equip, weapons, mods, prices):
     data = {}
     for j, job in enumerate(JOBS):
@@ -180,6 +185,8 @@ def build(equip, weapons, mods, prices):
                 if not (item["slot"] & mask) or item["slot"] & ~mask & 0xFFFF and slot not in (0, 1):
                     continue
                 if item["level"] < 1 or item["level"] > 75 or item["ilevel"] or item["su"] or item["rslot"]:
+                    continue
+                if item["id"] in NEVER:
                     continue
                 if not can_wear(item, j):
                     continue

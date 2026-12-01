@@ -145,8 +145,19 @@ def _download(release, pattern, kit, fetch, log, what):
     path = os.path.join(folder, name)
     import launcher_thirdparty as tp
     if fetch is tp._get:                  # the real thing: a release zip is hundreds of MB, so it goes straight to disk
-        tp.stream_to_file(assets[name], path, wanted, timeout=3600,
-                          mismatch=f"{name} does not match its published checksum: nothing was changed.")
+        # (2026-11-30, Unleashable: "HTTP Error 410: jwt:expired" twice, the third try worked) GitHub hands out a signed
+        # link that lasts a few minutes; when something holds the download up (a virus scanner, a slow start), the
+        # link has expired. Each try asks GitHub for a fresh one.
+        for attempt in range(1, DOWNLOAD_TRIES + 1):
+            try:
+                tp.stream_to_file(assets[name], path, wanted, timeout=3600,
+                                  mismatch=f"{name} does not match its published checksum: nothing was changed.")
+                break
+            except Exception as problem:
+                if attempt == DOWNLOAD_TRIES or not _worth_retrying(problem):
+                    raise
+                log(f"The download stopped ({problem}); trying again ({attempt + 1} of {DOWNLOAD_TRIES})...")
+                time.sleep(3)
     else:                                 # a stand-in fetch (the tests) hands over the bytes
         data = fetch(assets[name], timeout=3600)
         if wanted and hashlib.sha256(data).hexdigest() != wanted:
@@ -155,6 +166,18 @@ def _download(release, pattern, kit, fetch, log, what):
             handle.write(data)
     prune_updates(kit, keep=(path,), log=log)
     return path
+
+
+DOWNLOAD_TRIES = 3
+
+
+def _worth_retrying(problem):
+    """A dropped or expired download (worth a fresh try), not a checksum mismatch or a missing file."""
+    import urllib.error
+    if isinstance(problem, urllib.error.HTTPError):
+        return problem.code in (408, 410, 429, 500, 502, 503, 504)
+    return isinstance(problem, (urllib.error.URLError, TimeoutError, ConnectionError, OSError)) and \
+        not isinstance(problem, FileNotFoundError)
 
 
 def prune_updates(kit, keep=(), log=print):
@@ -402,6 +425,20 @@ def update_kit(kit, release, fetch, log=print):
     return True
 
 
+def broken_game_table(stderr, server_dir):
+    """The table a failed mariadb-dump names as missing its tablespace (InnoDB error 194 / 1030), when it is game data
+    the server's sql folder makes again (not a player table); else None."""
+    m = re.search(r"table `([A-Za-z0-9_]+)`.*?(?:Tablespace is missing|error 194\b)", stderr or "", re.S)
+    if not m:
+        m = re.search(r"Tablespace is missing for table [`'\"]?(?:[A-Za-z0-9_]+[`'\"]?\.[`'\"]?)?([A-Za-z0-9_]+)", stderr or "")
+    if not m:
+        return None
+    table = m.group(1)
+    if table in player_tables(server_dir) or table in PLAYER_DATA:
+        return None
+    return table if os.path.isfile(os.path.join(server_dir, "sql", table + ".sql")) else None
+
+
 def player_tables(server_dir):
     """The player tables from the server's own dbtool.py, else the list above."""
     try:
@@ -465,12 +502,24 @@ def update_server(kit, cfg, release, fetch, log=print, run=None, connect=None):
     os.makedirs(backups, exist_ok=True)
     dump = os.path.join(backups, f"db-before-{release.get('tag_name')}-{time.strftime('%Y%m%d-%H%M%S')}.sql")
     log("Saving your database first...")
-    result = run(setup.mariadb_cmd(cfg["mariadb_dir"], "mariadb-dump") + ["-h127.0.0.1", f"-P{cfg.get('db_port', 3306)}",
-                  f"-u{cfg['db_user']}", f"-p{cfg['db_pass']}", "--single-transaction", cfg["db_name"], f"--result-file={dump}"],
-                 capture_output=True, text=True, errors="replace", creationflags=NO_WINDOW,
-                 **({} if IS_WINDOWS else {"env": setup.mariadb_env(cfg["mariadb_dir"])}))
-    if result.returncode != 0:
-        raise RuntimeError("Could not save the database, so nothing was changed: " + (result.stderr or "")[-300:])
+    dropped = []
+    while True:
+        result = run(setup.mariadb_cmd(cfg["mariadb_dir"], "mariadb-dump") + ["-h127.0.0.1", f"-P{cfg.get('db_port', 3306)}",
+                      f"-u{cfg['db_user']}", f"-p{cfg['db_pass']}", "--single-transaction", cfg["db_name"], f"--result-file={dump}"],
+                     capture_output=True, text=True, errors="replace", creationflags=NO_WINDOW,
+                     **({} if IS_WINDOWS else {"env": setup.mariadb_env(cfg["mariadb_dir"])}))
+        if result.returncode == 0:
+            break
+        broken = broken_game_table(result.stderr or "", server)
+        if broken is None or broken in dropped or len(dropped) >= 20:
+            raise RuntimeError("Could not save the database, so nothing was changed: " + (result.stderr or "")[-300:])
+        # (2026-11-30, Unleashable: "Tablespace is missing for a table" on abilities_charges) a game-data table whose
+        # file is gone. It holds no player data and the update imports it again from the server's sql folder below,
+        # so it is dropped and the save is tried again. A broken player table still stops the update.
+        setup.sql(cfg["mariadb_dir"], int(cfg.get("db_port", 3306)), cfg["db_user"], cfg["db_pass"],
+                  f"DROP TABLE IF EXISTS `{broken}`", database=cfg["db_name"], run=run)
+        dropped.append(broken)
+        log(f"The game-data table {broken} was damaged (its file is missing); it is made again from the new version.")
     _unpack(path, server, keep=("settings/network.lua",), log=log)
     try:                                   # (2026-11-30) files the new release no longer has (see STALE_SERVER_FILES)
         remove_stale(server, log=log, release_names=_archive_names(path))
