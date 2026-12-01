@@ -61,6 +61,9 @@ S("bot_story", "world", "Bot players", SWITCH, "Life stories",
 S("bot_gates", "world", "Bot players", SWITCH, "Use the town gates",
   tip="A bot going hunting runs to the town gate first, and one coming home arrives at the gate and walks in. "
       "Off = they leave from and return to their spot.")
+S("bot_signet", "world", "Bot players", SWITCH, "Bots get Signet",
+  tip="Bots will always get signet at all time. Bots with Signet also influence Conquest while you play. If Conquest is "
+      "on too, its changes while you are away are added on top of theirs, so regions may change hands faster.")
 S("bots_head_start", "world", "Bot players", SWITCH, "One-time head start",
   tip="The starting bots get a few months of history - levels 1-75 (most 10-30), subjobs, crafts, gil, gear - as if the "
       "server had been running a while. Used at your next PLAY, then this switch goes away.")
