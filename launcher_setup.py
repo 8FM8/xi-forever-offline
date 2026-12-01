@@ -636,6 +636,10 @@ def write_boot(ashita_dir, login, password):
         text, count = re.subn(r"(?m)^(" + key + r"\s*=\s*).*$", lambda m: m.group(1) + value, text, count=1)
         if count == 0:
             raise RuntimeError(f"Ashita's example boot file has no '{key}' line.")
+    # (2026-11-30, Sozeman: models stopped loading, then the game crashed, in Windurst and Giddeus) Ashita's example
+    # draws the 3D background at 4096 x 4096. With uncompressed textures that is a lot for the 32-bit game in busy
+    # zones, so a new install starts at the Graphics page's "Balanced" size (2048). An existing boot file is never touched.
+    text = re.sub(r"(?m)^(\s*000[34]\s*=\s*)4096\b", lambda m: m.group(1) + "2048", text)
     with open(target, "w", encoding="utf-8", newline="\r\n") as handle:
         handle.write(text)
     return f"Wrote config/boot/{BOOT_NAME}."
