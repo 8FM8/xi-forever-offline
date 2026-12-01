@@ -270,8 +270,8 @@ do
     check(bard:getLocalVar('SQUAD_SONG_ROLES') == 1, 'songs for roles: SQUAD_SONG_ROLES on (battle_entity.cpp filters the recipients)')
     local war, whm, pld, rng = ent({ id = 601, job = 1 }), ent({ id = 602, job = 3 }), ent({ id = 603, job = 7 }), ent({ id = 604, job = 11 })
     local minuet, ballad, paeon = xi.magic.spell.VALOR_MINUET, xi.magic.spell.MAGES_BALLAD, xi.magic.spell.ARMYS_PAEON
-    check(J.songRecipient(bard, war, minuet) and not J.songRecipient(bard, whm, minuet) and J.songRecipient(bard, pld, minuet)
-          and not J.songRecipient(bard, rng, minuet), 'Minuet for Melee: WAR and PLD (a melee job) get it, WHM and RNG do not')
+    check(J.songRecipient(bard, war, minuet) and not J.songRecipient(bard, whm, minuet) and not J.songRecipient(bard, pld, minuet)
+          and not J.songRecipient(bard, rng, minuet), 'Minuet for Melee: WAR gets it; PLD (Tank by job since 2026-12-01), WHM and RNG do not')
     check(J.songRecipient(bard, whm, ballad) and not J.songRecipient(bard, war, ballad), 'Ballad for Mage: WHM yes, WAR no')
     check(J.songRecipient(bard, war, paeon) and J.songRecipient(bard, whm, paeon), 'Paeon for Party: everyone, as before')
     check(J.songRecipient(bard, war, xi.magic.spell.VICTORY_MARCH), 'a song the rules do not name (March): everyone, as before')
@@ -299,7 +299,7 @@ do
     local fb = assert(src:find('\nend\n', fa, true))
     local realFindMate = assert(loadChunk(src:sub(fa, fb + 4) .. '\nreturn findMate', '=squad.lua findMate'))()
     check(src:find("parameters = 'sssss'", 1, true) ~= nil, 'squad.lua\'s !squad takes string arguments (cmdprops sssss)')
-    check(src:find('J.partyRoleCommand(player, squad, arg1, arg2, { say = say, findMate = findMate })', 1, true) ~= nil,
+    check(src:find('J.partyRoleCommand(player, squad, arg1, arg2, { say = say, findMate = findMate, more = { arg3, arg4, arg5 } })', 1, true) ~= nil,
           'squad.lua passes the chat arguments and its own findMate to partyRoleCommand')
     check(realFindMate({ { slot = 2, name = 'X' } }, '2') == nil and realFindMate({ { slot = 2, name = 'X' } }, 2) ~= nil,
           'the real findMate finds slot 2 by the NUMBER 2, not by the string "2" (the cause of the bug)')
@@ -364,7 +364,7 @@ do
     J.applyRoles(mob)
     check(mob:getLocalVar('SQUAD_ROLE') == 0 and J.inRole(mob, 2) and not J.inRole(mob, 1), 'auto: back to the main job (WAR = melee, not tank)')
     local pld = ent({ id = 702, job = 7 })
-    check(J.inRole(pld, 1) and J.inRole(pld, 2) and not J.inRole(pld, 3), 'a PLD by job: tank and melee (the engine\'s groups), not mage')
+    check(J.inRole(pld, 1) and not J.inRole(pld, 2) and not J.inRole(pld, 3), 'a PLD by job: tank only (one role per job since 2026-12-01)')
     pld:setLocalVar('SQUAD_ROLE', 3)
     check(J.inRole(pld, 3) and not J.inRole(pld, 1), 'a PLD set to mage: only mage')
 end
@@ -373,9 +373,10 @@ end
 section('party roles: J.setRole (UI and chat), live for your own summoned mate, auto vs set, the Aldric case')
 do
     -- every job's auto targets: the same groups as J.inRole (and the engine, checked against the C++ source below)
-    local want = { [1] = 'M', [2] = 'M', [3] = 'C', [4] = 'C', [5] = 'C', [6] = 'M', [7] = 'TM', [8] = 'M', [9] = 'M', [10] = 'C',
-                   [11] = 'R', [12] = 'M', [13] = 'M', [14] = 'M', [15] = 'C', [16] = 'MC', [17] = 'R', [18] = 'M', [19] = 'M',
-                   [20] = 'C', [21] = 'C', [22] = 'TMC' }
+    -- (2026-12-01, the owner) one role per job: PLD / RUN tank, BLU mage
+    local want = { [1] = 'M', [2] = 'M', [3] = 'C', [4] = 'C', [5] = 'C', [6] = 'M', [7] = 'T', [8] = 'M', [9] = 'M', [10] = 'C',
+                   [11] = 'R', [12] = 'M', [13] = 'M', [14] = 'M', [15] = 'C', [16] = 'C', [17] = 'R', [18] = 'M', [19] = 'M',
+                   [20] = 'C', [21] = 'C', [22] = 'T' }
     local bad, agree = {}, true
     for job, letters in pairs(want) do
         if J.autoTargets(job) ~= letters then bad[#bad + 1] = job .. '=' .. J.autoTargets(job) end
@@ -384,12 +385,17 @@ do
             agree = agree and (J.inRole(e, i) == (string.find(letters, l, 1, true) ~= nil))
         end
     end
-    check(#bad == 0, 'autoTargets for all 22 jobs: WAR M, PLD TM, RUN TMC, BLU MC, COR R ... ' .. table.concat(bad, ' '))
+    check(#bad == 0, 'autoTargets for all 22 jobs: WAR M, PLD T, RUN T, BLU C, COR R ... ' .. table.concat(bad, ' '))
     check(agree, 'autoTargets agrees with J.inRole for every job and role (role auto)')
-    check(J.effectiveTargets(0, 7) == 'TM' and J.effectiveTargets(1, 7) == 'T' and J.effectiveTargets(1, 1) == 'T'
-          and J.effectiveTargets(2, 7) == 'M' and J.effectiveTargets(3, 1) == 'C', 'effectiveTargets: auto PLD = Tank+Melee; an explicit role is exactly that one (PLD tank = T only)')
-    check(J.roleText(0, 1) == 'by job (melee)' and J.roleText(0, 7) == 'by job (tank, melee)' and J.roleText(3, 1) == 'mage (set)',
-          'chat text: "by job (melee)", "by job (tank, melee)", "mage (set)"')
+    check(J.effectiveTargets(0, 7) == 'T' and J.effectiveTargets(1, 7) == 'T' and J.effectiveTargets(1, 1) == 'T'
+          and J.effectiveTargets(2, 7) == 'M' and J.effectiveTargets(3, 1) == 'C' and J.effectiveTargets(21, 22) == 'TC'
+          and J.effectiveTargets(16, 16) == 'C', 'effectiveTargets: auto PLD = Tank; a set role replaces the job; 21 = Tank + Mage; 16 alone = by job')
+    check(J.roleText(0, 1) == 'by job (melee)' and J.roleText(0, 7) == 'by job (tank)' and J.roleText(3, 1) == 'mage (set)'
+          and J.roleText(21, 22) == 'tank + mage (set)',
+          'chat text: "by job (melee)", "by job (tank)", "mage (set)", "tank + mage (set)"')
+    check(J.parseRoles({ 'tank', 'mage' }) == 21 and J.parseRoles({ 'tank,mage' }) == 21 and J.parseRoles({ 'mage' }) == 3
+          and J.parseRoles({ 'auto' }) == 0 and J.parseRoles({ 'tank', 'x' }) == nil and J.validRole(21) and not J.validRole(16)
+          and not J.validRole(5), 'several roles: "tank mage" = 16 + 1 + 4; one role stays 1-4; auto 0; bad words refused')
     -- the C++ groups (the engine) are the Lua groups
     local src = SERVER_ROOT .. '/src/map/ai/helpers/'
     local gc, gh = readAll(src .. 'gambits_container.cpp'), readAll(src .. 'gambits_container.h')
@@ -401,14 +407,26 @@ do
     end
     local JOBID = { WAR = 1, MNK = 2, WHM = 3, BLM = 4, RDM = 5, THF = 6, PLD = 7, DRK = 8, BST = 9, BRD = 10, RNG = 11, SAM = 12, NIN = 13,
                     DRG = 14, SMN = 15, BLU = 16, COR = 17, PUP = 18, DNC = 19, SCH = 20, GEO = 21, RUN = 22 }
-    local mel, cas, same = setOf('melee_jobs'), setOf('caster_jobs'), next(setOf('melee_jobs')) ~= nil
-    for name, id in pairs(JOBID) do
-        same = same and ((mel[name] == true) == (string.find(want[id], 'M', 1, true) ~= nil))
-            and ((cas[name] == true) == (string.find(want[id], 'C', 1, true) ~= nil))
+    -- (2026-12-01) the engine's one role per job is squad_party_role.h ByJob: each job's case sits under the same role here
+    local ph = readAll(src .. 'squad_party_role.h') or ''
+    local byJob = ph:match('constexpr auto ByJob%(.-%)(.-)\n}') or ''
+    local roleOfCase, pending = {}, {}
+    for line in string.gmatch(byJob, '[^\n]+') do
+        local n = line:match('case (%d+):')
+        if n then pending[#pending + 1] = tonumber(n) end
+        local r = line:match('return (%a+);')
+        if r then
+            for _, id in ipairs(pending) do roleOfCase[id] = r end
+            pending = {}
+        end
     end
-    check(same and gc and gc:find('role == 1 || (role == 0 && (PMember->GetMJob() == xi::Job::PLD || PMember->GetMJob() == xi::Job::RUN))', 1, true)
-          and gc:find('role == 4 || (role == 0 && (PMember->GetMJob() == xi::Job::RNG || PMember->GetMJob() == xi::Job::COR))', 1, true),
-          'the C++ groups are the Lua groups: melee_jobs / caster_jobs, TANK = PLD/RUN, RANGED = RNG/COR (and the role replaces the job)')
+    local LETTER_OF = { Tank = 'T', Mage = 'C', Ranged = 'R' }
+    local same = next(roleOfCase) ~= nil
+    for _, id in pairs(JOBID) do
+        same = same and ((LETTER_OF[roleOfCase[id] or ''] or 'M') == want[id])
+    end
+    check(same and gc and gc:find('return squad::partyrole::Has(squadRole(', 1, true) and gc:find('InRole(PMember, squad::partyrole::Tank)', 1, true),
+          'the C++ roles are the Lua roles: squad_party_role.h ByJob, and the targets read InRole')
     check(gc and gc:find('GetLocalVar("SQUAD_ROLE")', 1, true), 'the engine reads the live SQUAD_ROLE (so setting it on a summoned mate works at once)')
 
     -- the setter: a summoned mate of yours (master = you) gets it at once; one of another character with the same SQUAD_ID does not
@@ -800,7 +818,7 @@ do
     local saved = { on = true, target = 'TARGET', cond = 'CASTING_DEBUFF', kind = 'spell', name = 'STUN' }
     check(M.protected(saved, cat) == nil and M.rule_summary(saved, cat) ~= '' and M.check_draft({ name = 'X', job = 'DRK', rules = { saved } }, cat) == nil,
           'a saved rule with a hidden condition is shown, editable and saved unchanged')
-    check(M.target_label('TRIGGER_SELF_ACTION_TARGET') == 'Check Self -> Act on Enemy' and M.TARGET_SHORT.TRIGGER_SELF_ACTION_TARGET == 'Self->Enemy'
+    check(M.target_label('TRIGGER_SELF_ACTION_TARGET') == 'Enemy, checked on this mate (old)' and M.TARGET_SHORT.TRIGGER_SELF_ACTION_TARGET == 'Self->Enemy'
           and M.TARGET_HELP.TRIGGER_SELF_ACTION_TARGET:find('checked on the squad mate itself', 1, true), 'the new target\'s label, short name and help')
     local kinds = table.concat(M.NEW_KINDS, ',')
     -- (0.4.3) pact: Blood Pacts, only with the server's pact1 and for a Summoner mate

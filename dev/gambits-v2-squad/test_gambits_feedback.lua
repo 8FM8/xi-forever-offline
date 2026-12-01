@@ -200,8 +200,8 @@ do
     check(cat ~= nil and cat.conds.ENEMY_FAMILY.kind == 'y' and cat.conds.PARTY_COUNT.kind == 'p' and cat.conds.ENEMY_COUNT.kind == 'q',
         'the v11 catalog parses with the kinds y, p, q')
     local keys = {}
-    for _, s in ipairs(M.subjects_for(1, 'SELF', cat, false)) do keys[s.key] = true end
-    check(keys.FAMILY and keys.PCOUNT and keys.ECOUNT, 'Enemy family, Party members and Enemies are offered (any target)')
+    for _, s in ipairs(M.subjects_for(1, 'SELF', cat, true)) do keys[s.key] = true end
+    check(keys.FAMILY and keys.PCOUNT and keys.ECOUNT, 'Enemy family, Party members and Enemies are offered (any target; under Advanced conditions since 0.4.9)')
     local old = catalogFor('jm')
     keys = {}
     for _, s in ipairs(M.subjects_for(1, 'SELF', old, true)) do keys[s.key] = true end

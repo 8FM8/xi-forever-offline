@@ -1155,13 +1155,13 @@ Ed._S.draft = { num = 0, job = 'WHM', name = 'Tank rule', flags = 'o', rules = {
 Ed._S.sel = 1
 step()
 local offered = false
-for _, l in ipairs(subjLabels) do offered = offered or l:find('^Party tank##') ~= nil end
-check(offered, 'the second condition\'s dropdown offers "Party tank"')
-for _, l in ipairs(subjLabels) do if l:find('^Party tank##') then want = l end end
+for _, l in ipairs(subjLabels) do offered = offered or l:find('^Party has a tank##') ~= nil end
+check(offered, 'the second condition\'s dropdown offers "Party has a tank" (0.4.9 name)')
+for _, l in ipairs(subjLabels) do if l:find('^Party has a tank##') then want = l end end
 step()
 local tr = Ed._S.draft.rules[1]
 check(tr.cond2 == 'PT_HAS_TANK' and tr.arg2 == nil, 'choosing it gives PT_HAS_TANK ("there is one"): ' .. tostring(tr.cond2))
-want = 'there is none##2'
+want = 'no##2'
 step()
 check(tr.cond2 == 'NOT_PT_HAS_TANK', 'and its comparison "there is none" gives NOT_PT_HAS_TANK: ' .. tostring(tr.cond2))
 want = nil

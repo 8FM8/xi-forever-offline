@@ -70,6 +70,7 @@ function M.init(a)
     S.showAll = api.get_pref ~= nil and api.get_pref('show_all') == true
     S.wsOpen = api.get_pref ~= nil and api.get_pref('ws_open') == true
     S.rolesOpen = api.get_pref ~= nil and api.get_pref('roles_open') == true -- (0.3.2) the Party roles section open
+    S.moreConds = api.get_pref ~= nil and api.get_pref('more_conds') == true -- (0.4.9) Advanced conditions, remembered
 
     T.init({ now = api.now, queue_command = api.queue_command, input_open = api.input_open, log = api.log,
              config = api.transport_config })
@@ -100,11 +101,14 @@ M.MIN_SERVER    = 3                                             -- the wire form
 
 -- (F22, server version 12) up to four conditions, all of them must hold; each about a subject: the rule's target (nil),
 -- 'SELF' (the squad mate itself) or 'ENEMY' (the mate's combat target). The row keys of each slot:
-M.COND_SLOTS  = { { 'cond', 'arg', 'of1' }, { 'cond2', 'arg2', 'of2' }, { 'cond3', 'arg3', 'of3' }, { 'cond4', 'arg4', 'of4' } }
+-- (0.4.11) the 4th key: "or" with the condition above (true), else "and"; never on the first
+M.COND_SLOTS  = { { 'cond', 'arg', 'of1', 'or1' }, { 'cond2', 'arg2', 'of2', 'or2' }, { 'cond3', 'arg3', 'of3', 'or3' },
+                  { 'cond4', 'arg4', 'of4', 'or4' } }
 M.MAX_CONDS   = 4
 M.F22_SERVER  = 12
-M.SUBJECT_SUFFIX = { SELF = 'S', ENEMY = 'E' }
-M.SUFFIX_SUBJECT = { S = 'SELF', E = 'ENEMY' }
+-- (0.4.6) T: the one the mate's enemy is attacking (server capability "rcond")
+M.SUBJECT_SUFFIX = { SELF = 'S', ENEMY = 'E', ENEMY_TARGET = 'T' }
+M.SUFFIX_SUBJECT = { S = 'SELF', E = 'ENEMY', T = 'ENEMY_TARGET' }
 -- conditions that do not read a subject (the same list as squad_rulesets.lua R.SUBJECTLESS)
 M.SUBJECTLESS = { ALWAYS = true, RANDOM = true, TIMER = true, PARTY_COUNT = true, ENEMY_COUNT = true, ENEMY_FAMILY = true,
                   PT_HAS_TANK = true, NOT_PT_HAS_TANK = true, JA_ON_COOLDOWN = true, ENEMY_ECOSYSTEM = true, OUT_OF_COMBAT = true }
@@ -117,20 +121,37 @@ function M.cond_pairs(r)
             break
         end
 
-        out[#out + 1] = { r[keys[1]], r[keys[2]], r[keys[3]] }
+        out[#out + 1] = { r[keys[1]], r[keys[2]], r[keys[3]], r[keys[4]] == true } -- ([4]: "or" with the one before)
     end
 
     return out
 end
 
 -- (F22) what the subject picker says: the rule's target (nil), the mate itself, the mate's enemy
-M.SUBJECT_NAMES = { TARGET = 'Target', SELF = 'Self (this mate)', ENEMY = 'Its enemy' }
-M.SUBJECT_ORDER = { 'TARGET', 'SELF', 'ENEMY' }
+M.SUBJECT_NAMES = { TARGET = 'Target', SELF = 'This mate', ENEMY = 'Its enemy', ENEMY_TARGET = 'Its enemy\'s target' } -- (0.4.9: 'This mate')
+M.SUBJECT_ORDER = { 'TARGET', 'SELF', 'ENEMY', 'ENEMY_TARGET' }
+-- (0.4.6) subjects offered only with a server capability (a saved rule with one is still shown and checked)
+M.LATE_SUBJECTS = { ENEMY_TARGET = 'rcond' }
 M.SUBJECT_PICK_HELP = {
     TARGET = 'The condition is about the rule\'s target (the member a Cure is for, the enemy of a nuke), as always.',
     SELF   = 'The condition is about this squad mate itself, whatever the rule\'s target is: "Self: MP at least 30%".',
     ENEMY  = 'The condition is about the enemy this squad mate is fighting, whatever the rule\'s target is: "Its enemy: HP below 50%".',
+    ENEMY_TARGET = 'The condition is about the one the mate\'s enemy is attacking now (you, a mate, a pet), whatever the rule\'s '
+        .. 'target is: "Its enemy\'s target: Party role is a Mage -> Provoke", or "Its enemy\'s target: Missing effect '
+        .. 'COPY_IMAGE -> Provoke" (do not pull it off a Ninja with shadows). False when the enemy attacks nobody.',
 }
+
+-- (0.4.6) the subjects the picker offers: the late ones only with their capability, or when the rule already has one
+function M.subject_order(current)
+    local out = {}
+    for _, v in ipairs(M.SUBJECT_ORDER) do
+        if M.LATE_SUBJECTS[v] == nil or M.cap(M.LATE_SUBJECTS[v]) or v == current then
+            out[#out + 1] = v
+        end
+    end
+
+    return out
+end
 function M.subject_label(of)
     return M.SUBJECT_NAMES[of or 'TARGET'] or tostring(of)
 end
@@ -142,12 +163,31 @@ function M.needs_long(r)
     end
 
     for _, keys in ipairs(M.COND_SLOTS) do
-        if r[keys[3]] ~= nil then
+        if r[keys[3]] ~= nil or r[keys[4]] == true then -- (0.4.11: "or" too)
             return true
         end
     end
 
     return false
+end
+
+-- (0.4.11) the server joins conditions by "or" (capability logic1)
+function M.or_ready()
+    return M.f22_ready() and M.cap('logic1') == true
+end
+
+-- (0.4.11) the conditions in their groups: { { pair, pair }, { pair } } - "or" inside a group, "and" between groups
+function M.cond_groups(r)
+    local groups = {}
+    for i, p in ipairs(M.cond_pairs(r)) do
+        if i > 1 and p[4] and #groups > 0 then
+            table.insert(groups[#groups], p)
+        else
+            groups[#groups + 1] = { p }
+        end
+    end
+
+    return groups
 end
 
 local function split(text, sep)
@@ -365,22 +405,23 @@ function M.encode_rule(r)
     end
 
     -- (F22) a condition name with its subject: "MPP_GTE.S" (the mate itself), "HPP_LT.E" (its combat target)
-    local function c(key, ofKey)
+    -- (0.4.11) "or" with the condition before: ".O" after the subject letter ("HPP_LT.O", "STATUS.TO")
+    local function c(key, ofKey, orKey)
         if r[key] == nil then
             return ''
         end
 
-        local suffix = r[ofKey] and M.SUBJECT_SUFFIX[r[ofKey]]
-        return tostring(r[key]) .. (suffix and ('.' .. suffix) or '')
+        local suffix = (r[ofKey] and M.SUBJECT_SUFFIX[r[ofKey]] or '') .. ((orKey and r[orKey] == true) and 'O' or '')
+        return tostring(r[key]) .. (suffix ~= '' and ('.' .. suffix) or '')
     end
 
-    local fields = { r.on == false and '0' or '1', M.target_token(r), c('cond', 'of1'), s(r.arg), c('cond2', 'of2'), s(r.arg2),
+    local fields = { r.on == false and '0' or '1', M.target_token(r), c('cond', 'of1'), s(r.arg), c('cond2', 'of2', 'or2'), s(r.arg2),
         KIND_CODE[r.kind] or s(r.kind), s(r.name), s(r.retry) }
     if M.needs_long(r) then
         -- (server version 12) the long form: always 16 fields (an older server refuses it, an older editor shows "?")
         fields[10], fields[11] = s(r.level), s(r.id)
-        fields[12], fields[13] = c('cond3', 'of3'), s(r.arg3)
-        fields[14], fields[15] = c('cond4', 'of4'), s(r.arg4)
+        fields[12], fields[13] = c('cond3', 'of3', 'or3'), s(r.arg3)
+        fields[14], fields[15] = c('cond4', 'of4', 'or4'), s(r.arg4)
         fields[16] = r.wake == true and 'w' or ''
         return table.concat(fields, ',')
     end
@@ -429,22 +470,28 @@ function M.decode_rule(text)
 
     -- (F22) "MPP_GTE.S" -> cond MPP_GTE, of SELF
     local function c(x)
-        local base, suffix = string.match(x or '', '^([A-Z][A-Z0-9_]*)%.([SE])$')
-        if base then
-            return base, M.SUFFIX_SUBJECT[suffix]
+        -- (0.4.11) ".O": "or" with the condition before (alone or after the subject letter)
+        local base, suffix, orMark = string.match(x or '', '^([A-Z][A-Z0-9_]*)%.([SET]?)(O?)$')
+        if base and (suffix ~= '' or orMark ~= '') then
+            return base, M.SUFFIX_SUBJECT[suffix], orMark == 'O' or nil
         end
 
-        return v(x), nil
+        return v(x), nil, nil
     end
 
     local r = { on = f[1] ~= '0', target = target, rolesIn = rolesIn, rolesOut = rolesOut, arg = v(f[4]), arg2 = v(f[6]),
                 kind = kind, name = v(f[8]), retry = v(f[9]), level = v(f[10]), id = v(f[11]) }
-    r.cond, r.of1 = c(f[3])
-    r.cond2, r.of2 = c(f[5])
+    local firstOr
+    r.cond, r.of1, firstOr = c(f[3])
+    if firstOr then
+        return nil -- (the first condition has nothing before it)
+    end
+
+    r.cond2, r.of2, r.or2 = c(f[5])
     if #f == 16 then
-        r.cond3, r.of3 = c(f[12])
+        r.cond3, r.of3, r.or3 = c(f[12])
         r.arg3 = v(f[13])
-        r.cond4, r.of4 = c(f[14])
+        r.cond4, r.of4, r.or4 = c(f[14])
         r.arg4 = v(f[15])
         if f[16] ~= '' and f[16] ~= 'w' then
             return nil
@@ -778,6 +825,22 @@ function M.check_draft(d, cat)
             local of = r[keys[3]]
             if of ~= nil and (M.SUFFIX_SUBJECT[M.SUBJECT_SUFFIX[of] or ''] == nil or (r[keys[1]] and M.SUBJECTLESS[r[keys[1]]])) then
                 return string.format('rule %d: condition %d cannot be about %s', i, slot, M.subject_label(of))
+            end
+
+            if slot > 1 and r[keys[4]] == true and not M.or_ready() then
+                return string.format('rule %d: conditions joined by "Or" need the server update (2026-12-01)', i)
+            end
+
+            if slot == 1 and r[keys[4]] ~= nil then
+                return string.format('rule %d: the first condition cannot be joined by "Or"', i)
+            end
+
+            if slot > 1 and r[keys[4]] == true and (r[keys[1]] == 'OUT_OF_COMBAT' or r[M.COND_SLOTS[slot - 1][1]] == 'OUT_OF_COMBAT') then
+                return string.format('rule %d: Out of combat cannot be joined by "Or" (it decides when the whole rule runs)', i)
+            end
+
+            if of ~= nil and M.LATE_SUBJECTS[of] and not M.cap(M.LATE_SUBJECTS[of]) then
+                return string.format('rule %d: condition %d about %s needs the server update (2026-12-01)', i, slot, M.subject_label(of))
             end
 
             if slot > 1 and r[keys[1]] ~= nil and r[M.COND_SLOTS[slot - 1][1]] == nil then
@@ -1499,6 +1562,77 @@ local function fetch_set(num, on_set, on_fail)
 end
 M.fetch_set = fetch_set
 
+-- (0.4.6, Discord Jaymz: "after a job change I lose sight of the old job's set") another job's Rule Sets, read-only. Only
+-- reads go to the server (!gsq list / get). S.browse = { job, sets, num, hdr, rules, loading, error } is all it changes:
+-- the mate's own list, catalog, draft, selection and WS section stay exactly as they were, and Back shows them again.
+-- (0.4.12) "1 rule", "3 rules"
+function M.count_words(n, word)
+    return string.format('%d %s%s', n, word, n == 1 and '' or 's')
+end
+
+M.BROWSE_JOBS = { 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU',
+                  'COR', 'PUP', 'DNC', 'SCH', 'GEO', 'RUN' }
+
+function M.browse_start(job, mateJob)
+    if job == nil or job == mateJob then
+        S.browse = nil
+        return true
+    end
+
+    if M.busy() then
+        return busy_say()
+    end
+
+    local b = { job = job, loading = 'sets' }
+    S.browse = b
+    read_request({ 'list', job }, function(items)
+        if S.browse == b then
+            b.sets, b.loading = parse_sets(items), nil
+        end
+    end, function(why)
+        if S.browse == b then
+            b.loading, b.error = nil, why
+        end
+    end)
+    -- (0.4.12) that job's own choices, so its rules read with their real names in the editor panel (only read)
+    read_request({ 'cat', job }, function(items, endFields)
+        if S.browse == b then
+            b.cat = M.parse_catalog(items, endFields)
+        end
+    end, function() end, 'cat')
+    return true
+end
+
+function M.browse_open(num)
+    local b = S.browse
+    if b == nil or num == nil then
+        return false
+    end
+
+    if M.busy() then
+        return busy_say()
+    end
+
+    b.num, b.hdr, b.rules, b.loading, b.error = num, nil, nil, 'set', nil
+    fetch_set(num, function(hdr, texts)
+        if S.browse ~= b or b.num ~= num then
+            return
+        end
+
+        local rules = {}
+        for i, text in ipairs(texts) do
+            rules[i] = M.decode_rule(text) or { opaque = true, text = text, on = true }
+        end
+
+        b.hdr, b.rules, b.loading = hdr, rules, nil
+    end, function(why)
+        if S.browse == b then
+            b.loading, b.error = nil, why
+        end
+    end)
+    return true
+end
+
 -- Loads a set into the editor (as it is, or as a new copy). A rule the server could not send exactly ("?") is kept as
 -- a visible, protected row: the set is then read-only, and a copy is refused (it would lose that rule).
 function M.open_set(num, copy)
@@ -1621,6 +1755,7 @@ function M.switch_mate(slot)
 
     local kept = M.keep_unsaved()
     S.mateSlot, S.selectedSet, S.draft, S.sel, S.checks, S.confirmOpen, S.confirmDelete, S.ws = slot, nil, nil, nil, {}, nil, nil, nil
+    S.browse = nil -- (0.4.6) another mate: back to its own job's sets
     local m = M.mate()
     if m then
         -- what this mate runs was read a while ago (it may have been changed in the Squads menu since): asked again,
@@ -3310,10 +3445,13 @@ end
 -- ---------------------------------------------------------------- readable names (what players see; the data keeps the ids)
 -- Wording follows the Gambits v2 WHM prototype (dev/gambits-v2-prototype/rule_model.py) and the launcher's rule editor
 -- (launcher_rules.py). Anything without an entry is shown as a tidied name ("SOME_NAME" -> "Some Name").
-M.TARGET_LABELS = { SELF = 'Self', PARTY = 'Party member', PARTY_LOWEST_HPP = 'Party member, lowest HP', TANK = 'Tank',
-                    CASTER = 'Mage', MELEE = 'Melee', RANGED = 'Ranged', TOP_ENMITY = 'Ally with aggro',
+-- (0.4.9) the rule list's summary line keeps the short word ("Party member: HP below 50% -> ...")
+M.TARGET_SUMMARY = { PARTY = 'Party member' }
+-- (0.4.9, second review: clearer words; the ids, the wire and share codes are unchanged)
+M.TARGET_LABELS = { SELF = 'Self', PARTY = 'Party member (first match)', PARTY_LOWEST_HPP = 'Party member (lowest HP)', TANK = 'Tank',
+                    CASTER = 'Mage', MELEE = 'Melee', RANGED = 'Ranged', TOP_ENMITY = 'Member with aggro',
                     TARGET = 'Enemy (current target)', MASTER = 'Master (you)',
-                    TRIGGER_SELF_ACTION_TARGET = 'Check Self -> Act on Enemy', ENEMY_ADD = 'Add (nearest awake)' }
+                    TRIGGER_SELF_ACTION_TARGET = 'Enemy, checked on this mate (old)', ENEMY_ADD = 'Add (another enemy, awake)' }
 -- what each target really means in the engine (gambits_container.cpp), shown as a tooltip
 M.TARGET_HELP = {
     SELF = 'The squad mate itself.',
@@ -3349,9 +3487,9 @@ end
 -- only says how the two relate
 M.DEFAULT_RULES_HELP = 'Default job rules: the job\'s built-in rules, filtered by the Squad Role and Mode (Squad menu; '
     .. 'e.g. Damage cures only below 30% HP). An assigned Rule Set replaces them and is not filtered.'
-M.KIND_LABELS   = { family = 'Best of Family', spell = 'Specific Spell', ja = 'Job Ability', ranged = 'Ranged attack',
-                    nuke = 'Best nuke (weakness)', burst = 'Magic burst', burstcap = 'Magic burst (max tier)',
-                    gaweak = 'Best -ga nuke (weakness)', pact = 'Blood Pact' }
+M.KIND_LABELS   = { family = 'Best spell of a family', spell = 'Specific spell', ja = 'Job ability', ranged = 'Ranged attack',
+                    nuke = 'Best nuke for its weakness', burst = 'Magic burst', burstcap = 'Magic burst (max tier)',
+                    gaweak = 'Best -ga nuke for its weakness', pact = 'Blood Pact' }
 -- (job expansion) offered for new rules: ranged (RNG/COR), nuke (the best nuke for the enemy's weakness) and burst (the
 -- best spell for the open magic burst window) too. (F10) burstcap only with the server update (M.f22_ready).
 -- (2026-11-29) gaweak only when the server says "gaweak" (M.cap)
@@ -3390,44 +3528,60 @@ M.KIND_HELP     = {
 M.SUBJECTS = {
     { key = 'ALWAYS',  label = 'Always',      ops = { { 'always', 'ALWAYS' } } },
     { key = 'HP',      label = 'HP',          ops = { { 'below', 'HPP_LT' }, { 'at least', 'HPP_GTE' } }, unit = '%', default = 50 },
-    { key = 'MP',      label = 'MP',          ops = { { 'below', 'MPP_LT' }, { 'at least', 'MPP_GTE' } }, unit = '%', default = 50 },
-    -- (server version 5) MP of characters that have MP: false for a target without MP (a Warrior), unlike MP above
-    { key = 'MPUSER',  label = 'MP (mages)',  ops = { { 'below', 'HAS_MP_MPP_LT' }, { 'at least', 'HAS_MP_MPP_GTE' } }, unit = '%',
-      default = 50 },
-    { key = 'HASMP',   label = 'Uses MP',     ops = { { 'yes (has an MP pool)', 'HAS_MP' } } },
+    -- (0.4.9, second review M1) MP, "MP (mages)" and "Uses MP" are one type: "only if it has MP" is false for a target
+    -- without an MP pool (a Warrior), plain MP counts it as 0 %. The same five conditions as before, nothing renamed.
+    { key = 'MP',      label = 'MP',          ops = { { 'below', 'MPP_LT' }, { 'at least', 'MPP_GTE' },
+                                                      { 'below (only if it has MP)', 'HAS_MP_MPP_LT', late = true },
+                                                      { 'at least (only if it has MP)', 'HAS_MP_MPP_GTE', late = true },
+                                                      { 'uses MP at all', 'HAS_MP', late = true } }, unit = '%', default = 50 },
     { key = 'TP',      label = 'TP',          ops = { { 'below', 'TP_LT' }, { 'at least', 'TP_GTE' } }, unit = 'TP', default = 1000 },
-    { key = 'MISSING', label = 'Missing HP',  ops = { { 'at least', 'HP_MISSING' } }, unit = 'HP', default = 500 },
-    { key = 'AGGRO',   label = 'Aggro',       ops = { { 'has it (the mate itself)', 'HAS_TOP_ENMITY' },
-                                                      { 'does not have it', 'NOT_HAS_TOP_ENMITY' } } },
+    { key = 'MISSING', label = 'Missing HP',  ops = { { 'at least', 'HP_MISSING' } }, unit = 'HP', default = 500, advanced = true },
+    { key = 'AGGRO',   label = 'Aggro',       ops = { { 'this mate has it', 'HAS_TOP_ENMITY' },
+                                                      { 'this mate does not have it', 'NOT_HAS_TOP_ENMITY' } } },
     -- (hotfix 2026-11-21) the engine's party tank test (a party member whose main job is NIN, PLD or RUN; the rule's
     -- target does not matter). The Basic Warrior starter uses NOT_PT_HAS_TANK, which the builder could not offer.
-    { key = 'PTTANK',  label = 'Party tank',  ops = { { 'there is one (NIN, PLD or RUN)', 'PT_HAS_TANK' },
-                                                      { 'there is none', 'NOT_PT_HAS_TANK' } } },
+    { key = 'PTTANK',  label = 'Party has a tank', ops = { { 'yes (a NIN, PLD or RUN)', 'PT_HAS_TANK' },
+                                                      { 'no', 'NOT_PT_HAS_TANK' } } },
     { key = 'STATUS',  label = 'Status',      ops = { { 'has', 'STATUS' }, { 'is missing', 'NOT_STATUS' } } },
-    { key = 'ENEMY',   label = 'Enemy',       ops = { { 'is casting a spell', 'CASTING_MA' }, { 'is readying a weapon skill', 'READYING_WS' },
+    { key = 'ENEMY',   label = 'Enemy action', ops = { { 'is casting a spell', 'CASTING_MA' }, { 'is readying a weapon skill', 'READYING_WS' },
                                                       { 'is readying a special move', 'READYING_MS' },
                                                       { 'is readying a job ability', 'READYING_JA' } }, enemyOnly = true },
     -- (server version 5) the mate's own recast of a job ability is running (whatever the rule's target is)
-    { key = 'COOLDOWN', label = 'Ability on Cooldown', ops = { { 'is on cooldown (the mate\'s)', 'JA_ON_COOLDOWN' } } },
+    { key = 'COOLDOWN', label = 'Ability on cooldown', ops = { { 'is on cooldown (the mate\'s)', 'JA_ON_COOLDOWN' } } },
     -- (job expansion, server version 6) Utsusemi shadows / Blink images left below a number (MOD_LT): Utsusemi again
     -- before the last shadow goes
     { key = 'SHADOWS', label = 'Shadows / images', ops = { { 'below', 'MOD_LT' } }, default = 'UTSUSEMI.2' },
     -- (community feedback F1/F2, server version 11) the enemy's family, and counts: offered only when the server's catalog
     -- describes them (catm "jmf")
-    { key = 'FAMILY',  label = 'Enemy family',  ops = { { 'is', 'ENEMY_FAMILY' } }, default = 'GOBLIN' },
-    { key = 'PCOUNT',  label = 'Party members', ops = { { 'count', 'PARTY_COUNT' } }, default = 'AT_LEAST.2.ASLEEP' },
-    { key = 'ECOUNT',  label = 'Enemies',       ops = { { 'count', 'ENEMY_COUNT' } }, default = 'AT_LEAST.3.0.10' },
+    { key = 'FAMILY',  label = 'Enemy family',  ops = { { 'is', 'ENEMY_FAMILY' } }, default = 'GOBLIN', advanced = true },
+    { key = 'PCOUNT',  label = 'Party members (count)', ops = { { 'count', 'PARTY_COUNT' } }, default = 'AT_LEAST.2.ASLEEP', advanced = true },
+    { key = 'ECOUNT',  label = 'Enemies (count)', ops = { { 'count', 'ENEMY_COUNT' } }, default = 'AT_LEAST.3.0.10', advanced = true },
     -- (2026-11-29) the enemy's ecosystem (Undead, Aquan ...; catm "jmfso") and "not in a fight" (the rule then also runs
     -- out of combat, when the squad gathers): offered only when the server's catalog describes them
-    { key = 'ECOSYS',  label = 'Enemy ecosystem', ops = { { 'is', 'ENEMY_ECOSYSTEM' } }, default = 'UNDEAD' },
+    { key = 'ECOSYS',  label = 'Enemy ecosystem', ops = { { 'is', 'ENEMY_ECOSYSTEM' } }, default = 'UNDEAD', advanced = true },
     { key = 'OOC',     label = 'Out of combat', ops = { { 'yes (nobody is fighting)', 'OUT_OF_COMBAT' } } },
     -- (F20, server version 12) an effect Erase can remove now (Erase's own check: the Erasable flag and a duration, so a
     -- permanent effect never makes the rule repeat). Offered only when the catalog describes it (catm "jmfs").
     { key = 'ERASE',   label = 'Erasable debuff', ops = { { 'has one (Erase can remove it)', 'ERASABLE' } } },
+    -- (0.4.11, the owner) the counterpart for buffs: an effect Dispel / Finale can remove now (capability logic1)
+    { key = 'DISPEL',  label = 'Dispellable buff', ops = { { 'has one (Dispel can remove it)', 'DISPELLABLE' } } },
     -- (0.4.5, Corsair) the roll a Double-Up is for: below a number you choose, below its lucky number, or on its unlucky
     -- number. Offered for Corsair Rule Sets (and a mate with Corsair as its support job) when the catalog describes them.
     { key = 'ROLL',    label = 'Phantom Roll', ops = { { 'below', 'ROLL_BELOW' }, { 'below its lucky number', 'ROLL_BELOW_LUCKY' },
-                                                       { 'is its unlucky number', 'ROLL_UNLUCKY' } }, default = 9, jobs = { COR = true } },
+                                                       { 'is its unlucky number', 'ROLL_UNLUCKY' },
+                                                       -- (0.4.6, Discord Syfin) with the server's capability "rcond"
+                                                       { 'is its lucky number', 'ROLL_LUCKY', late = true },
+                                                       { 'is not its lucky number', 'ROLL_NOT_LUCKY', late = true } },
+      default = 9, jobs = { COR = true } },
+    -- (0.4.6, Discord Neet) a party role (a !squad partyrole setting, else the main job), mostly about "Its enemy's target":
+    -- "Its enemy's target: Party role is a Mage -> Provoke". Offered when the catalog describes it (capability "rcond").
+    { key = 'ROLE',    label = 'Party role', ops = { { 'is a Tank', 'IN_ROLE_TANK' }, { 'is Melee', 'IN_ROLE_MELEE' },
+                                                     { 'is a Mage', 'IN_ROLE_MAGE' }, { 'is Ranged', 'IN_ROLE_RANGED' },
+                                                     -- (0.4.9, the owner) with the server's capability prmulti
+                                                     { 'is not a Tank', 'NOT_IN_ROLE_TANK', late = true },
+                                                     { 'is not Melee', 'NOT_IN_ROLE_MELEE', late = true },
+                                                     { 'is not a Mage', 'NOT_IN_ROLE_MAGE', late = true },
+                                                     { 'is not Ranged', 'NOT_IN_ROLE_RANGED', late = true } } },
     -- (job expansion) the advanced conditions: offered only with "More conditions" ticked (a saved rule with one is
     -- always shown)
     { key = 'SKILLCHAIN', label = 'Skillchain', ops = { { 'a magic burst is possible', 'MB_AVAILABLE' },
@@ -3463,13 +3617,15 @@ end
 M.SUBJECT_HELP = {
     ALWAYS     = 'No condition: the rule is used whenever it is reached and its action is possible.',
     HP         = 'The target\'s HP in percent of its maximum HP.',
-    MP         = 'The target\'s MP in percent. A target without MP (a Warrior) counts as 0 %, so "MP below" matches it; '
-        .. 'MP (mages) does not.',
+    MP         = 'The target\'s MP in percent. A target without MP (a Warrior) counts as 0 %, so "below" matches it; '
+        .. '"below (only if it has MP)" does not. "Uses MP at all" is true for anyone with an MP pool.',
     MPUSER     = 'MP in percent, only for targets that have MP: a target without MP (a Warrior) never matches.',
     HASMP      = 'True when the target has MP at all (maximum MP above 0).',
+    -- (0.4.9) the merged MP type: see MP above (the old MPUSER / HASMP entries stay for old help lookups)
     TP         = 'The target\'s TP (0-3000).',
     MISSING    = 'How many HP the target is missing: maximum HP minus current HP.',
-    AGGRO      = 'Whether the target is the one the enemy is attacking (it has the enemy\'s top enmity).',
+    AGGRO      = 'Whether THIS squad mate has the monster\'s attention (it is the one being hit), whoever the rule is for. The row\'s '
+        .. 'choice only decides which monster: the rule\'s enemy, an Add, or its own. For who else is being hit use Its enemy\'s target.',
     PTTANK     = 'Whether the party has a tank (a member whose main job is NIN, PLD or RUN). The rule\'s target does not matter.',
     STATUS     = 'Whether the target has a status effect (a buff or a debuff), e.g. Protect missing -> Protect.',
     ENEMY      = 'What the enemy is doing now (target Enemy only): casting a spell, or readying a weapon skill, special move '
@@ -3494,11 +3650,18 @@ M.SUBJECT_HELP = {
         .. 'permanent effect does not count, so an Erase rule never repeats on something it cannot remove.',
     ROLL       = 'The Corsair\'s last roll, while it may still Double-Up (target Self). Choose the number to stop on: Roll below 9 '
         .. '-> Double-Up goes again until the roll is 9 or more (a roll over 11 is a bust). "Below its lucky number" stops on the '
-        .. 'lucky number (or past it); "is its unlucky number" goes again on the unlucky one.',
+        .. 'lucky number (or past it); "is its unlucky number" goes again on the unlucky one. "Is not its lucky number" '
+        .. 'with "below 6": Double-Up on 1-3 and 5, stop on a lucky 4.',
+    DISPEL     = 'True while the one the condition is about has an effect Dispel (or Finale) can remove now: a buff with the '
+        .. 'Dispelable flag that wears off by itself. Mostly about the enemy: Its enemy: Dispellable buff -> Dispel (RDM) or '
+        .. 'Magic Finale (BRD). A permanent effect does not count, so the rule never repeats on something it cannot remove.',
+    ROLE       = 'The party role of the one the condition is about: the role set with !squad partyrole, else the main job '
+        .. '(Tank: PLD, RUN; Ranged: RNG, COR; Mage and Melee by job). Use it with the subject "Its enemy\'s target": '
+        .. 'Its enemy\'s target is a Mage -> Provoke. A monster has no role.',
 }
 
 -- Status effects offered first in the picker (any other effect can be typed; the server checks the name)
-M.COMMON_EFFECTS = { 'PROTECT', 'SHELL', 'REGEN', 'HASTE', 'STONESKIN', 'BLINK', 'AQUAVEIL', 'REFRESH', 'RERAISE',
+M.COMMON_EFFECTS = { 'PROTECT', 'SHELL', 'REGEN', 'HASTE', 'STONESKIN', 'BLINK', 'COPY_IMAGE', 'AQUAVEIL', 'REFRESH', 'RERAISE',
                      'POISON', 'PARALYSIS', 'BLINDNESS', 'SILENCE', 'PETRIFICATION', 'DISEASE', 'PLAGUE', 'CURSE_I',
                      'SLEEP_I', 'SLOW', 'WEIGHT', 'BIND', 'BIO', 'DIA', 'DOOM' }
 
@@ -3553,6 +3716,17 @@ M.COND_LABELS = {
     ROLL_BELOW         = { 'Roll below', '' },           -- (0.4.5, Corsair)
     ROLL_BELOW_LUCKY   = { 'Roll below its lucky number' },
     ROLL_UNLUCKY       = { 'Roll is its unlucky number' },
+    ROLL_LUCKY         = { 'Roll is its lucky number' },      -- (0.4.6)
+    ROLL_NOT_LUCKY     = { 'Roll is not its lucky number' },
+    IN_ROLE_TANK       = { 'Party role is Tank' },
+    IN_ROLE_MELEE      = { 'Party role is Melee' },
+    IN_ROLE_MAGE       = { 'Party role is Mage' },
+    IN_ROLE_RANGED     = { 'Party role is Ranged' },
+    NOT_IN_ROLE_TANK   = { 'Party role is not Tank' },      -- (0.4.9)
+    NOT_IN_ROLE_MELEE  = { 'Party role is not Melee' },
+    NOT_IN_ROLE_MAGE   = { 'Party role is not Mage' },
+    NOT_IN_ROLE_RANGED = { 'Party role is not Ranged' },
+    DISPELLABLE        = { 'Has a dispellable buff' },    -- (0.4.11)
 }
 
 local ROMAN = { I = true, II = true, III = true, IV = true, V = true, VI = true }
@@ -3722,6 +3896,23 @@ function M.cond_short(id, arg, cat)
     return M.cond_text(id, arg, cat)
 end
 
+-- (0.4.11) the conditions as text: groups joined by andWord, the ones in an "or" group by orWord, in brackets when there
+-- is more than one group ("HP below 50% and (missing Regen or missing Refresh)")
+function M.groups_text(r, textOf, andWord, orWord)
+    local groups, out = M.cond_groups(r), {}
+    for _, group in ipairs(groups) do
+        local words = {}
+        for _, p in ipairs(group) do
+            words[#words + 1] = textOf(p)
+        end
+
+        local text = table.concat(words, orWord)
+        out[#out + 1] = (#group > 1 and #groups > 1) and ('(' .. text .. ')') or text
+    end
+
+    return table.concat(out, andWord)
+end
+
 function M.rule_short(r, cat)
     if r == nil then
         return ''
@@ -3730,13 +3921,10 @@ function M.rule_short(r, cat)
     end
 
     -- (F22) every condition, each with its subject when that is not the target ("Self MP >= 30")
-    local parts = {}
-    for _, p in ipairs(M.cond_pairs(r)) do
-        local prefix = p[3] == 'SELF' and 'Self ' or (p[3] == 'ENEMY' and 'Enemy ' or '')
-        parts[#parts + 1] = prefix .. M.cond_short(p[1], p[2], cat)
-    end
-
-    local when = table.concat(parts, ' + ')
+    local when = M.groups_text(r, function(p)
+        local prefix = p[3] == 'SELF' and 'Self ' or (p[3] == 'ENEMY' and 'Enemy ' or (p[3] == 'ENEMY_TARGET' and 'Enemy\'s target ' or ''))
+        return prefix .. M.cond_short(p[1], p[2], cat)
+    end, ' + ', ' or ')
     local text = string.format('%s: %s -> %s%s', M.roles_text(r) or M.TARGET_SHORT[r.target or ''] or M.target_label(r.target), when ~= '' and when or '?',
         M.action_text(r), r.wake and ' (wakes)' or '')
     if r.retry and tonumber(r.retry) and tonumber(r.retry) > 0 then
@@ -3761,14 +3949,12 @@ function M.rule_summary(r, cat)
     end
 
     -- (F22) every condition, each said about its subject ("this mate: MP at least 30%")
-    local parts = {}
-    for _, p in ipairs(M.cond_pairs(r)) do
-        local prefix = p[3] == 'SELF' and 'this mate: ' or (p[3] == 'ENEMY' and 'its enemy: ' or '')
-        parts[#parts + 1] = prefix .. M.cond_text(p[1], p[2], cat)
-    end
-
-    local when = table.concat(parts, ' and ')
-    local text = string.format('%s: %s -> %s%s', M.roles_text(r) or M.target_label(r.target), when ~= '' and when or '(no condition)', M.action_text(r),
+    local when = M.groups_text(r, function(p)
+        local prefix = p[3] == 'SELF' and 'this mate: ' or (p[3] == 'ENEMY' and 'its enemy: '
+            or (p[3] == 'ENEMY_TARGET' and 'its enemy\'s target: ' or ''))
+        return prefix .. M.cond_text(p[1], p[2], cat)
+    end, ' and ', ' or ')
+    local text = string.format('%s: %s -> %s%s', M.roles_text(r) or M.TARGET_SUMMARY[r.target or ''] or M.target_label(r.target), when ~= '' and when or '(no condition)', M.action_text(r),
         r.wake and ' (wakes the mate from resting in a fight)' or '')
     if r.retry and r.retry ~= '' and tonumber(r.retry) and tonumber(r.retry) > 0 then
         text = text .. string.format(' (then waits %s s)', r.retry)
@@ -3827,6 +4013,29 @@ M.RULE_EXAMPLES = {
     { key = 'wake', label = 'Cure below 40% (wakes a resting mate)', needs = 'subj',
       tip = 'With Rest in fights: this Cure may run while the mate rests; it stands up for the cast and then rests again.',
       rules = { { on = true, target = 'PARTY_LOWEST_HPP', cond = 'HPP_LT', arg = '40', kind = 'family', name = 'CURE', wake = true } } },
+    -- (0.4.9, second review X1) the everyday patterns, and the two Provoke rules from the Discord reports (Neet, Jaymz)
+    { key = 'dispel', label = 'Dispel a buff on the enemy', needs = 'DISPELLABLE',
+      tip = 'Dispel on the enemy while it has a buff Dispel can remove (Red Mage). A Bard uses Magic Finale the same way.',
+      rules = { { on = true, target = 'TARGET', cond = 'DISPELLABLE', kind = 'spell', name = 'DISPEL' } } },
+    { key = 'cure', label = 'Cure the member with the lowest HP (below 50%)',
+      tip = 'The best Cure the mate has on the party member with the lowest HP %, once below 50%.',
+      rules = { { on = true, target = 'PARTY_LOWEST_HPP', cond = 'HPP_LT', arg = '50', kind = 'family', name = 'CURE' } } },
+    { key = 'refresh', label = 'Refresh a mage below 50% MP', needs = 'HAS_MP_MPP_LT',
+      tip = 'Refresh on a Mage member (party role Mage) whose MP is below 50%. Refresh already on it is not cast again.',
+      rules = { { on = true, target = 'CASTER', cond = 'HAS_MP_MPP_LT', arg = '50', cond2 = 'NOT_STATUS', arg2 = 'REFRESH', kind = 'spell', name = 'REFRESH' } } },
+    { key = 'notank', label = 'Provoke when the party has no tank',
+      tip = 'Provoke on the enemy when no NIN, PLD or RUN is in the party and this mate does not have the monster\'s attention.',
+      rules = { { on = true, target = 'TARGET', cond = 'NOT_PT_HAS_TANK', cond2 = 'NOT_HAS_TOP_ENMITY', kind = 'ja', name = 'PROVOKE' } } },
+    { key = 'utsusemi', label = 'Utsusemi before the last shadow', needs = 'MOD_LT',
+      tip = 'Utsusemi (the best the mate has) while fewer than 2 shadows are left.',
+      rules = { { on = true, target = 'SELF', cond = 'MOD_LT', arg = 'UTSUSEMI.2', kind = 'family', name = 'UTSUSEMI' } } },
+    { key = 'provmage', label = 'Provoke when a mage is being hit', needs = 'rcond',
+      tip = 'Provoke on the enemy while it attacks a member with the party role Mage and this mate does not have its attention.',
+      rules = { { on = true, target = 'TARGET', cond = 'NOT_HAS_TOP_ENMITY', cond2 = 'IN_ROLE_MAGE', of2 = 'ENEMY_TARGET', kind = 'ja', name = 'PROVOKE' } } },
+    { key = 'provshadow', label = 'Provoke, but not off someone with shadows', needs = 'rcond',
+      tip = 'Provoke on the enemy, unless this mate already has its attention or the one it attacks still has Utsusemi shadows '
+          .. '(a NIN or WAR tanking with shadows).',
+      rules = { { on = true, target = 'TARGET', cond = 'NOT_HAS_TOP_ENMITY', cond2 = 'NOT_STATUS', arg2 = 'COPY_IMAGE', of2 = 'ENEMY_TARGET', kind = 'ja', name = 'PROVOKE' } } },
 }
 
 -- the examples this server can take (cat = the open catalog)
@@ -3838,7 +4047,7 @@ function M.examples_for(cat)
     end
 
     for _, ex in ipairs(M.RULE_EXAMPLES) do
-        local ok = ex.needs == nil or (ex.needs == 'subj' and M.f22_ready())
+        local ok = ex.needs == nil or (ex.needs == 'subj' and M.f22_ready()) or (ex.needs == 'rcond' and M.f22_ready() and M.cap('rcond'))
             or (cat and cat.conds and cat.conds[ex.needs] ~= nil) or targets[ex.needs] == true
         if ok then
             out[#out + 1] = ex
@@ -4389,11 +4598,14 @@ M.cond_keys = cond_keys
 function M.set_condition(r, slot, cond, cat)
     local ck, ak = cond_keys(slot)
     if cond == nil then
-        if slot >= 2 then
+        -- (0.4.9) the first row too, when another follows: the ones after move up
+        if slot >= 2 or r[M.COND_SLOTS[2][1]] ~= nil then
             for i = slot, M.MAX_CONDS do
                 local here, next = M.COND_SLOTS[i], M.COND_SLOTS[i + 1]
-                r[here[1]], r[here[2]], r[here[3]] = next and r[next[1]], next and r[next[2]], next and r[next[3]]
+                r[here[1]], r[here[2]], r[here[3]], r[here[4]] = next and r[next[1]], next and r[next[2]], next and r[next[3]], next and r[next[4]]
             end
+
+            r[M.COND_SLOTS[1][4]] = nil -- (0.4.11: the first row has nothing to be "or" with)
         end
 
         return
@@ -4455,18 +4667,105 @@ function M.subject_job_ok(subj)
         or (m ~= nil and (subj.jobs[m.job or ''] == true or subj.jobs[m.sub or ''] == true))
 end
 
+-- (0.4.9, second review N1 / N5 / N4) where a condition type can be true at all. Party role: only about a party member
+-- (a monster has none). Phantom Roll: only about the Corsair itself (only it has the Double-Up chance). Aggro: always "does
+-- THIS mate have the monster's attention", the row's choice only picks the monster, so not about a party member or Its
+-- enemy's target, where it reads as something else. nil when it fits, else why (a saved rule keeps it and shows why).
+M.MEMBER_TARGETS = { SELF = true, PARTY = true, PARTY_LOWEST_HPP = true, TANK = true, CASTER = true, MELEE = true, RANGED = true,
+                     TOP_ENMITY = true, MASTER = true, TRIGGER_SELF_ACTION_TARGET = true }
+M.SELF_TARGETS = { SELF = true, TRIGGER_SELF_ACTION_TARGET = true } -- (the rule's "Target" is the mate itself)
+function M.subject_misfit(subj, target, of)
+    if subj == nil then
+        return nil
+    end
+
+    local key = subj.key
+    if key == 'ROLE' then
+        if of == 'SELF' or of == 'ENEMY_TARGET' or (of == nil and M.MEMBER_TARGETS[target or '']) then
+            return nil
+        end
+
+        return 'a monster has no party role: this is always false here'
+    elseif key == 'ROLL' then
+        if of == 'SELF' or (of == nil and M.SELF_TARGETS[target or '']) then
+            return nil
+        end
+
+        return 'only the Corsair itself has a roll to Double-Up: this is always false here'
+    elseif key == 'AGGRO' then
+        if of == 'SELF' or of == 'ENEMY' or (of == nil and not M.MEMBER_TARGETS[target or '']) or (of == nil and M.SELF_TARGETS[target or '']) then
+            return nil
+        end
+
+        return 'Aggro always asks whether THIS mate has the monster\'s attention, not this member'
+    end
+
+    return nil
+end
+
+-- (0.4.9, second review) the groups of the condition list, in order; a type not named here goes to Other
+M.SUBJECT_GROUPS = {
+    { 'Basics', { 'ALWAYS', 'HP', 'MP', 'TP', 'STATUS' } },
+    { 'Fight', { 'ENEMY', 'AGGRO', 'PTTANK', 'ROLE', 'ERASE', 'DISPEL', 'OOC' } },
+    { 'Job', { 'ROLL', 'SHADOWS', 'COOLDOWN' } },
+    { 'Counts and enemy', { 'FAMILY', 'ECOSYS', 'PCOUNT', 'ECOUNT' } },
+    { 'Other', { 'MISSING', 'SKILLCHAIN', 'LEVEL', 'TIMER', 'RANDOM' } },
+}
+
+function M.is_group_header(v)
+    return type(v) == 'string' and string.sub(v, 1, 4) == 'HDR:'
+end
+
+-- the offered types as combo entries: "HDR:<group>" before each group that has one (types of no group go to Other)
+function M.grouped_keys(subjects)
+    local offered, placed, out = {}, {}, {}
+    for _, subj in ipairs(subjects) do
+        offered[subj.key] = true
+    end
+
+    for gi, group in ipairs(M.SUBJECT_GROUPS) do
+        local here = {}
+        for _, key in ipairs(group[2]) do
+            if offered[key] then
+                here[#here + 1] = key
+                placed[key] = true
+            end
+        end
+
+        if gi == #M.SUBJECT_GROUPS then
+            for _, subj in ipairs(subjects) do
+                if not placed[subj.key] then
+                    here[#here + 1] = subj.key
+                    placed[subj.key] = true
+                end
+            end
+        end
+
+        if #here > 0 then
+            out[#out + 1] = 'HDR:' .. group[1]
+            for _, key in ipairs(here) do
+                out[#out + 1] = key
+            end
+        end
+    end
+
+    return out
+end
+
 function M.subjects_for(slot, target, cat, advanced, of)
     local out = {}
     for _, subj in ipairs(M.SUBJECTS) do
         local reported, subjectless = true, false
         for _, op in ipairs(subj.ops) do
-            reported = reported and cat and cat.conds and cat.conds[op[2]] ~= nil
+            if not op.late then -- (0.4.6) a late comparison does not decide whether the subject is offered
+                reported = reported and cat and cat.conds and cat.conds[op[2]] ~= nil
+            end
             subjectless = subjectless or M.SUBJECTLESS[op[2]] == true
         end
 
         local enemyOk = not subj.enemyOnly or of == 'ENEMY' or (of == nil and target == 'TARGET')
         if reported and not (subj.key == 'ALWAYS' and slot >= 2) and enemyOk and not (of ~= nil and subjectless)
-            and (advanced or not subj.advanced) and M.subject_job_ok(subj) then
+            and (advanced or not subj.advanced) and M.subject_job_ok(subj) and M.subject_misfit(subj, target, of) == nil then
             out[#out + 1] = subj
         end
     end
@@ -4496,12 +4795,41 @@ function M.effect_selector(r, slot, cat, labelW)
         commonSet[n] = true
     end
 
+    -- (0.4.6, Discord Jaymz: "expose all status") All effects: every status effect the server has, filtered by the search
+    -- field below (names and everyday names: "utsusemi" finds Copy Image). The mate's own and the common ones come first.
+    S.effAll, S.effSearch = S.effAll or {}, S.effSearch or {}
+    local allOn = S.effAll[slot] == true
+    -- (0.4.8) the other effects only for a search of 2 letters or more: the whole list was far too long to read
+    -- (0.4.10, the owner: "it does not filter") while searching the list holds ONLY the matches: the mate's and the common
+    -- effects that match first, then every other effect that matches
+    if allOn and M.search_ready(S.effSearch[slot]) then
+        local q = S.effSearch[slot]
+        local kept = {}
+        for _, v in ipairs(values) do
+            if M.effect_matches(v, q) then
+                kept[#kept + 1] = v
+            end
+        end
+
+        values = kept
+        for _, n in ipairs(M.all_effects(q)) do
+            if jobOf[n] == nil and not commonSet[n] then
+                values[#values + 1] = n
+                commonSet[n] = true
+            end
+        end
+    end
+
     values[#values + 1] = M.CUSTOM_EFFECT
     S.effCustom = S.effCustom or {}
     local st = S.effCustom[slot]
     -- (Bard song tiers) "MARCH.2": the dropdown shows the effect MARCH, the song picker after it the tier
     local full = r[ak]
     local cur, curTier = M.tier_parse(full)
+    if allOn and cur ~= nil and jobOf[cur] == nil and not commonSet[cur] and M.effect_known(cur) == true then
+        table.insert(values, 1, cur) -- (the rule's own effect stays in the list whatever the search)
+        commonSet[cur] = true
+    end
     if st == nil or st.rule ~= r then
         st = { rule = r, custom = false, value = full }
         S.effCustom[slot] = st
@@ -4521,12 +4849,12 @@ function M.effect_selector(r, slot, cat, labelW)
     local shown = st.custom and M.CUSTOM_EFFECT or cur
     local picked = combo('##gsq-eff' .. slot, shown, values, function(v)
         if v == M.CUSTOM_EFFECT then
-            return (st.custom and cur) and ('Custom: ' .. M.pretty(cur)) or 'Custom...'
+            return (st.custom and cur) and ('Custom: ' .. M.effect_label(cur)) or 'Custom...'
         elseif jobOf[v] then
-            return M.pretty(v) .. '  (' .. jobName .. ')'
+            return M.effect_label(v) .. '  (' .. jobName .. ')'
         end
 
-        return M.pretty(v)
+        return M.effect_label(v)
     end, function(v) return M.effect_tip(v, jobOf[v], mate) end)
     tooltip(st.custom and M.effect_tip(M.CUSTOM_EFFECT) or M.effect_tip(cur, jobOf[cur or ''], mate) or 'Choose a status effect.')
     if picked ~= shown then
@@ -4535,6 +4863,33 @@ function M.effect_selector(r, slot, cat, labelW)
         else
             r[ak], st.custom, st.text, st.pending, st.value = picked, false, nil, nil, picked
             cur, curTier = picked, nil
+        end
+    end
+
+    -- (0.4.6) All effects and its search field
+    if M.DATA and M.DATA.effects then
+        same_if_fits(s(60), labelW)
+        local box = { allOn }
+        if g.Checkbox('All##gsq-effall' .. slot, box) then
+            S.effAll[slot] = box[1] == true
+            allOn = S.effAll[slot]
+        end
+
+        tooltip('List every status effect the server has, not only the ones this mate\'s jobs give and the common ones. '
+            .. 'Search by name or everyday name: "utsusemi" finds Copy Image (the shadows), "gravity" finds Weight.')
+        if allOn then
+            same_if_fits(s(120), labelW)
+            width(s(120))
+            local q = text_field('##gsq-effsearch' .. slot, S.effSearch[slot] or '', 30)
+            if q ~= (S.effSearch[slot] or '') then
+                S.effSearch[slot] = q
+            end
+
+            tooltip('Type 2 letters or more: the list then holds only the effects whose name or everyday name matches ("utsu" finds Copy Image)')
+            if not M.search_ready(S.effSearch[slot]) then
+                same()
+                note('(type to search)')
+            end
         end
     end
 
@@ -4553,7 +4908,7 @@ function M.effect_selector(r, slot, cat, labelW)
     local committed = false
     if typed ~= st.text then
         st.text = typed
-        local id = M.effect_id(typed)
+        local id = M.effect_from_text(typed) -- (0.4.6) an everyday name too: "Utsusemi" is COPY_IMAGE
         st.pending = nil
         if string.match(id, '^[A-Z][A-Z0-9_]*$') then
             if M.effect_known(id) == true or not g.IsItemDeactivatedAfterEdit then
@@ -4662,8 +5017,8 @@ local function condition_editor(r, slot, cat, labelW)
 
     -- (F22, server version 12) whom this condition is about: the rule's target, this mate, or its enemy
     if M.f22_ready() and cond ~= nil then
-        width(s(130))
-        local who = combo('##gsq-who' .. slot, r[ok] or 'TARGET', M.SUBJECT_ORDER, M.subject_label,
+        width(s(160)) -- (0.4.9: room for "Its enemy's target")
+        local who = combo('##gsq-who' .. slot, r[ok] or 'TARGET', M.subject_order(r[ok]), M.subject_label,
             function(v) return M.SUBJECT_PICK_HELP[v or 'TARGET'] end)
         tooltip(M.SUBJECT_PICK_HELP[r[ok] or 'TARGET'])
         local of = who ~= 'TARGET' and who or nil
@@ -4678,12 +5033,17 @@ local function condition_editor(r, slot, cat, labelW)
 
     local subjects = M.subjects_for(slot, r.target, cat, S.moreConds == true, r[ok])
     local keys, byKey = {}, {}
-    if slot >= 2 then
+    -- (0.4.9) the first row can go too when another follows (the others move up)
+    if slot >= 2 or (cond ~= nil and r[M.COND_SLOTS[2][1]] ~= nil) then
         keys[1] = 'NONE'
     end
 
+    -- (0.4.9, second review) in groups, each under a header that cannot be picked
+    for _, entry in ipairs(M.grouped_keys(subjects)) do
+        keys[#keys + 1] = entry
+    end
+
     for _, subj in ipairs(subjects) do
-        keys[#keys + 1] = subj.key
         byKey[subj.key] = subj
     end
 
@@ -4695,7 +5055,9 @@ local function condition_editor(r, slot, cat, labelW)
     width(s(170)) -- (0.3.5: was 130; "Target's status effect" and the like are read whole)
     local picked = combo('##gsq-subj' .. slot, current, keys, function(v)
         if v == 'NONE' then
-            return '(nothing else)'
+            return slot == 1 and '(remove)' or '(nothing else)'
+        elseif M.is_group_header(v) then
+            return '-- ' .. string.sub(v, 5) .. ' --'
         elseif v == 'OTHER' then
             return M.cond_label(cond)
         end
@@ -4703,12 +5065,16 @@ local function condition_editor(r, slot, cat, labelW)
         return byKey[v] and byKey[v].label or v
     end, function(v)
         if v == 'NONE' then
-            return slot == 2 and 'No second condition: the first one alone decides.' or 'No more conditions here (the ones after move up).'
+            return slot == 1 and 'Remove this condition: the ones below move up.' or (slot == 2 and 'No second condition: the first one alone decides.' or 'No more conditions here (the ones after move up).')
         end
 
         return M.SUBJECT_HELP[v or '']
-    end)
+    end, function(v) return M.is_group_header(v) and M.theme.secondary or nil end)
     tooltip(M.SUBJECT_HELP[current or ''] or 'What the rule checks.')
+    if M.is_group_header(picked) then
+        picked = current -- (a header is not a choice)
+    end
+
     if picked ~= current then
         if picked == 'NONE' then
             M.set_condition(r, slot, nil, cat)
@@ -4724,12 +5090,23 @@ local function condition_editor(r, slot, cat, labelW)
         return
     end
 
+    -- (0.4.9) a saved condition that can never be true here (or reads differently): kept as it is, said in one line
+    local misfit = info and M.subject_misfit(info.subj, r.target, r[ok])
+    if misfit then
+        same(s(4))
+        colored(M.theme.gold, '(!)')
+        tooltip('This condition ' .. misfit .. '. It is kept as saved; choose another one, or another target / who.')
+    end
+
     if info and #info.subj.ops > 1 then
         same_if_fits(s(190), labelW)
         width(s(190))
         local idx = {}
         for i = 1, #info.subj.ops do
-            idx[i] = i
+            -- (0.4.6) a late comparison (late = true) only when the server's catalog describes it, or it is the rule's own
+            if not info.subj.ops[i].late or (cat and cat.conds and cat.conds[info.subj.ops[i][2]] ~= nil) or i == info.op then
+                idx[#idx + 1] = i
+            end
         end
 
         local op = combo('##gsq-op' .. slot, info.op, idx, function(i) return info.subj.ops[i][1] end)
@@ -5421,6 +5798,97 @@ function M.effect_known(name)
     return M.DATA.effects[name] ~= nil
 end
 
+-- (0.4.6, Discord Jaymz) everyday names for effects whose server name players do not say. Shown after the name ("Copy
+-- Image (Utsusemi shadows)"), searched by the All effects field, and a typed everyday name is that effect.
+M.EFFECT_ALIASES = {
+    COPY_IMAGE = 'Utsusemi shadows', BLINK = 'Blink images', SLEEP_I = 'Sleep, Lullaby', SLEEP_II = 'Sleep II, Repose',
+    CURSE_I = 'Curse', CURSE_II = 'Zombie', PETRIFICATION = 'Petrify', BLINDNESS = 'Blind', PARALYSIS = 'Paralyze',
+    WEIGHT = 'Gravity', CHARM_I = 'Charm', ENCUMBRANCE_I = 'Encumbrance', KO = 'Dead', ELEGY = 'Slow (Elegy)',
+    REQUIEM = 'Damage over time (Requiem)', FLASH = 'Accuracy down (Flash)', DOUBLE_UP_CHANCE = 'Double-Up possible',
+}
+M.EFFECT_ALIAS_ID = { UTSUSEMI = 'COPY_IMAGE', SHADOWS = 'COPY_IMAGE', UTSUSEMI_SHADOWS = 'COPY_IMAGE', SLEEP = 'SLEEP_I',
+                      LULLABY = 'SLEEP_I', CURSE = 'CURSE_I', PETRIFY = 'PETRIFICATION', BLIND = 'BLINDNESS',
+                      PARALYZE = 'PARALYSIS', GRAVITY = 'WEIGHT', CHARM = 'CHARM_I', ENCUMBRANCE = 'ENCUMBRANCE_I' }
+
+function M.effect_label(name)
+    local alias = name and M.EFFECT_ALIASES[name]
+    return M.pretty(name) .. (alias and ('  (' .. alias .. ')') or '')
+end
+
+-- a typed name -> the effect id: an everyday name first (when the server has that effect), else the name itself
+function M.effect_from_text(text)
+    local id = M.effect_id(text)
+    local alias = M.EFFECT_ALIAS_ID[id]
+    if alias ~= nil and M.effect_known(id) ~= true and M.effect_known(alias) ~= false then
+        return alias
+    end
+
+    return id
+end
+
+-- (0.4.8) a search the All effects list uses: 2 letters or more
+function M.search_ready(search)
+    return #(tostring(search or ''):gsub('[%s_]+', '')) >= 2
+end
+
+-- (0.4.8) effects of content after the game's era (Abyssea, Atma, Voidwatch ...): never on a squad mate here, left out
+M.LATE_EFFECT_PATTERNS = { '^ABYSSEA', '^ATMA', 'VORSEAL', 'VOIDWATCH', 'VISITANT', '^GEO_', '^COLURE', '^INDI_', 'ELVORSEAL',
+                           '^IONIS', '^RAPTURE', 'BATTLEFIELD_DEBUFF' }
+function M.late_effect(name)
+    for _, p in ipairs(M.LATE_EFFECT_PATTERNS) do
+        if string.find(name, p) then
+            return true
+        end
+    end
+
+    return false
+end
+
+-- every effect the server has (gambits_data effects) except the late ones, by shown name; with a search: those whose name or
+-- everyday name holds it (case and _ / spaces do not matter). The sorted list is made once.
+function M.all_effects(search)
+    if not (M.DATA and M.DATA.effects) then
+        return {}
+    end
+
+    if M.allEffectsFor ~= M.DATA.effects then
+        local list = {}
+        for name in pairs(M.DATA.effects) do
+            if type(name) == 'string' and not M.late_effect(name) then
+                list[#list + 1] = name
+            end
+        end
+
+        table.sort(list, function(a, b) return M.pretty(a) < M.pretty(b) end)
+        M.allEffects, M.allEffectsFor = list, M.DATA.effects
+    end
+
+    local q = string.lower(tostring(search or '')):gsub('[_%s]+', ' '):gsub('^ +', ''):gsub(' +$', '')
+    if q == '' then
+        return M.allEffects
+    end
+
+    local out = {}
+    for _, name in ipairs(M.allEffects) do
+        if M.effect_matches(name, q) then
+            out[#out + 1] = name
+        end
+    end
+
+    return out
+end
+
+-- (0.4.10) does an effect's name or everyday name hold the search (case and _ / spaces do not matter)?
+function M.effect_matches(name, search)
+    local q = string.lower(tostring(search or '')):gsub('[_%s]+', ' '):gsub('^ +', ''):gsub(' +$', '')
+    if q == '' then
+        return true
+    end
+
+    local hay = string.lower(M.pretty(name) .. ' ' .. (M.EFFECT_ALIASES[name] or '')):gsub('[_%s]+', ' ')
+    return string.find(hay, q, 1, true) ~= nil
+end
+
 -- The status effects for "Has effect / Missing effect": the effects the mate's jobs give (the server's ability
 -- scripts and spell data: gambits_data jaEffects / spells.e) for its abilities and spells now and later, then the
 -- common ones. Returns job entries { name, sources = { { from, kind, level, sub, state } } } and common names.
@@ -5795,6 +6263,10 @@ local function name_picker(r, cat)
     end
 
     local g = imgui()
+    if r.kind == 'burstcap' and M.f22_ready() then
+        return -- (0.4.9: the Highest tier choice next to the action)
+    end
+
     if r.kind == 'burstcap' then
         -- (F10) the highest tier: I-VI (the element is still picked from the skillchain)
         same(s(6))
@@ -5875,12 +6347,15 @@ local function name_picker(r, cat)
     if state == 'loading' or (state == nil and S.server and (S.server.version or 0) >= 4) then
         same()
         note('(loading job levels...)')
-    elseif listed == 0 and not S.showAll then
+    elseif listed == 0 then
+        -- (0.4.12, the owner: a Corsair's Specific spell list looked broken with Show all ticked) said whether or not Show all is on
+        local jobText = (mate and mate.job or 'this job') .. (mate and mate.sub and ('/' .. mate.sub) or '')
+        local what = r.kind == 'family' and 'spell family' or r.kind == 'ja' and 'job ability' or 'spell'
         same()
-        note('(none for ' .. (mate and mate.job or 'this job') .. ')')
-        tooltip('No ' .. (r.kind == 'family' and 'spell family' or r.kind == 'ja' and 'job ability' or 'spell') .. ' of '
-            .. (mate and mate.job or 'this job') .. (mate and mate.sub and ('/' .. mate.sub) or '') .. ' up to level 75. Show all '
-            .. 'lists the rest.')
+        note(S.showAll and ('(' .. jobText .. ' has no ' .. what .. ')') or ('(none for ' .. (mate and mate.job or 'this job') .. ')'))
+        tooltip(S.showAll and string.format('%s learns no %s at all, not even later or from its sub job.%s', jobText, what,
+                r.kind ~= 'ja' and ' Use Job ability for its own abilities (a Corsair\'s rolls, Quick Draw ...).' or '')
+            or ('No ' .. what .. ' of ' .. jobText .. ' up to level 75. Show all lists the rest.'))
     end
 end
 
@@ -5918,7 +6393,11 @@ local function rule_editor(d, r, cat, readonly)
     width(s(210))
     local targets = {}
     for _, t in ipairs(cat.targets) do
-        targets[#targets + 1] = t
+        -- (0.4.9) the old "Check Self -> Act on Enemy" only for a rule that has it: target Enemy with This mate conditions
+        -- does the same (on a server with conditions about This mate)
+        if t ~= 'TRIGGER_SELF_ACTION_TARGET' or r.target == t or not M.f22_ready() then
+            targets[#targets + 1] = t
+        end
     end
 
     local oldTarget = r.target
@@ -5973,15 +6452,38 @@ local function rule_editor(d, r, cat, readonly)
     elseif r.rolesIn or r.rolesOut then
         wrapped(M.theme.bad, M.role_problem(r) or 'This rule has role filters this server cannot use.')
     end
+    -- (0.4.11, the owner) each row after the first is joined to the one above by And or Or: Or joins it to that row's
+    -- group (one of them is enough), And starts a new one. A row without a condition, or an older server: the word And.
+    local function join(slot)
+        local orKey = M.COND_SLOTS[slot][4]
+        r[M.COND_SLOTS[1][4]] = nil -- (never on the first)
+        if r[M.COND_SLOTS[slot][1]] == nil or not (M.or_ready() or r[orKey]) then
+            label(r[orKey] and 'Or' or 'And')
+            return
+        end
+
+        width(s(70))
+        local cur = r[orKey] and 'OR' or 'AND'
+        local pick = combo('##gsq-join' .. slot, cur, { 'AND', 'OR' }, function(v) return v == 'OR' and 'Or' or 'And' end, function(v)
+            return v == 'OR' and 'Or: this condition OR the one above is enough (they form one group).'
+                or 'And: this condition must hold too (all groups must hold).'
+        end)
+        if pick ~= cur then
+            r[orKey] = pick == 'OR' or nil
+        end
+
+        g.SameLine(labelW)
+    end
+
     label('Condition')
     condition_editor(r, 1, cat, labelW)
-    label('And')
+    join(2)
     condition_editor(r, 2, cat, labelW)
     -- (F22, server version 12) a third and a fourth condition, each shown once the one before it is set (or when loaded)
     for slot = 3, M.MAX_CONDS do
         local prev = M.COND_SLOTS[slot - 1][1]
         if r[M.COND_SLOTS[slot][1]] ~= nil or (r[prev] ~= nil and M.f22_ready()) then
-            label('And')
+            join(slot)
             condition_editor(r, slot, cat, labelW)
         end
     end
@@ -6005,11 +6507,15 @@ local function rule_editor(d, r, cat, readonly)
 
     -- (job expansion) the advanced conditions (skillchain, level, timer, random) only when asked for
     local more = { S.moreConds == true }
-    if g.Checkbox('More conditions##gsq-more', more) then
+    if g.Checkbox('Advanced conditions##gsq-more', more) then
         S.moreConds = more[1]
+        if api.set_pref then
+            api.set_pref('more_conds', S.moreConds == true) -- (0.4.9: remembered)
+        end
     end
 
-    tooltip('Also offer the advanced conditions: skillchain and magic burst windows (target Enemy), level, timer and random.')
+    tooltip('Also offer the advanced conditions: skillchain and magic burst windows (target Enemy), missing HP, enemy family and '
+        .. 'ecosystem, the counts of party members and enemies, level, timer and random. A rule that already has one shows it.')
 
     label('Action')
     width(s(160))
@@ -6022,12 +6528,43 @@ local function rule_editor(d, r, cat, readonly)
         end
     end
 
-    local kind = combo('##gsq-kind', r.kind, kinds, M.kind_label, function(v) return M.KIND_HELP[v or ''] end)
-    if kind ~= r.kind then
+    -- (0.4.9, second review M2) "Magic burst" and "Magic burst (max tier)" are one action with a Highest tier choice next to
+    -- it (Any = burst, I-VI = burstcap: the same data as before). On a server without tier caps only Any exists.
+    local merged = M.f22_ready()
+    if merged then
+        for i = #kinds, 1, -1 do
+            if kinds[i] == 'burstcap' then
+                table.remove(kinds, i)
+            end
+        end
+    end
+
+    local shownKind = (merged and r.kind == 'burstcap') and 'burst' or r.kind
+    local kind = combo('##gsq-kind', shownKind, kinds, M.kind_label, function(v) return M.KIND_HELP[v or ''] end)
+    if kind ~= shownKind then
         M.set_action(r, kind)
     end
 
     tooltip(M.KIND_HELP[r.kind or ''] or 'What the squad mate does.')
+    if merged and (r.kind == 'burst' or r.kind == 'burstcap') then
+        same(s(6))
+        width(s(110))
+        local tiers = { '0', '1', '2', '3', '4', '5', '6' }
+        local cur = r.kind == 'burstcap' and (r.name or '3') or '0'
+        local pick = combo('##gsq-burst-tier', cur, tiers, function(v)
+            return v == '0' and 'Any tier' or ('Highest ' .. (M.TIER_NAMES[tonumber(v) or 0] or '?'))
+        end, function(v)
+            return v == '0' and 'The best spell for the burst, any tier.'
+                or string.format('Never above tier %s; a lower tier when that one cannot be cast in time.', M.TIER_NAMES[tonumber(v) or 0] or '?')
+        end)
+        if pick ~= cur then
+            if pick == '0' then
+                M.set_action(r, 'burst')
+            else
+                M.set_action(r, 'burstcap', pick)
+            end
+        end
+    end
 
     name_picker(r, cat)
     local spellNote = M.action_note(r, cat, M.mate())
@@ -6356,8 +6893,74 @@ function M.running_line(m, d)
     return 'not reported for this call', 'note'
 end
 
+-- (0.4.6) "Show": this mate's job (the normal panel) or another job's Rule Sets, read-only
+local function browse_picker(mate)
+    local current = S.browse and S.browse.job or mate.job
+    width(s(170))
+    local pick = combo('##gsq-browse', current, M.BROWSE_JOBS, function(j)
+        return j == mate.job and ('Show: ' .. j .. ' (this mate)') or ('Show: ' .. j .. ' (read-only)')
+    end, function(j)
+        return j == mate.job and ('The ' .. j .. ' Rule Sets ' .. mate.name .. ' can use now.')
+            or ('Look at the ' .. j .. ' Rule Sets. Nothing can be changed there; a ' .. j .. ' set applies when ' .. mate.name .. ' is ' .. j .. '.')
+    end)
+    if pick ~= current then
+        M.browse_start(pick, mate.job)
+    end
+end
+
+local function browse_panel(mate, panelH)
+    local g = imgui()
+    local b = S.browse
+    heading(b.job .. ' Rule Sets (read-only)')
+    wrapped(M.theme.gold, string.format('Shown for %s. %s is %s now: a %s set applies when %s is %s.', b.job, mate.name,
+        mate.job, b.job, mate.name, b.job))
+    if b.error then
+        wrapped(M.theme.bad, 'Could not load: ' .. tostring(b.error))
+    elseif b.loading == 'sets' then
+        note('Loading...')
+    end
+
+    local sets = b.sets or {}
+    local listH = M.list_height(#sets, row_h(), math.max(s(80), (panelH or s(400)) * 0.35), 3)
+    child('##gsq-browse-sets', { 0, listH }, function()
+        if b.sets ~= nil and #sets == 0 then
+            wrapped(M.theme.secondary, 'No ' .. b.job .. ' Rule Sets.')
+        end
+
+        for _, set in ipairs(sets) do
+            local selected = b.num == set.num
+            with_colors(row_colors(selected), function()
+                if g.Selectable(string.format('%d  %s##gsq-bset-%d', set.num, set.name, set.num), selected) and not selected then
+                    M.browse_open(set.num)
+                end
+            end)
+            row_outline(selected)
+            tooltip(string.format('Rule Set %d: %s\n%d rules. Click to read its rules.', set.num, set.name, set.rules or 0))
+        end
+    end)
+
+    if b.loading == 'set' then
+        note('Loading the rules...')
+    elseif b.rules then
+        -- (0.4.12, the owner) the rules open in the editor panel on the right, every detail shown, nothing can be changed
+        wrapped(M.theme.secondary, string.format('%s: %s, shown on the right (read-only).', b.hdr and b.hdr.name or '?',
+            M.count_words(#b.rules, 'rule')))
+    end
+
+    if button('Back to ' .. mate.job .. '##gsq-browse-back') then
+        S.browse = nil
+    end
+end
+M.browse_panel = browse_panel
+
 local function sets_panel(mate, panelH)
     local g = imgui()
+    browse_picker(mate)
+    if S.browse ~= nil then
+        browse_panel(mate, panelH)
+        return
+    end
+
     heading(mate.job .. ' Rule Sets')
     -- (0.3.1) as high as its rows (at least 3), at most half the panel; "in use" (green) and "editing" (highlight) differ
     -- (0.3.5) with room, the list shows more sets: up to what the panel has left above the buttons below it
@@ -6534,8 +7137,57 @@ local function sets_panel(mate, panelH)
     end
 end
 
+-- (0.4.12, the owner: "to see every detail") another job's Rule Set in the editor panel: its rule list and the selected
+-- rule with all its fields, read-only (nothing can be changed or saved), with that job's own choices for the names. The
+-- mate's own draft, selection and Save bar are left as they were; Back shows them again.
+local function browse_view()
+    local g = imgui()
+    local b = S.browse
+    local bd = { num = b.hdr and b.hdr.num or 0, job = b.job, name = b.hdr and b.hdr.name or '?', rules = b.rules, readonly = true }
+    local cat = b.cat or S.cat
+    heading(string.format('Viewing "%s" (%s, #%d) - read-only', bd.name, bd.job, bd.num))
+    local m = M.mate()
+    if m and bd.job ~= m.job then
+        wrapped(M.theme.gold, string.format('This is a %s Rule Set; %s is %s now. Nothing here can be changed or saved.', bd.job, m.name, m.job))
+    end
+
+    if b.sel == nil or bd.rules[b.sel] == nil then
+        b.sel = #bd.rules > 0 and 1 or nil
+    end
+
+    -- (the rule list and the rule editor read S.sel: the browsed selection is lent to them and the mate's is put back)
+    local mateSel = S.sel
+    S.sel = b.sel
+    scoped(nil, function()
+        b.sel = S.sel
+        S.sel = mateSel
+    end, function()
+        local bodyH = S.layout.bodyH or s(420)
+        rule_list(bd, cat, true, M.rule_list_height(#bd.rules, row_h(), bodyH, S.layout.restH or s(240)))
+        g.Separator()
+        local r = S.sel and bd.rules[S.sel]
+        if r then
+            heading(string.format('Rule %d: Target -> Conditions -> Action', S.sel))
+            rule_editor(bd, r, cat, true)
+            wrapped(M.theme.secondary, M.rule_summary(r, cat))
+        end
+    end)
+
+    if button('Back to ' .. (m and m.job or 'this mate') .. '##gsq-browse-back2') then
+        S.browse = nil
+    end
+
+    tooltip('Show this mate\'s own Rule Set again.')
+    return nil
+end
+M.browse_view = browse_view
+
 local function editor_panel()
     local g = imgui()
+    if S.browse ~= nil and S.browse.rules ~= nil then
+        return browse_view() -- (0.4.12)
+    end
+
     local d = S.draft
     if d == nil then
         heading('Rules')
@@ -8230,6 +8882,72 @@ M.ROLES_HELP   = 'Gambits Party Roles: who the Tank, Melee, Mage (CASTER) and Ra
 M.ROLES_AUTO_HELP = 'Auto = by main job. Some jobs count for more than one target: a PLD is Tank and Melee, a RUN is Tank, '
     .. 'Melee and Mage. Tank = PLD or RUN; Melee = WAR MNK THF PLD DRK BST SAM NIN DRG BLU PUP DNC RUN; Mage = WHM BLM RDM '
     .. 'BRD SMN BLU SCH GEO RUN; Ranged = RNG or COR.'
+-- (0.4.9) with the server's capability prmulti: one role per job, and any number of roles ticked per member
+M.ROLES_AUTO_HELP1 = 'Nothing ticked = by main job, one role each: Tank = PLD, RUN; Mage = WHM BLM RDM BRD SMN BLU SCH GEO; '
+    .. 'Ranged = RNG, COR; Melee = every other job. Tick one or more to choose yourself (a RUN as Tank and Mage).'
+M.ROLE_BIT = { 1, 2, 4, 8 } -- (T M C R) the server's SQUAD_ROLE: 1-4 one role, 16 + these bits several
+
+function M.roles_multi()
+    return M.cap('prmulti') == true
+end
+
+-- a stored role the editor understands: 0 auto, 1-4 one role, 17-31 several (16 + bits)
+function M.role_valid(v)
+    v = tonumber(v)
+    return v ~= nil and v == math.floor(v) and ((v >= 0 and v <= 4) or (v > 16 and v <= 31))
+end
+
+-- the role bits of a stored role (0 for auto)
+function M.role_mask(v)
+    v = tonumber(v) or 0
+    if v > 16 and v <= 31 then
+        return v - 16
+    end
+
+    return M.ROLE_BIT[v] or 0
+end
+
+-- the stored value for some bits: one role as 1-4 (what older servers read), several as 16 + bits, none = 0 (auto)
+function M.role_value(mask)
+    for role, bit in ipairs(M.ROLE_BIT) do
+        if mask == bit then
+            return role
+        end
+    end
+
+    return mask > 0 and (16 + mask) or 0
+end
+
+local function has_bit(mask, bit)
+    return math.floor(mask / bit) % 2 == 1
+end
+M.has_bit = has_bit
+
+-- "TC" from a stored role
+function M.role_letters(v)
+    local mask, out = M.role_mask(v), {}
+    for i, bit in ipairs(M.ROLE_BIT) do
+        if has_bit(mask, bit) then
+            out[#out + 1] = M.ROLE_LETTER[i]
+        end
+    end
+
+    return table.concat(out)
+end
+
+-- "Tank + Mage" / "Auto" for a stored role
+function M.role_name(v)
+    if M.role_mask(v) == 0 then
+        return M.ROLE_NAMES[0]
+    end
+
+    local words = {}
+    for c in string.gmatch(M.role_letters(v), '[TMCR]') do
+        words[#words + 1] = M.LETTER_NAME[c]
+    end
+
+    return table.concat(words, ' + ')
+end
 M.ROLES_UNSUPPORTED = 'Party roles need the server update (gambits_squad.lua version 7). Meanwhile: !squad partyrole '
     .. '<slot> <tank|melee|mage|ranged|auto>, then call the mate again.'
 
@@ -8249,7 +8967,8 @@ end
 
 -- what a row counts as: an explicit role is exactly that target, auto is what its job gives
 function M.role_effective(role, auto)
-    return M.ROLE_LETTER[tonumber(role) or 0] or (auto or '')
+    local letters = M.role_letters(role)
+    return letters ~= '' and letters or (auto or '')
 end
 
 -- the answer lines of prl / prs, checked strictly: nil and why for anything malformed (nothing half shown)
@@ -8260,8 +8979,8 @@ function M.parse_roles(items)
             local who, level, set = tonumber(f[4] or ''), tonumber(f[7] or ''), tonumber(f[8] or '')
             local live = f[11] == '-' and nil or tonumber(f[11] or '')
             if #f ~= 11 or who == nil or who < 0 or who ~= math.floor(who) or (f[5] or '') == '' or not string.match(f[6] or '', '^[%u%-]+$')
-                or level == nil or set == nil or M.ROLE_NAMES[set] == nil or not string.match(f[9] or '', '^[TMCR]*$')
-                or (f[10] ~= '0' and f[10] ~= '1') or (f[11] ~= '-' and (live == nil or M.ROLE_NAMES[live] == nil)) then
+                or level == nil or set == nil or not M.role_valid(set) or not string.match(f[9] or '', '^[TMCR]*$')
+                or (f[10] ~= '0' and f[10] ~= '1') or (f[11] ~= '-' and (live == nil or not M.role_valid(live))) then
                 return nil, 'a party role line was not readable'
             end
 
@@ -8339,7 +9058,7 @@ function M.roles_set(who, role)
     role = tonumber(role)
     local r = S.roles
     local row = r and r.byWho and r.byWho[who]
-    if row == nil or row.pending or role == nil or M.ROLE_NAMES[role] == nil or role ~= math.floor(role) then
+    if row == nil or row.pending or role == nil or not M.role_valid(role) or (role > 4 and not M.roles_multi()) then
         return false
     end
 
@@ -8367,9 +9086,9 @@ function M.roles_set(who, role)
 
         S.roles.byWho[who] = new
         if new.set ~= role then
-            say(string.format('Party role NOT changed: the server still has %s as %s.', label, M.ROLE_NAMES[new.set]), false)
+            say(string.format('Party role NOT changed: the server still has %s as %s.', label, M.role_name(new.set)), false)
         else
-            local what = role == 0 and ('Auto (' .. M.role_words(new.auto) .. ')') or M.ROLE_NAMES[role]
+            local what = role == 0 and ('Auto (' .. M.role_words(new.auto) .. ')') or M.role_name(role)
             say(string.format('%s: %s (server confirmed)%s', label, what, (new.out and new.live == new.set) and ', in effect now.'
                 or ', from the next call.'))
         end
@@ -8471,6 +9190,37 @@ local function role_row(row)
     end
 
     local picked
+    if M.roles_multi() then
+        -- (0.4.9, the owner) a box per role: any number ticked; none = by main job (one role per job)
+        local mask = M.role_mask(row.set)
+        scoped(nil, function() if disable then g.EndDisabled() end end, function()
+            for i, bit in ipairs(M.ROLE_BIT) do
+                if i > 1 then
+                    same(s(6))
+                end
+
+                local box = { has_bit(mask, bit) }
+                local name = M.LETTER_NAME[M.ROLE_LETTER[i]]
+                if g.Checkbox(name .. '##gsq-role-' .. row.who .. '-' .. i, box) then
+                    picked = M.role_value(box[1] and (mask + bit) or (mask - bit))
+                end
+
+                tooltip(string.format('%s counts as %s for Rule Set targets, role songs and rolls while this is ticked.%s',
+                    row.who == 0 and 'You' or row.name, name, mask == 0 and ' Nothing is ticked now: by main job.' or ''))
+            end
+        end)
+        tooltip(M.ROLES_AUTO_HELP1)
+        if picked ~= nil and picked ~= row.set and not row.pending and not disable then
+            M.roles_set(row.who, picked)
+        end
+
+        same_if_fits(s(130))
+        role_status(row)
+        same_if_fits(s(140))
+        note(mask == 0 and ('(by job: ' .. M.role_words(row.auto) .. ')') or ('(by job it would be ' .. M.role_words(row.auto) .. ')'))
+        return
+    end
+
     scoped(nil, function() if disable then g.EndDisabled() end end, function()
         picked = combo('##gsq-role-' .. row.who, row.set, M.ROLE_VALUES, function(v)
             if v == 0 then
@@ -8489,7 +9239,7 @@ local function role_row(row)
                 others ~= '' and (': no longer ' .. M.role_words(others)) or '')
         end, function(v) return v == 0 and M.theme.secondary or nil end)
     end)
-    tooltip(row.set == 0 and M.ROLES_AUTO_HELP or (M.ROLE_NAMES[row.set] .. ' was chosen for ' .. (row.who == 0 and 'you' or row.name)
+    tooltip(row.set == 0 and M.ROLES_AUTO_HELP or (M.role_name(row.set) .. ' was chosen for ' .. (row.who == 0 and 'you' or row.name)
         .. '. Choose Auto to follow the main job again.'))
     if picked ~= nil and picked ~= row.set and not row.pending and not disable then
         M.roles_set(row.who, picked)
@@ -8586,11 +9336,16 @@ M.roles_section = roles_section
 -- (0.3.1) the right side: the editor and the Weapon Skills section scroll together; the Save bar stays below them
 local function right_panel(mate)
     local d = S.draft
-    local footerH = M.footer_height(d) -- (0.3.4: the bar's row, and its note line when it has one)
+    local browsing = S.browse ~= nil and S.browse.rules ~= nil -- (0.4.12: another job's set is shown read-only)
+    local footerH = browsing and 0 or M.footer_height(d) -- (0.3.4: the bar's row, and its note line when it has one)
     local bodyH = math.max(s(140), available_h() - footerH)
     S.layout.bodyH = bodyH
     plain_child('##gsq-right-body', { 0, bodyH }, function()
         local afterList = editor_panel()
+        if browsing then
+            return -- (0.4.12: this mate's sections belong to its own sets, not to the one being viewed)
+        end
+
         ws_section(mate)
         smn_section(mate) -- (F13) a Summoner's avatar settings and pact rules
         roles_section() -- (0.3.2) the whole party, not only this mate

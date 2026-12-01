@@ -1140,13 +1140,13 @@ do
     local g3 = fresh({ combos = { ['##gsq-role-7'] = true, ['##gsq-role-9'] = true }, hover = true }, 7)
     S.rolesOpen = true
     M.draw(); serve(); M.draw()
-    check(logHas(g3, 'combo ##gsq-role-7 = Auto (Melee)') and logHas(g3, 'combo ##gsq-role-9 = Auto (Tank, Melee)'),
-          'K3 Aldric WAR: "Auto (Melee)"; Hild PLD: "Auto (Tank, Melee)" (Auto can be more than one target)')
+    check(logHas(g3, 'combo ##gsq-role-7 = Auto (Melee)') and logHas(g3, 'combo ##gsq-role-9 = Auto (Tank)'),
+          'K3 Aldric WAR: "Auto (Melee)"; Hild PLD: "Auto (Tank)" (one role per job since 2026-12-01)')
     check(hasText(g3, 'Hild') and hasText(g3, 'PLD 30  (not summoned)') and hasText(g3, 'applies when called') and hasText(g3, 'in effect'),
           'K3 a mate not out is marked "(not summoned)" / "applies when called"; the mates out "in effect"')
     check(hasTip(g3, 'Some jobs count for more than one target') and hasTip(g3, 'counts as Tank only, whatever its job: no longer Melee'),
           'K3 tooltips: Auto can mean several targets; an explicit role replaces the job ("no longer Melee")')
-    check(M.roles_summary(S.roles):find('Tank: nobody', 1, true) and M.roles_summary(S.roles):find('Not summoned: Hild (Tank, Melee)', 1, true),
+    check(M.roles_summary(S.roles):find('Tank: nobody', 1, true) and M.roles_summary(S.roles):find('Not summoned: Hild (Tank)', 1, true),
           'K11 the Aldric case before: "Tank: nobody" in the party now; Hild (not out) is listed apart, not counted')
     -- K4 / K11: choose Tank for Aldric: nothing changes before the answer; then the server's row
     local before = M.encode_rule(S.draft.rules[1])
@@ -1211,7 +1211,7 @@ do
     local g7 = fresh({}, 7)
     S.rolesOpen = true
     M.draw(); serve(); M.draw()
-    check(hasText(g7, 'Other party members (set on their own character)') and hasText(g7, 'Dualpld  PLD  Tank, Melee') and not logHas(g7, 'combo ##gsq-role-Dualpld'),
+    check(hasText(g7, 'Other party members (set on their own character)') and hasText(g7, 'Dualpld  PLD  Tank') and not logHas(g7, 'combo ##gsq-role-Dualpld'),
           'K7 the open section lists the dualbox character read-only (no dropdown)')
     table.remove(partyNow)
     S.roles.stale = true
@@ -1246,8 +1246,8 @@ do
     M.roles_section()
     check(S.rolesOpen == true and prefs.roles_open == true, 'K8 clicking the header opens it and remembers roles_open')
     local gs = readAll(ADDON_DIR .. '/Gambits.lua')
-    check(gs:find('roles_open = true }', 1, true) and gs:find("s.roles_open = s.roles_open == true", 1, true) and gs:find("addon.version = '0.4.5'", 1, true),
-          'K8 Gambits.lua: roles_open whitelisted and cleaned; version 0.4.5')
+    check(gs:find('roles_open = true }', 1, true) and gs:find("s.roles_open = s.roles_open == true", 1, true) and gs:find("addon.version = '0.4.12'", 1, true),
+          'K8 Gambits.lua: roles_open whitelisted and cleaned; version 0.4.12')
     serve()
     -- K9: themes and sizes, open with every dropdown and tooltip, narrow window: balanced, no format calls
     for _, case in ipairs({ { 'classic', 1, { 1000, 560 } }, { 'squad', 0.7, { 700, 400 } }, { 'crimson', 2, { 1060, 580 } } }) do
@@ -1511,6 +1511,31 @@ do
     check(M.panel_height(500, 6) == 500 and M.panel_height(100, 6) == 240, 'M.panel_height: the window\'s room when the screen is unknown; never less than 240 px')
     MATES[1].chosen, MATES[1].out, MATES[1].live = 0, false, nil
     S.server.caps = nil
+end
+
+-- ================================================================= 0.4.12: another job's set in the editor panel
+section('0.4.12: another job\'s Rule Set opens read-only in the editor panel (draw smoke test)')
+do
+    local g = fakeGui({ combos = {} })
+    local mine = { num = 3, job = 'RDM', name = 'Mine', flags = 'o', rules = { rule('PARTY', 'HPP_LT', '50', nil, nil, 'family', 'CURE') } }
+    setup(g, 1, mine)
+    S.server.caps = { live = true }
+    S.browse = { job = 'WHM', sets = { { num = 7, job = 'WHM', rules = 2, flags = '', name = 'Healer' } }, num = 7,
+                 hdr = { num = 7, job = 'WHM', name = 'Healer' }, cat = PLAN[1],
+                 rules = { rule('PARTY_LOWEST_HPP', 'HPP_LT', '50', nil, nil, 'family', 'CURE'),
+                           rule('TARGET', 'NOT_STATUS', 'DIA', nil, nil, 'family', 'DIA') } }
+    local selBefore = S.sel
+    local ok, err = pcall(M.draw)
+    check(ok, 'the window draws while another job\'s set is shown: ' .. tostring(err))
+    check(balanced(g), 'every Begin has its End')
+    check(hasText(g, 'Viewing "Healer" (WHM, #7) - read-only'), 'the editor panel shows the WHM set')
+    check(not hasLabel(g, 'Save') and logHas(g, 'disabled'), 'no Save bar; the rule\'s fields are drawn disabled')
+    check(S.draft == mine and S.sel == selBefore, 'the mate\'s own draft and selection are untouched')
+    S.browse = nil
+    local g2 = fakeGui({ combos = {} })
+    api.imgui = g2
+    M.draw()
+    check(hasText(g2, 'Editing "Mine"') and balanced(g2), 'Back: the mate\'s own set again')
 end
 
 io.write(string.format('\npassed %d, failed %d\n', passed, failed))

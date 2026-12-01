@@ -425,7 +425,7 @@ check(M.cond_text('JA_ON_COOLDOWN', 'PROVOKE') == 'Provoke is on cooldown' and M
       'the cooldown condition reads "Provoke is on cooldown"')
 local subjLabel
 for _, sj in ipairs(M.SUBJECTS) do if sj.key == 'COOLDOWN' then subjLabel = sj.label end end
-check(subjLabel == 'Ability on Cooldown' and M.SUBJECT_OF.JA_ON_COOLDOWN, 'the condition is offered as "Ability on Cooldown" (the id and wire format unchanged)')
+check(subjLabel == 'Ability on cooldown' and M.SUBJECT_OF.JA_ON_COOLDOWN, 'the condition is offered as "Ability on cooldown" (the id and wire format unchanged)')
 S.sets = { { num = 3, job = 'WAR', name = 'Basic Warrior', flags = 'o', rules = 3 } }
 check(M.set_label(3) == 'Basic Warrior' and M.set_label(9) == 'Rule Set #9' and M.set_label(0) == 'default job rules',
       'the active Rule Set by its saved name ("Rule Set #9" when not in the list)')
@@ -700,7 +700,7 @@ end
 check(hcat and hcat.conds.PT_HAS_TANK and hcat.conds.PT_HAS_TANK.kind == 'n' and hcat.conds.NOT_PT_HAS_TANK
       and hcat.conds.NOT_PT_HAS_TANK.kind == 'n', 'the server catalog reports both, without a value (as before the hotfix)')
 local ptSubj = M.SUBJECT_OF.PT_HAS_TANK and M.SUBJECT_OF.PT_HAS_TANK.subj
-check(ptSubj and ptSubj.key == 'PTTANK' and ptSubj.label == 'Party tank' and M.SUBJECT_OF.NOT_PT_HAS_TANK
+check(ptSubj and ptSubj.key == 'PTTANK' and ptSubj.label == 'Party has a tank' and M.SUBJECT_OF.NOT_PT_HAS_TANK
       and M.SUBJECT_OF.NOT_PT_HAS_TANK.subj == ptSubj and M.SUBJECT_OF.PT_HAS_TANK.op == 1 and M.SUBJECT_OF.NOT_PT_HAS_TANK.op == 2,
       'one subject "Party tank" with "there is one" / "there is none"')
 local function offers(slot, target)
@@ -750,7 +750,7 @@ check(ai.c.PT_HAS_TANK == 25 and ai.c.NOT_PT_HAS_TANK == 26, 'the engine ids are
 if SERVER_ROOT then
     local C2 = readAll(SERVER_ROOT .. '/src/map/ai/helpers/gambits_container.cpp') or ''
     check(C2:find('case G_CONDITION::NOT_PT_HAS_TANK:', 1, true) and C2:find('predicateResults.push_back(!PartyHasTank());', 1, true)
-          and C2:find('jobType == xi::Job::NIN || jobType == xi::Job::PLD || jobType == xi::Job::RUN', 1, true),
+          and C2:find('InRole(PMember, squad::partyrole::Tank) || (byJob && jobType == xi::Job::NIN)', 1, true),
           'source: the engine meaning is the official one (a NIN, PLD or RUN main job in the party), as the label says')
 end
 end

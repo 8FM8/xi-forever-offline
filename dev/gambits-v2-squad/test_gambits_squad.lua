@@ -784,10 +784,10 @@ do
     local pr, pm, endF = prLines(o7)
     check(o7[1] == 'GSQ|302|pr|0|Testcharone|WHM|30|0|C|1|0', 'prl: you first (who 0), WHM 30, auto, by job Mage (C), live 0: ' .. tostring(o7[1]))
     check(o7[2] == 'GSQ|302|pr|1|Aldric|WAR|20|0|M|1|0' and o7[3] == 'GSQ|302|pr|2|Lyra|WHM|30|0|C|1|0'
-          and o7[4] == 'GSQ|302|pr|3|Hild|PLD|30|0|TM|0|-', 'prl: your mates in slot order; WAR = M only (not a Tank), PLD = TM (Tank and Melee), not out = live -: '
+          and o7[4] == 'GSQ|302|pr|3|Hild|PLD|30|0|T|0|-', 'prl: your mates in slot order; WAR = M only (not a Tank), PLD = T (one role per job since 2026-12-01), not out = live -: '
           .. tostring(o7[2]) .. ' / ' .. tostring(o7[4]))
-    check(pm.Dualpld and pm.Dualpld[5] == 'PLD' and pm.Dualpld[6] == 'p' and pm.Dualpld[7] == 'TM'
-          and pm.Dualwar and pm.Dualwar[6] == 't' and pm.Dualwar[7] == 'M', 'prl: the dualbox character (p, PLD = TM) and its mate (t) are listed read-only')
+    check(pm.Dualpld and pm.Dualpld[5] == 'PLD' and pm.Dualpld[6] == 'p' and pm.Dualpld[7] == 'T'
+          and pm.Dualwar and pm.Dualwar[6] == 't' and pm.Dualwar[7] == 'M', 'prl: the dualbox character (p, PLD = T) and its mate (t) are listed read-only')
     check(endF and tonumber(endF[4]) == 6 and #o7 == 7, 'prl: end counts the pr and pm lines (4 + 2)')
     for _, l in ipairs(o7) do check(#l <= 140, 'prl line fits 140 bytes (' .. #l .. ')') end
 
@@ -799,7 +799,7 @@ do
     check(table.concat(run('prs 304 1 1'), '|') == table.concat(o8, '|'):gsub('303', '304'), 'prs is idempotent: the same answer again')
     -- not out: stored only
     local o9 = run('prs 305 3 3')
-    check(o9[1] == 'GSQ|305|pr|3|Hild|PLD|30|3|TM|0|-' and cv.SQUAD_PROLE_103 == 3, 'prs 3 3: Hild (not out) mage, stored; live - (applies when called)')
+    check(o9[1] == 'GSQ|305|pr|3|Hild|PLD|30|3|T|0|-' and cv.SQUAD_PROLE_103 == 3, 'prs 3 3: Hild (not out) mage, stored; live - (applies when called)')
     -- you
     local o10 = run('prs 306 0 4')
     check(o10[1] == 'GSQ|306|pr|0|Testcharone|WHM|30|4|C|1|4' and cv.SQUAD_PROLE_ME == 4 and lv.SQUAD_ROLE == 4, 'prs 0 4: you ranged, stored and live')
@@ -910,7 +910,7 @@ check(not M.busy() and M._S.draft == saveDraft and #saveDraft.rules == 12 and M.
 -- ---------------------------------------------------------------- addon: readable names, summaries, local list edits
 section('addon: readable names and rule summaries (what players see)')
 check(M.pretty('CURE_II') == 'Cure II' and M.pretty('DIVINE_SEAL') == 'Divine Seal' and M.pretty('CURE') == 'Cure', 'names read like the game: Cure II, Divine Seal')
-check(M.target_label('PARTY') == 'Party member' and M.target_label('SELF') == 'Self' and M.target_label('TARGET') == 'Enemy (current target)'
+check(M.target_label('PARTY') == 'Party member (first match)' and M.target_label('SELF') == 'Self' and M.target_label('TARGET') == 'Enemy (current target)'
       and M.target_label('MASTER'):find('Master', 1, true) and M.target_label('TANK') == 'Tank' and M.target_label('CASTER') == 'Mage'
       and M.target_label('MELEE') == 'Melee' and M.target_label('RANGED') == 'Ranged',
       'targets: Self, Party member, Tank, Mage, Melee, Ranged, Enemy (current target), Master')
@@ -918,7 +918,7 @@ for _, t in ipairs({ 'SELF', 'PARTY', 'TANK', 'CASTER', 'MELEE', 'RANGED', 'TOP_
     check(M.TARGET_HELP[t] ~= nil, 'target ' .. t .. ' has a tooltip saying what the engine does')
 end
 for _, k in ipairs(M.NEW_KINDS) do check(k ~= 'ws' and M.KIND_LABELS[k], 'new rules offer ' .. M.KIND_LABELS[k] .. ' (no weapon skill)') end
-check(M.kind_label('family') == 'Best of Family' and M.kind_label('ja') == 'Job Ability', 'actions: Best of Family, Job Ability')
+check(M.kind_label('family') == 'Best spell of a family' and M.kind_label('ja') == 'Job ability', 'actions: Best spell of a family, Job ability (0.4.9 names)')
 check(M.cond_label('HPP_LT') == 'HP below' and M.cond_label('ALWAYS') == 'Always', 'conditions: HP below, Always')
 check(M.cond_text('HPP_LT', '50') == 'HP below 50%' and M.cond_text('NOT_STATUS', 'PROTECT') == 'Missing effect Protect'
       and M.cond_text('TIMER', '30') == 'Every 30 s' and M.cond_text('ALWAYS') == 'Always', 'condition texts with their units')

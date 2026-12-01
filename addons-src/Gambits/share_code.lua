@@ -24,7 +24,7 @@ VOCABULARY (format 1) must never be reordered or shortened: new words go to a ne
 
 local C = {}
 C.PREFIX = 'GS'
-C.VERSION = 2       -- the newest format this file writes and reads (it reads 1 too)
+C.VERSION = 3       -- the newest format this file writes and reads (it reads 1 and 2 too)
 C.MAX_CODE = 6000   -- characters of one code (32 of the longest rules are far below this)
 C.MAX_RULES = 32
 
@@ -32,7 +32,10 @@ C.MAX_RULES = 32
 -- values (tokens), the subject of each of the four conditions (2 bits: 0 the rule's target, 1 self, 2 its enemy) and Wake to
 -- act (1 bit). The action kind may be burstcap (index 7). A Rule Set that uses none of these is written as format 1, exactly
 -- as before, so an older Gambits still reads it; a format 2 code is refused by an older Gambits with "update Gambits".
-C.SUBJECTS = { 'SELF', 'ENEMY' } -- 1, 2 (0 = the rule's target)
+C.SUBJECTS = { 'SELF', 'ENEMY', 'ENEMY_TARGET' } -- 1, 2, 3 (0 = the rule's target; 3 = its enemy's target: format 3 only)
+-- (format 3, 2026-12-01) after Wake to act: one bit per condition 2-4, "or" with the condition before it (Gambits 0.4.11),
+-- and the subject 3 (its enemy's target). A code that uses neither stays format 1 or 2, exactly as before.
+C.OR_KEYS = { 'or2', 'or3', 'or4' }
 
 C.JOBS = { 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU',
            'COR', 'PUP', 'DNC', 'SCH', 'GEO', 'RUN' }
@@ -259,6 +262,24 @@ local MORE_FIELDS = { 'cond3', 'arg3', 'cond4', 'arg4' } -- (format 2)
 local SUBJECT_KEYS = { 'of1', 'of2', 'of3', 'of4' }
 local SUBJECT_IX = indexOf(C.SUBJECTS)
 
+-- (format 3) does this row use anything format 2 cannot carry?
+local function needsV3(r)
+    for _, key in ipairs(C.OR_KEYS) do
+        if r[key] == true then
+            return true
+        end
+    end
+
+    for _, key in ipairs(SUBJECT_KEYS) do
+        if r[key] == 'ENEMY_TARGET' then
+            return true
+        end
+    end
+
+    return false
+end
+C.needsV3 = needsV3
+
 -- (format 2) does this row use anything format 1 cannot carry?
 local function needsMore(r)
     if r.cond3 ~= nil or r.cond4 ~= nil or r.wake == true then
@@ -267,6 +288,12 @@ local function needsMore(r)
 
     for _, key in ipairs(SUBJECT_KEYS) do
         if r[key] ~= nil then
+            return true
+        end
+    end
+
+    for _, key in ipairs(C.OR_KEYS) do
+        if r[key] == true then
             return true
         end
     end
@@ -301,7 +328,11 @@ function C.encode(d)
     local version = 1
     for _, r in ipairs(d.rules) do
         if needsMore(r) or r.kind == 'burstcap' then
-            version = 2
+            version = math.max(version, 2)
+        end
+
+        if needsV3(r) then
+            version = 3
         end
     end
 
@@ -400,6 +431,11 @@ function C.encode(d)
                 end
 
                 w.bits(1, r.wake == true and 1 or 0)
+                if version >= 3 then
+                    for _, key in ipairs(C.OR_KEYS) do
+                        w.bits(1, r[key] == true and 1 or 0)
+                    end
+                end
             end
         end
     end
@@ -545,7 +581,7 @@ function C.decode(text)
 
                 for _, key in ipairs(SUBJECT_KEYS) do
                     local ix = r.bits(2)
-                    if ix > #C.SUBJECTS then
+                    if ix > (format >= 3 and 3 or 2) then
                         error('unknown condition subject in rule ' .. i, 0)
                     end
 
@@ -553,6 +589,11 @@ function C.decode(text)
                 end
 
                 row.wake = r.bits(1) == 1 or nil
+                if format >= 3 then
+                    for _, key in ipairs(C.OR_KEYS) do
+                        row[key] = r.bits(1) == 1 or nil
+                    end
+                end
             end
 
             rules[i] = row

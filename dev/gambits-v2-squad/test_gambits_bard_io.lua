@@ -598,8 +598,8 @@ do
     end
     J.analyse(bard, { G.decodeRule('1,MELEE,NOT_STATUS,MARCH.1,,,s,ADVANCING_MARCH,', 1), G.decodeRule('1,MELEE,NOT_STATUS,MARCH.2,,,s,VICTORY_MARCH,', 2),
                       G.decodeRule('1,TANK,NOT_STATUS,MINNE,,,s,KNIGHTS_MINNE,', 3) })
-    check(J.inRole(pld, 1) and J.inRole(pld, 2) and songsFor(pld, { sp.ADVANCING_MARCH, sp.VICTORY_MARCH, sp.KNIGHTS_MINNE }) == 3,
-          'the reported problem: a PLD on Auto is Tank and Melee and gets all 3 songs (2 slots: the endless recast)')
+    check(J.inRole(pld, 1) and not J.inRole(pld, 2) and songsFor(pld, { sp.ADVANCING_MARCH, sp.VICTORY_MARCH, sp.KNIGHTS_MINNE }) == 1,
+          'the reported problem is gone at the root: a PLD on Auto is Tank only (2026-12-01) and gets the Minne alone')
     J.analyse(bard, { G.decodeRule('1,MELEE-TANK,NOT_STATUS,MARCH.1,,,s,ADVANCING_MARCH,', 1), G.decodeRule('1,MELEE-TANK,NOT_STATUS,MARCH.2,,,s,VICTORY_MARCH,', 2),
                       G.decodeRule('1,TANK,NOT_STATUS,MINNE,,,s,KNIGHTS_MINNE,', 3), G.decodeRule('1,TANK.CASTER,NOT_STATUS,BALLAD,,,s,MAGES_BALLAD,', 4) })
     check(not J.songRecipient(bard, pld, sp.ADVANCING_MARCH) and not J.songRecipient(bard, pld, sp.VICTORY_MARCH)
@@ -621,8 +621,8 @@ do
     check(J.songRecipient(bard, pld, sp.VICTORY_MARCH) and J.songRecipient(bard, war, sp.VICTORY_MARCH) and not J.songRecipient(bard, whm, sp.VICTORY_MARCH),
           'Melee or Tank: the PLD (both) gets it once, the WAR too, not the mage')
     J.analyse(bard, { G.decodeRule('1,MELEE,NOT_STATUS,MINUET,,,f,VALOR_MINUET,', 1), G.decodeRule('1,CASTER,NOT_STATUS,BALLAD,,,f,MAGES_BALLAD,', 2) })
-    check(J.songRecipient(bard, pld, sp.VALOR_MINUET) and J.songRecipient(bard, war, sp.VALOR_MINUET) and not J.songRecipient(bard, whm, sp.VALOR_MINUET)
-          and J.songRecipient(bard, whm, sp.MAGES_BALLAD), 'old single-role rules (no filters): exactly as before (the PLD still counts as Melee)')
+    check(not J.songRecipient(bard, pld, sp.VALOR_MINUET) and J.songRecipient(bard, war, sp.VALOR_MINUET) and not J.songRecipient(bard, whm, sp.VALOR_MINUET)
+          and J.songRecipient(bard, whm, sp.MAGES_BALLAD), 'old single-role rules (no filters): as before, except a PLD on Auto is no longer Melee (2026-12-01)')
     J.analyse(bard, { G.decodeRule('1,SELF,NOT_STATUS,MARCH.2,,,s,VICTORY_MARCH,', 1) })
     check(bard:getLocalVar('SQUAD_SONG_ROLES') == 0, 'songs for Self: no role filter at all (ordinary AoE unchanged)')
 
@@ -724,7 +724,7 @@ do
     refused(code:sub(1, #code - 5), 'check number', 'cut at the end')
     refused(code:sub(1, 10), 'check number', 'only the start')
     refused('GS1', 'too short', 'the prefix alone')
-    refused(code:gsub('^GS1', 'GS3'), 'newer Gambits', 'an unknown format version (GS3; GS2 is the F22 format since 0.4.0)')
+    refused(code:gsub('^GS1', 'GS4'), 'newer Gambits', 'an unknown format version (GS4; GS2 is the F22 format since 0.4.0, GS3 and/or since 0.4.11)')
     refused(code:sub(1, 30) .. '0' .. code:sub(31), 'never has', 'a character outside Base58 (0)')
     refused('GS1' .. string.rep('z', SC.MAX_CODE), 'longer than any Rule Set code', 'oversized')
     refused('hello there', 'not a Gambits share code', 'random text')
@@ -845,8 +845,8 @@ do
     local list = {}
     for _, job in ipairs(SC.JOBS) do list[#list + 1] = job .. '=' .. counts[job] end
     check(worst <= 2, 'no job on Auto gets more than 2 of the starter\'s songs (the slots): ' .. table.concat(list, ' '))
-    check(counts.PLD == 1 and counts.WAR == 2 and counts.WHM == 1 and counts.BLU == 2 and counts.RUN == 1 and counts.RNG == 0,
-          'PLD (Tank+Melee) 1: Minne; WAR (Melee) 2: Minuet + March; WHM (Mage) 1: Ballad; BLU (Melee+Mage) 2; RUN 1')
+    check(counts.PLD == 1 and counts.WAR == 2 and counts.WHM == 1 and counts.BLU == 1 and counts.RUN == 1 and counts.RNG == 0,
+          'PLD (Tank) 1: Minne; WAR (Melee) 2: Minuet + March; WHM (Mage) 1: Ballad; BLU (Mage) 1; RUN (Tank) 1')
     -- before the fix the same check finds the loop (control)
     local old = {}
     for i, r in ipairs(tpl.rules) do local c = row(r); c.rolesOut = nil; old[i] = assert(G.decodeRule(M.encode_rule(c), i)) end
@@ -854,7 +854,7 @@ do
     local pldOld = { vars = {}, getLocalVar = function() return 0 end, getMainJob = function() return 7 end }
     local n = 0
     for _, s in ipairs(songs) do if J.songRecipient(bard, pldOld, s) then n = n + 1 end end
-    check(n == 3, 'control: the old starter gave an Auto PLD 3 songs (the loop)')
+    check(n == 1, 'control: with one role per job (2026-12-01) even the old starter gives an Auto PLD only its Tank song')
     -- a new starter: with server 9 the filters are in the draft; nothing is saved, assigned or sent
     sent = {}
     S.server.version = 9

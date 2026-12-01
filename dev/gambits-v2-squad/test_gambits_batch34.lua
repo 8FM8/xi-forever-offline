@@ -292,7 +292,7 @@ do
     local gw = M.encode_rule(gaRow)
     check(gw == '1,TARGET,ALWAYS,,,,g,,', 'gaweak row: ' .. gw)
     check(problems(G.decodeRule(gw, 1)) == '' and M.check_draft({ name = 'X', job = 'BLM', rules = { gaRow } }, cat) == nil, 'valid both ends')
-    check(M.kind_label('gaweak') == 'Best -ga nuke (weakness)', 'its label')
+    check(M.kind_label('gaweak') == 'Best -ga nuke for its weakness', 'its label (0.4.9)')
 
     local oocRow = { on = true, target = 'PARTY', cond = 'NOT_STATUS', arg = 'PROTECT', cond2 = 'OUT_OF_COMBAT', kind = 'family', name = 'PROTECTRA' }
     check(problems(G.decodeRule(M.encode_rule(oocRow), 1)) == '' and M.check_draft({ name = 'X', job = 'WHM', rules = { oocRow } }, cat) == nil,

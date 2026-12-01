@@ -213,7 +213,7 @@ do
     check(cor.lv.SQUAD_ROLL_ROLES == 1, 'roll rules for Melee / Mage set SQUAD_ROLL_ROLES')
     check(cor.lv.SQUAD_SONG_ROLES == 0, '... and not the songs\' flag')
     local chaos, warlock, corsair = xi.ja.CHAOS_ROLL, xi.ja.WARLOCKS_ROLL, xi.ja.CORSAIRS_ROLL
-    check(J.rollRecipient(cor, war, chaos) and J.rollRecipient(cor, pld, chaos), 'Chaos Roll -> Melee: the Warrior and the Paladin get it')
+    check(J.rollRecipient(cor, war, chaos) and not J.rollRecipient(cor, pld, chaos), 'Chaos Roll -> Melee: the Warrior gets it; the Paladin is Tank by job (2026-12-01)')
     check(not J.rollRecipient(cor, blm, chaos), '... the Black Mage does not')
     check(J.rollRecipient(cor, blmAsMelee, chaos), '... a Black Mage set to the melee party role does')
     check(J.rollRecipient(cor, blm, warlock) and not J.rollRecipient(cor, war, warlock), 'Warlock\'s Roll -> Mage: the Black Mage only')
