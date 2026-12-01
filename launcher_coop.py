@@ -1983,6 +1983,64 @@ def why_unreachable(address, error, tailscale=None, mine=None):
     return f"Could not reach your friend's launcher at {address} ({type(reason).__name__}: {str(reason)[:120]})."
 
 
+# (2026-11-30, the user: "make it functional with Tailscale") Tailscale's own view of this PC, so the launcher can say
+# exactly which step is missing instead of a timeout: logged out, the friend's PC not shared yet, or offline.
+TAILSCALE_MACHINES = "https://login.tailscale.com/admin/machines"
+
+
+def tailscale_status(run=subprocess.run):
+    """{"state": "missing" | "off" | "login" | "running" | "unknown", "self": this PC's 100.x address, "name": its name,
+    "peers": {100.x address: {"name", "online"}}} from `tailscale status --json`."""
+    program = tailscale_program()
+    if program is None:
+        return {"state": "missing", "self": "", "name": "", "peers": {}}
+    try:
+        result = run([program, "status", "--json"], capture_output=True, text=True, errors="replace", timeout=8,
+                     creationflags=NO_WINDOW if os.name == "nt" else 0)
+        data = json.loads(result.stdout or "{}")
+    except Exception:
+        return {"state": "unknown", "self": "", "name": "", "peers": {}}
+    backend = str(data.get("BackendState") or "")
+    state = {"Running": "running", "NeedsLogin": "login", "NeedsMachineAuth": "login", "Stopped": "off"}.get(backend, "unknown")
+    me = data.get("Self") or {}
+    four = lambda ips: next((ip for ip in ips or [] if address_kind(str(ip)) == "tailscale"), "")
+    peers = {}
+    for peer in (data.get("Peer") or {}).values():
+        if not isinstance(peer, dict):
+            continue
+        name = str(peer.get("HostName") or str(peer.get("DNSName") or "").split(".")[0] or "a PC")
+        for ip in peer.get("TailscaleIPs") or []:
+            peers[str(ip)] = {"name": name, "online": peer.get("Online") is True}
+    return {"state": state, "self": four(me.get("TailscaleIPs")), "name": str(me.get("HostName") or ""), "peers": peers}
+
+
+def tailscale_reach(address, status=None):
+    """For a visitor: None when this PC can see `address` in Tailscale (or Tailscale cannot say), else what is missing."""
+    if address_kind(address) != "tailscale":
+        return None
+    st = status if status is not None else tailscale_status()
+    if st["state"] == "missing":
+        return ("Your friend's world is reached through Tailscale, and Tailscale is not installed on this PC yet "
+                "(How? > GET TAILSCALE).")
+    if st["state"] == "login":
+        return "Tailscale on this PC is logged out: click its icon near the clock and log in, then try again."
+    if st["state"] == "off":
+        return "Tailscale on this PC is switched off: click its icon near the clock and switch it on, then try again."
+    if st["state"] != "running":
+        return None
+    if address == st.get("self"):
+        return "That invite is this PC's own address: paste your friend's invite code, not yours."
+    peer = st["peers"].get(address)
+    if peer is None:
+        return (f"Your friend's PC ({address}) is not in your Tailscale yet. Your friend presses SHARE MY PC on their "
+                "CO-OP page and sends you the share link; you open it and accept it (logged in to your Tailscale). Then try "
+                "again: `tailscale status` on this PC lists their PC once it is shared.")
+    if not peer["online"]:
+        return (f"Your friend's PC ({peer['name']}) is in your Tailscale but offline: Tailscale is switched off there, or the "
+                "PC is asleep.")
+    return None
+
+
 def host_selfcheck(port, mode, address, connect=socket.create_connection, tailscale=None):
     """(2026-11-30) After START HOSTING: what would stop friends getting in, as warnings ([] when all is well)."""
     warnings = []

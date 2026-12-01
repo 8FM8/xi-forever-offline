@@ -53,8 +53,8 @@ TAILSCALE_STEPS = ("Tailscale is a free program that puts your PC and your frien
                    "on your PC is opened to the rest of the internet.\n\n"
                    "1. Both of you get Tailscale: GET TAILSCALE below downloads its installer from Tailscale's own site "
                    "and starts it. Then log in from the Tailscale icon near the clock (the account is free).\n"
-                   "2. The host opens the Tailscale admin page (Machines), picks this PC, chooses Share and sends the "
-                   "link to the friend, who accepts it.\n"
+                   "2. The host presses SHARE MY PC below: Tailscale's page opens, the launcher says which PC to "
+                   "share, and the host sends the share link to the friend, who opens it and accepts it (once per friend).\n"
                    "3. Back here, the host picks 'Over the internet with Tailscale': the address that starts with 100. "
                    "appears by itself. Start hosting and send the invite code.\n\n"
                    "The visitor keeps Tailscale switched on too. "
@@ -733,12 +733,41 @@ class CoopTab(tk.Frame):
             self.refresh_addresses()                 # (Tailscale may have been installed and logged in meanwhile)
 
         win.protocol("WM_DELETE_WINDOW", close)
-        self.button(win, "coop_tailscale", lambda: self.get_tailscale(win), "GET TAILSCALE").pack(pady=(2, 4))
+        bar = tk.Frame(win, bg=BG)
+        bar.pack(pady=(2, 4))
+        self.button(bar, "coop_tailscale", lambda: self.get_tailscale(win), "GET TAILSCALE").pack(side="left", padx=4)
+        self.button(bar, "coop_share", lambda: self.share_my_pc(win), "SHARE MY PC").pack(side="left", padx=4)
         link = tk.Label(win, text="or get it yourself at tailscale.com/download", bg=BG, fg=ACCENT, cursor="hand2",
                         font=(_UI_FONT, 9, "underline"))
         link.pack()
         link.bind("<Button-1>", lambda e: self.app.open_url(TAILSCALE_URL))
         tk.Button(win, text="Close", command=close, bg=PANEL, fg=FG, relief="flat", padx=12).pack(pady=(10, 14))
+
+    def share_my_pc(self, parent=None):
+        """(2026-11-30) The host's step friends get stuck on: share this PC with them in Tailscale. Opens Tailscale's
+        machines page and says which PC to share and how (Tailscale has no way to do it from here)."""
+        st = co.tailscale_status()
+        if st["state"] == "missing":
+            self.get_tailscale(parent, why="Tailscale is not installed on this PC yet: install it and log in first.\n\n")
+            return
+        if st["state"] != "running" or not st["self"]:
+            messagebox.showinfo("Share my PC", "Tailscale is not running on this PC yet: click its icon near the clock, log "
+                                "in and switch it on, then press SHARE MY PC again.", parent=parent or self)
+            return
+        self.app.open_url(co.TAILSCALE_MACHINES)
+        messagebox.showinfo("Share my PC", f"Tailscale's machines page is opening in your browser.\n\n"
+                            f"1. Find this PC: {st['name'] or 'this PC'} ({st['self']}).\n"
+                            "2. Click the three dots (\u22ef) at the end of its row, then Share\u2026\n"
+                            "3. Copy the share link and send it to your friend, with your invite code (COPY INVITE).\n\n"
+                            "Your friend opens the link, logs in to their own Tailscale and accepts. Once they have, your "
+                            "PC shows up in their Tailscale and VISIT works. Each friend needs the link once.", parent=parent or self)
+
+    def tailscale_check(self, invite):
+        """(2026-11-30) a visitor's quick check before trying a Tailscale invite: what is missing, or None."""
+        try:
+            return co.tailscale_reach(invite["address"])
+        except Exception:
+            return None
 
     def host_object(self):
         if self.host is None:
@@ -820,7 +849,10 @@ class CoopTab(tk.Frame):
             messagebox.showinfo("Hosting is on", ("Press STOP, then PLAY: the world opens to your friends when it starts again."
                                                    if running else "Now press PLAY. The world opens to your friends when it has loaded.")
                                 + ("\n\nGive out your world's link (COPY LINK)." if self.settings.get("open") else
-                                   "\n\nSend them the invite code (COPY INVITE).") + extra, parent=self)
+                                   "\n\nSend them the invite code (COPY INVITE).")
+                                + ("\n\nOver Tailscale, a friend's first visit also needs your PC shared with them: How? > "
+                                   "SHARE MY PC (once per friend)." if mode == "tailscale" and not self.settings.get("open") else "")
+                                + extra, parent=self)
             self.note(text)
 
         self.job(work, done, "Opening your world to friends...")
@@ -1562,6 +1594,9 @@ class CoopTab(tk.Frame):
             return
 
         def work():
+            missing = self.tailscale_check(invite)          # (2026-11-30) say which Tailscale step is missing
+            if missing:
+                return missing
             results = co.test_connection(invite)
             if not results[0][1]:
                 text = "No answer.\n" + results[0][2]
@@ -1597,6 +1632,12 @@ class CoopTab(tk.Frame):
             invite = self.read_code()
         except co.CoopError as e:
             messagebox.showwarning("Play", str(e), parent=self)
+            return
+        if self.needs_tailscale(invite):
+            return
+        missing = self.tailscale_check(invite)              # (2026-11-30) before the visit, not as a timeout after it
+        if missing:
+            messagebox.showwarning("Play", missing, parent=self)
             return
         code = "".join(self.their_code.get().split())
         self.play_world({"name": invite.get("world") or "your friend's world", "about": "", "official": False, "link": code,

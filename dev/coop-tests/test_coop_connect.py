@@ -54,6 +54,54 @@ class WhyUnreachable(unittest.TestCase):
         self.assertIn("not taking visitors", str(caught.exception))
 
 
+def status(state="running", me="100.70.0.9", peers=None):
+    return {"state": state, "self": me, "name": "hpc", "peers": peers or {}}
+
+
+class TailscaleReach(unittest.TestCase):
+    """(2026-11-30) a visitor is told which Tailscale step is missing before anything times out"""
+
+    def test_not_a_tailscale_invite(self):
+        self.assertIsNone(co.tailscale_reach("192.168.1.20", status("missing")))
+
+    def test_states(self):
+        self.assertIn("not installed", co.tailscale_reach("100.80.1.2", status("missing")))
+        self.assertIn("logged out", co.tailscale_reach("100.80.1.2", status("login")))
+        self.assertIn("switched off", co.tailscale_reach("100.80.1.2", status("off")))
+        self.assertIsNone(co.tailscale_reach("100.80.1.2", status("unknown")))     # cannot tell: try anyway
+
+    def test_not_shared_yet(self):
+        text = co.tailscale_reach("100.80.1.2", status(peers={"100.99.0.1": {"name": "other", "online": True}}))
+        self.assertIn("not in your Tailscale yet", text)
+        self.assertIn("SHARE MY PC", text)
+
+    def test_offline_and_fine(self):
+        peers = {"100.80.1.2": {"name": "her-pc", "online": False}}
+        self.assertIn("offline", co.tailscale_reach("100.80.1.2", status(peers=peers)))
+        peers["100.80.1.2"]["online"] = True
+        self.assertIsNone(co.tailscale_reach("100.80.1.2", status(peers=peers)))
+
+    def test_own_address(self):
+        self.assertIn("own address", co.tailscale_reach("100.70.0.9", status()))
+
+    def test_status_parsing(self):
+        import json
+        sample = {"BackendState": "Running", "Self": {"HostName": "hpc", "TailscaleIPs": ["100.124.185.76", "fd7a::1"]},
+                  "Peer": {"k1": {"HostName": "her-pc", "TailscaleIPs": ["100.80.1.2"], "Online": True},
+                           "k2": {"DNSName": "laptop.tail1234.ts.net.", "TailscaleIPs": ["100.81.0.3"], "Online": False}}}
+        run = lambda *a, **k: type("R", (), {"stdout": json.dumps(sample)})()
+        with mock.patch.object(co, "tailscale_program", lambda: "tailscale"):
+            st = co.tailscale_status(run=run)
+        self.assertEqual((st["state"], st["self"], st["name"]), ("running", "100.124.185.76", "hpc"))
+        self.assertEqual(st["peers"]["100.80.1.2"], {"name": "her-pc", "online": True})
+        self.assertEqual(st["peers"]["100.81.0.3"], {"name": "laptop", "online": False})
+        logged_out = lambda *a, **k: type("R", (), {"stdout": json.dumps({"BackendState": "NeedsLogin"})})()
+        with mock.patch.object(co, "tailscale_program", lambda: "tailscale"):
+            self.assertEqual(co.tailscale_status(run=logged_out)["state"], "login")
+        with mock.patch.object(co, "tailscale_program", lambda: None):
+            self.assertEqual(co.tailscale_status()["state"], "missing")
+
+
 class HostSelfCheck(unittest.TestCase):
     ok = staticmethod(lambda a, timeout=0: type("S", (), {"close": lambda s: None})())
 
