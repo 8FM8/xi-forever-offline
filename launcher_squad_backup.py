@@ -28,6 +28,13 @@ SUFFIX = ".xisquad"
 MATE_VAR = re.compile(r"^(SQUAD_[A-Z]+_)(\d+)((?:_\d+)?)$")   # SQUAD_RS_12_3, SQUAD_LOOK_12, SQUAD_WS_12_5 ...
 
 
+def _mate_match(var):
+    """A mate's own setting (SQUAD_<NAME>_<mate id>[_n]), never the character's food unlocks or saved blue magic builds
+    (launcher_passport.NOT_MATE_VARS: their number is an item id or a build number)."""
+    var = str(var)
+    return None if var.startswith(pp.NOT_MATE_VARS) else MATE_VAR.match(var)
+
+
 class SquadBackupError(Exception):
     pass
 
@@ -57,7 +64,7 @@ def backup(conn, kit, charid, greeting_user=None):
         names = [r[squad["squad_mate"]["cols"].index("name")] for r in squad["squad_mate"]["rows"]]
         variables = []
         for var, value in _rows(cur, "SELECT varname, value FROM char_vars WHERE charid = ? AND varname LIKE 'SQUAD%'", (charid,)):
-            m = MATE_VAR.match(str(var))
+            m = _mate_match(var)
             if m and int(m.group(2)) in ids:
                 variables.append([str(var), int(value)])
     finally:
@@ -134,12 +141,12 @@ def restore(conn, kit, charid, data, greeting_user=None):
             pass
         old_ids = [int(r[0]) for r in _rows(cur, "SELECT id FROM squad_mate WHERE charid = ?", (charid,))]
         for var, in _rows(cur, "SELECT varname FROM char_vars WHERE charid = ? AND varname LIKE 'SQUAD%'", (charid,)):
-            m = MATE_VAR.match(str(var))
+            m = _mate_match(var)
             if m and int(m.group(2)) in old_ids:
                 cur.execute("DELETE FROM char_vars WHERE charid = ? AND varname = ?", (charid, var))
         mapping = pp._put_squad(cur, layout, charid, squad, keep_ids=False)
         for var, value in data.get("vars") or []:
-            m = MATE_VAR.match(str(var))
+            m = _mate_match(var)
             if not m or int(m.group(2)) not in mapping:
                 continue
             new = f"{m.group(1)}{mapping[int(m.group(2))]}{m.group(3)}"

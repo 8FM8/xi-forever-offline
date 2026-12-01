@@ -98,6 +98,10 @@ SQUAD_TABLES = ("squad_mate", "squad_job", "squad_equip", "squad_unlock")
 # a mate's own setting: SQUAD_AI_<mate id>, SQUAD_LOOK_<mate id>... and (2026-11-30, Ricc: a random squad rolled new
 # level 1 jobs on the hub and back home) the random squad's rolls, [HC]RSJobs<mate id>, RSFirst, RSLook, RSGrants, RSPrev
 MATE_VAR = re.compile(r"^(SQUAD_[A-Z_]*_|\[HC\]RS(?:Jobs|First|Look|Grants|Prev))(\d+)((?:_\d+)?)$")
+# (2026-12-01, Hasuko: "after visiting the hub my squad lost the food I unlocked") SQUAD_ variables whose number is NOT a
+# mate's: squad_meals.lua's unlocked foods (SQUAD_FOODU_<item id>, SQUAD_FOODX_<n>, SQUAD_FOODD_<item id>) and the saved
+# blue magic builds (SQUAD_BLUB_<n>_<k>). Read as mate settings they were dropped on every trip.
+NOT_MATE_VARS = ("SQUAD_FOODU_", "SQUAD_FOODX_", "SQUAD_FOODD_", "SQUAD_BLUB_")
 GUEST_VAR = "COOP_GUEST"
 MAX_PASSPORT_BYTES = 64 * 1024 * 1024
 MAX_ROWS = 20000
@@ -535,7 +539,7 @@ def _insert(cur, table, cols, rows, charid):
 
 def _mate_var(name, mates):
     """A variable's name in this world: a mate's own setting follows its mate's new number (None = that mate is gone)."""
-    found = MATE_VAR.match(name)
+    found = None if name.startswith(NOT_MATE_VARS) else MATE_VAR.match(name)
     if not found:
         return name
     new = (mates or {}).get(int(found.group(2)))
