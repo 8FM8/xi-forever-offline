@@ -1,6 +1,7 @@
 """Tests for launcher_coop.py: two launchers talking (in one process and over a real local socket), on the two scratch
 databases of cooptest.py. Run: python test_coop.py"""
 import os, shutil, socket, sys, tempfile, time, unittest
+from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cooptest as ct
 import launcher_coop as co
@@ -151,6 +152,25 @@ class Plain(unittest.TestCase):
                 self.stdout = out
         self.assertTrue(co.firewall_open("C:\\s", 54100, "lan", run=lambda *a, **k: Done("5\n"))[0])
         self.assertFalse(co.firewall_open("C:\\s", 54100, "lan", run=lambda *a, **k: Done("Access denied"))[0])
+
+    def test_loader_firewall(self):
+        """(2026-11-30) the game loader is let through on every network, its block rules removed, nothing else named"""
+        script = co.loader_firewall_script(r"C:\Ashita\bootloader\xiloader.exe")
+        self.assertIn("-Program $p -Profile Any", script)
+        self.assertIn("$p = 'C:\\Ashita\\bootloader\\xiloader.exe'", script)
+        self.assertIn("$_.Action -eq 'Block' -and $_.Direction -eq 'Inbound'", script)
+        self.assertNotIn("-RemoteAddress", script)                     # like ticking both boxes in Windows' question
+        self.assertIn("O''Brien", co.loader_firewall_script(r"C:\O'Brien\xiloader.exe"))   # quotes are escaped
+        calls = []
+        fake = lambda cmd, **kw: (calls.append(cmd), type("R", (), {"returncode": 0, "stdout": "1\n", "stderr": ""})())[1]
+        with mock.patch.object(co.os, "name", "nt"), mock.patch.object(co.os.path, "isfile", lambda p: True):
+            ok, text = co.loader_firewall_open(r"C:\Ashita", run=fake)
+        self.assertTrue(ok, text)
+        self.assertEqual(calls[0][0], "powershell")
+        with mock.patch.object(co.os, "name", "nt"), mock.patch.object(co.os.path, "isfile", lambda p: False):
+            ok, text = co.loader_firewall_open(r"C:\Ashita", run=fake)
+        self.assertFalse(ok)
+        self.assertIn("both networks", text)
 
     def test_get_tailscale(self):
         kit = tempfile.mkdtemp()

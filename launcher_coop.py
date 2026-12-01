@@ -1058,7 +1058,7 @@ def call(where, key_header, key, obj, blob=b"", timeout=25, post=None):
         code = getattr(e, "code", None)
         if code == 403:
             raise Refused("Your friend's launcher did not accept the invite code (or does not know this visit).", "key")
-        raise Unreachable(f"Could not reach your friend's launcher at {where['address']} ({type(e).__name__}).")
+        raise Unreachable(why_unreachable(where["address"], e))
     reply, data = unseal(key, raw)
     if not reply.get("ok"):
         raise Refused(str(reply.get("error") or "Your friend's launcher said no."), str(reply.get("code") or ""), reply)
@@ -1940,6 +1940,68 @@ def local_addresses():
     return out
 
 
+# (2026-11-30, the user: "we're getting URL errors trying to connect to each other ... how can we fix this for future
+# players") what went wrong, in words a player can act on, instead of "Could not reach ... (URLError)"
+def _same_network(address, mine):
+    """True when one of this PC's addresses is on the same home network as `address` (the first three numbers match)."""
+    head = ".".join(address.split(".")[:3]) + "."
+    return any(a.startswith(head) for a in mine)
+
+
+def why_unreachable(address, error, tailscale=None, mine=None):
+    """Plain words for a failed connection to a friend's launcher. tailscale / mine: this PC's Tailscale address and
+    its addresses (looked up when not given)."""
+    reason = getattr(error, "reason", error)
+    code = getattr(reason, "winerror", None) or getattr(reason, "errno", None)
+    text = str(reason).lower()
+    kind = address_kind(address)
+    if kind == "tailscale":
+        here = tailscale if tailscale is not None else (tailscale_address() or "")
+        if not here:
+            return (f"Your friend's world is at {address}, a Tailscale address, but Tailscale is not running on this PC. Open "
+                    "Tailscale from its icon near the clock and log in (no Tailscale yet: How? > GET TAILSCALE), then try again.")
+    if kind == "lan":
+        here = mine if mine is not None else [a["address"] for a in local_addresses()]
+        if not _same_network(address, here):
+            return (f"This invite is for your friend's home network ({address}), and this PC is not on it. Over the internet: "
+                    "your friend picks \"Over the internet with Tailscale\", presses START HOSTING again and sends a new invite "
+                    "(you both need Tailscale).")
+    if isinstance(reason, ConnectionRefusedError) or code in (10061, 111) or "refused" in text:
+        return (f"Your friend's PC ({address}) answered, but its launcher is not taking visitors: the launcher has to stay open "
+                "with hosting on (START HOSTING). If it is on, they press STOP HOSTING and START HOSTING once.")
+    if isinstance(reason, (socket.timeout, TimeoutError)) or code in (10060, 110) or "timed out" in text:
+        if kind == "tailscale":
+            return (f"No answer from your friend's PC over Tailscale ({address}). Check: their launcher is open with hosting on; "
+                    "Tailscale is switched on on both PCs; their PC is shared with you in Tailscale and you accepted it (How? has "
+                    "the steps); and their launcher ran as administrator so Windows' firewall let you in.")
+        return (f"No answer from your friend's PC ({address}). Check: their launcher is open with hosting on; you are both on "
+                "the same network (or both in Tailscale); and their launcher ran as administrator so Windows' firewall let you in.")
+    if code in (10051, 10065, 101, 113) or "unreachable" in text:
+        return (f"This PC has no way to reach {address}. "
+                + ("Is Tailscale switched on here, and is your friend's PC shared with you?" if kind == "tailscale"
+                   else "Are you both on the same network (or both in Tailscale)?"))
+    return f"Could not reach your friend's launcher at {address} ({type(reason).__name__}: {str(reason)[:120]})."
+
+
+def host_selfcheck(port, mode, address, connect=socket.create_connection, tailscale=None):
+    """(2026-11-30) After START HOSTING: what would stop friends getting in, as warnings ([] when all is well)."""
+    warnings = []
+    try:
+        connect(("127.0.0.1", int(port)), timeout=3).close()
+    except OSError:
+        warnings.append(f"This launcher is not answering on port {int(port)}: friends cannot reach it. Close any other launcher "
+                        "and press START HOSTING again.")
+    if mode == "tailscale":
+        here = tailscale if tailscale is not None else (tailscale_address() or "")
+        if not here:
+            warnings.append("Tailscale is not logged in on this PC: open it from the icon near the clock and log in, then "
+                            "START HOSTING again.")
+        elif here != address:
+            warnings.append(f"This PC's Tailscale address is {here}, not {address}: press START HOSTING again so the invite "
+                            "has the right one.")
+    return warnings
+
+
 def tailscale_program():
     """Where tailscale.exe is when Tailscale is installed on this PC, else None."""
     if os.name != "nt":                          # Linux: Tailscale from the system's own packages
@@ -2225,6 +2287,54 @@ def firewall_open(server_dir, port, mode, run=subprocess.run):
     if result.returncode == 0 and count[0].isdigit() and int(count[0]) >= len(SERVER_PROGRAMS) + 1:
         return True, "Windows firewall: open for your friends."
     return False, "Could not change the Windows firewall: " + ((result.stderr or result.stdout or "").strip()[-300:] or "no answer")
+
+
+# (2026-11-30, the user: "it says do u want to allow private network access xiloader and then it's blocking me") the
+# game loader asks Windows' firewall too, on the host and on a visitor's PC. Windows calls a Tailscale or hub
+# connection a public network, so ticking only "Private networks" (or closing the question) leaves a block rule for
+# xiloader on public networks, and the game cannot get through. Before co-op play the launcher lets xiloader in on every
+# network itself, the way ticking both boxes in Windows' question would, and takes away the block rule a closed
+# question left. Only xiloader.exe of this install is named.
+LOADER_RULE = "XI Forever Offline loader"
+
+
+def loader_program(ashita_dir):
+    """The game loader this launcher starts (<Ashita>\\bootloader\\xiloader.exe), or None when it is not there."""
+    if not ashita_dir:
+        return None
+    path = ntpath.normpath(ntpath.join(ashita_dir, "bootloader", "xiloader.exe"))
+    return path if os.name != "nt" or os.path.isfile(path) else None
+
+
+def loader_firewall_script(program):
+    p = "'" + program.replace("'", "''") + "'"
+    return (f"$n = '{LOADER_RULE}'; $p = {p}; "
+            "Get-NetFirewallRule -DisplayName $n -ErrorAction SilentlyContinue | Remove-NetFirewallRule; "
+            "Get-NetFirewallApplicationFilter -Program $p -ErrorAction SilentlyContinue | Get-NetFirewallRule | "
+            "Where-Object { $_.Action -eq 'Block' -and $_.Direction -eq 'Inbound' } | Remove-NetFirewallRule; "
+            "New-NetFirewallRule -DisplayName $n -Direction Inbound -Action Allow -Program $p -Profile Any | Out-Null; "
+            "(Get-NetFirewallRule -DisplayName $n | Measure-Object).Count")
+
+
+def loader_firewall_open(ashita_dir, run=subprocess.run):
+    """Lets the game loader through Windows' firewall on every network (the launcher runs as administrator).
+    Returns (ok, text). Nothing to do off Windows or when the loader is not found."""
+    if os.name != "nt":
+        return True, ""
+    program = loader_program(ashita_dir)
+    if program is None:
+        return False, "The game loader (xiloader.exe) was not found, so Windows may ask about it: allow both networks."
+    try:
+        result = run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", loader_firewall_script(program)],
+                     capture_output=True, text=True, errors="replace", creationflags=NO_WINDOW, timeout=60)
+    except Exception as e:
+        return False, f"Could not let the game loader through the Windows firewall ({type(e).__name__})."
+    count = (result.stdout or "").strip().splitlines()[-1:] or [""]
+    if result.returncode == 0 and count[0].isdigit() and int(count[0]) >= 1:
+        return True, "Windows firewall: the game loader may connect."
+    return False, ("Could not let the game loader through the Windows firewall: "
+                   + ((result.stderr or result.stdout or "").strip()[-300:] or "no answer")
+                   + " If Windows asks about xiloader, tick both Private and Public networks.")
 
 
 def firewall_close(run=subprocess.run):

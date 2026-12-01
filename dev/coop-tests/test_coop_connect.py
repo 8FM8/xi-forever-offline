@@ -1,0 +1,105 @@
+"""(2026-11-30, the user: co-op friends got "URL errors" connecting to each other; "how can we fix this for future
+players") Plain reasons for a failed connection, the host's self-check when hosting starts, and the game loader's
+firewall rule. No database or network needed.
+    python dev/coop-tests/test_coop_connect.py"""
+import os
+import socket
+import sys
+import unittest
+import urllib.error
+from unittest import mock
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")))
+import launcher_coop as co  # noqa: E402
+
+
+def U(reason):
+    return urllib.error.URLError(reason)
+
+
+class WhyUnreachable(unittest.TestCase):
+    def test_tailscale_off_on_this_pc(self):
+        text = co.why_unreachable("100.80.1.2", U(socket.timeout("timed out")), tailscale="", mine=[])
+        self.assertIn("Tailscale is not running on this PC", text)
+
+    def test_home_network_invite_from_elsewhere(self):
+        text = co.why_unreachable("192.168.1.20", U(socket.timeout("timed out")), tailscale="", mine=["10.0.0.5"])
+        self.assertIn("home network", text)
+        self.assertIn("Over the internet with Tailscale", text)
+
+    def test_refused_means_not_hosting(self):
+        text = co.why_unreachable("100.80.1.2", U(ConnectionRefusedError(10061, "refused")), tailscale="100.70.0.9")
+        self.assertIn("not taking visitors", text)
+
+    def test_timeout_over_tailscale_lists_the_checks(self):
+        text = co.why_unreachable("100.80.1.2", U(socket.timeout("timed out")), tailscale="100.70.0.9")
+        for part in ("hosting on", "shared with you", "administrator"):
+            self.assertIn(part, text)
+
+    def test_same_home_network_timeout(self):
+        text = co.why_unreachable("192.168.1.20", U(socket.timeout("timed out")), mine=["192.168.1.7"])
+        self.assertIn("No answer", text)
+
+    def test_never_just_urlerror(self):
+        text = co.why_unreachable("example.org", U(OSError("odd")), tailscale="", mine=[])
+        self.assertNotEqual(text.strip().endswith("(URLError)."), True)
+
+    def test_call_uses_the_plain_reason(self):
+        def post(*_a):
+            raise U(ConnectionRefusedError(10061, "refused"))
+        where = {"address": "100.80.1.2", "port": 54100}
+        with mock.patch.object(co, "tailscale_address", lambda: "100.70.0.9"):
+            with self.assertRaises(co.Unreachable) as caught:
+                co.call(where, "invite", b"k" * 16, {"op": "hello"}, post=post)
+        self.assertIn("not taking visitors", str(caught.exception))
+
+
+class HostSelfCheck(unittest.TestCase):
+    ok = staticmethod(lambda a, timeout=0: type("S", (), {"close": lambda s: None})())
+
+    @staticmethod
+    def dead(a, timeout=0):
+        raise OSError("nothing listening")
+
+    def test_all_well(self):
+        self.assertEqual(co.host_selfcheck(54100, "tailscale", "100.1.2.3", connect=self.ok, tailscale="100.1.2.3"), [])
+        self.assertEqual(co.host_selfcheck(54100, "lan", "192.168.1.7", connect=self.ok), [])
+
+    def test_not_listening_and_tailscale_logged_out(self):
+        warnings = co.host_selfcheck(54100, "tailscale", "100.1.2.3", connect=self.dead, tailscale="")
+        self.assertEqual(len(warnings), 2)
+        self.assertIn("not answering on port 54100", warnings[0])
+        self.assertIn("not logged in", warnings[1])
+
+    def test_tailscale_address_changed(self):
+        warnings = co.host_selfcheck(54100, "tailscale", "100.1.2.3", connect=self.ok, tailscale="100.9.9.9")
+        self.assertIn("press START HOSTING again", warnings[0])
+
+
+class LoaderFirewall(unittest.TestCase):
+    def test_script(self):
+        script = co.loader_firewall_script(r"C:\Ashita\bootloader\xiloader.exe")
+        self.assertIn("-Program $p -Profile Any", script)
+        self.assertIn(r"$p = 'C:\Ashita\bootloader\xiloader.exe'", script)
+        self.assertIn("$_.Action -eq 'Block' -and $_.Direction -eq 'Inbound'", script)
+        self.assertIn("O''Brien", co.loader_firewall_script(r"C:\O'Brien\xiloader.exe"))
+
+    def test_open(self):
+        calls = []
+
+        def fake(cmd, **kw):
+            calls.append(cmd)
+            return type("R", (), {"returncode": 0, "stdout": "1\n", "stderr": ""})()
+        with mock.patch.object(co.os, "name", "nt"), mock.patch.object(co.os.path, "isfile", lambda p: True), \
+                mock.patch.object(co, "NO_WINDOW", 0, create=True):
+            ok, text = co.loader_firewall_open(r"C:\Ashita", run=fake)
+        self.assertTrue(ok, text)
+        self.assertEqual(calls[0][0], "powershell")
+        with mock.patch.object(co.os, "name", "nt"), mock.patch.object(co.os.path, "isfile", lambda p: False):
+            ok, text = co.loader_firewall_open(r"C:\Ashita", run=fake)
+        self.assertFalse(ok)
+        self.assertIn("both networks", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

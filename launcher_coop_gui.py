@@ -802,6 +802,13 @@ class CoopTab(tk.Frame):
             self.host.closing = False
             self.closing_since = None
             ok, text = co.firewall_open(self.cfg["server_dir"], self.settings["port"], mode)
+            okLoader, loader_text = co.loader_firewall_open(self.cfg.get("ashita_dir"))   # (2026-11-30) xiloader too
+            if not okLoader:
+                ok, text = False, (text + "\n" + loader_text).strip()
+            # (2026-11-30) say now what would stop friends getting in, rather than letting them find out
+            warnings = co.host_selfcheck(self.settings["port"], mode, address)
+            if warnings:
+                ok, text = False, (text + "\n" + "\n".join(warnings)).strip()
             return ok, text
 
         def done(result):
@@ -1836,9 +1843,20 @@ class CoopTab(tk.Frame):
         if getattr(self.app, "running", False):
             messagebox.showinfo("Play there", "Press STOP first: your own world closes while you play in your friend's.", parent=self)
             return
+        self.allow_loader()
         self.app.visit = row
         self.app.go("Play")
         self.app.start()
+
+    def allow_loader(self):
+        """(2026-11-30) before playing in another world: the game loader may connect on every network (Windows calls a
+        Tailscale or hub connection public, and a question answered for private networks only blocks it)."""
+        try:
+            ok, text = co.loader_firewall_open(self.cfg.get("ashita_dir"))
+            if not ok:
+                print("co-op:", text)
+        except Exception as e:
+            print("co-op: loader firewall:", e)
 
     def ask_play_there(self):
         """PLAY was pressed while a character is visiting: play there? Returns the visit, None (play at home) or 'cancel'."""
@@ -1850,6 +1868,8 @@ class CoopTab(tk.Frame):
                                            "Yes = play there\nNo = play in your own world (without that character)", parent=self.app)
         if answer is None:
             return "cancel"
+        if answer:
+            self.allow_loader()
         return row if answer else None
 
     def welcome_home(self, result):
