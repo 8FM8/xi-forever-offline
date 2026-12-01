@@ -1,122 +1,206 @@
 {
-  "models": [
+ "models": [
+  {
+   "n": 35,
+   "race": "HumeM",
+   "fid": 71683,
+   "old_f": 0,
+   "old_v": 0,
+   "sha256": "d4b64c3a71315039ec6c89d43db829678b7fe542e0e1ea1ea84a2cf94f8b3bfa",
+   "donor": "ROM/363/51.DAT",
+   "donor_fid": 98833,
+   "donor_hash": "f8bc818e5b30bcd19379b032bfa85526eec55bfd50e57a9f81d47520a5d3ae4c",
+   "texend": 524549,
+   "texsize": 524288,
+   "patch_hash": "10ecb7c57463a390c4624a55fafd3de122df883a6c8d13f6e4c0bb5e72d868a5",
+   "alternates": [
     {
-      "n": 35,
-      "race": "HumeM",
-      "fid": 71683,
-      "old_f": 0,
-      "old_v": 0,
-      "sha256": "d4b64c3a71315039ec6c89d43db829678b7fe542e0e1ea1ea84a2cf94f8b3bfa",
-      "donor": "ROM/363/51.DAT",
-      "donor_fid": 98833,
-      "donor_hash": "f8bc818e5b30bcd19379b032bfa85526eec55bfd50e57a9f81d47520a5d3ae4c",
-      "texend": 524549,
-      "texsize": 524288,
-      "patch_hash": "10ecb7c57463a390c4624a55fafd3de122df883a6c8d13f6e4c0bb5e72d868a5"
-    },
-    {
-      "n": 36,
-      "race": "HumeF",
-      "fid": 73219,
-      "old_f": 0,
-      "old_v": 0,
-      "sha256": "7e213aea1a71fe01558784bf55d920507a15a6e97b50290bfa14a247636a363d",
-      "donor": "ROM/363/52.DAT",
-      "donor_fid": 98993,
-      "donor_hash": "04a38415fadcd53737d61dceac556e69848bca1ef2fc089a76dc779246cf4c78",
-      "texend": 524549,
-      "texsize": 524288,
-      "patch_hash": "6180b60359912502303ee73548f59bf74c6182ab18646bcc330a0977cda01299"
-    },
-    {
-      "n": 37,
-      "race": "ElvaanM",
-      "fid": 74755,
-      "old_f": 0,
-      "old_v": 0,
-      "sha256": "fb13d420058df3f4e5199b98f83cc1c4ce0cd3bc639c2a242be88a8eece46f8b",
-      "donor": "ROM/363/53.DAT",
-      "donor_fid": 99153,
-      "donor_hash": "35081dd70068fa83537303f6ce5a54e0b8f9fd1b1e14d3bc283032b065c50d6e",
-      "texend": 524549,
-      "texsize": 524288,
-      "patch_hash": "06ea7f0a33f44d8b0cdafd8acae3bb8fc43c0634c6aaccac2e65bde94c59eb59"
-    },
-    {
-      "n": 38,
-      "race": "ElvaanF",
-      "fid": 76291,
-      "old_f": 0,
-      "old_v": 0,
-      "sha256": "18ee3fdcb136dbade1c85436b03d0aae04d5856843b771c8ab58e7a1ca7b30d0",
-      "donor": "ROM/363/54.DAT",
-      "donor_fid": 99313,
-      "donor_hash": "41a8948f217f60cc0655a77919a633bdbbe80bae6ca58cd47e69ae41c640a128",
-      "texend": 524549,
-      "texsize": 524288,
-      "patch_hash": "aa0417eed977ef29913d60d882155585ea733ecabbb9c01d0ab69397ad97126f"
-    },
-    {
-      "n": 39,
-      "race": "Tarutaru",
-      "fid": 77827,
-      "old_f": 0,
-      "old_v": 0,
-      "sha256": "8364e6266d363d97a1063c6c33e03719e024516868edee89a8362f9f826704f8",
-      "donor": "ROM/363/55.DAT",
-      "donor_fid": 99473,
-      "donor_hash": "64e336296cef6e9268bbb59e3617d43304c0bf6c8b4c86b13bacb5befc9f0f21",
-      "texend": 524549,
-      "texsize": 524288,
-      "patch_hash": "ba479a5556fd32a77e298ae24eb100b5e794b200b7e918b577c6058553acc23b"
-    },
-    {
-      "n": 40,
-      "race": "Mithra",
-      "fid": 79363,
-      "old_f": 0,
-      "old_v": 0,
-      "sha256": "2c4f317dd8e32e47e492303284de131575b7131b4508d82c2c60b501d154da72",
-      "donor": "ROM/363/57.DAT",
-      "donor_fid": 99633,
-      "donor_hash": "544582e0c9f4b85ec07f18e0351dea7687cd89c11ade192657aacb1a7874afad",
-      "texend": 524549,
-      "texsize": 524288,
-      "patch_hash": "64ae2514513b091c697ff55cdfaaed2fbe5e894996fe39635656288153d772b5"
-    },
-    {
-      "n": 41,
-      "race": "Galka",
-      "fid": 80899,
-      "old_f": 0,
-      "old_v": 0,
-      "sha256": "c269227762c2f2d19d72fbb53e0088920292fa22857c08f77fd956363de8a632",
-      "donor": "ROM/363/58.DAT",
-      "donor_fid": 99793,
-      "donor_hash": "b02006ed8729941bcd4d13414fea59940ef28e5159d40d4c133d2f9cc3621b95",
-      "texend": 524549,
-      "texsize": 524288,
-      "patch_hash": "552701966c4c5cd96d0729f7aefa39db3af8782abc82c77516c82dcf891d363d"
+     "donor_hash": "d5534e1f6b711aaae1d17a0494a126cd5f99d435222201427b12a67c5fd13d8c",
+     "texend": 33029,
+     "texsize": 1015808,
+     "patch": "35.normal.patch",
+     "patch_hash": "89353289ac118bf538910090cbec0abc0979c8b6404f482dfb869a277adc7adb",
+     "note": "the game's own Mithkabob Shirt (no HD pack)"
     }
-  ],
-  "items": [
+   ]
+  },
+  {
+   "n": 36,
+   "race": "HumeF",
+   "fid": 73219,
+   "old_f": 0,
+   "old_v": 0,
+   "sha256": "7e213aea1a71fe01558784bf55d920507a15a6e97b50290bfa14a247636a363d",
+   "donor": "ROM/363/52.DAT",
+   "donor_fid": 98993,
+   "donor_hash": "04a38415fadcd53737d61dceac556e69848bca1ef2fc089a76dc779246cf4c78",
+   "texend": 524549,
+   "texsize": 524288,
+   "patch_hash": "6180b60359912502303ee73548f59bf74c6182ab18646bcc330a0977cda01299",
+   "alternates": [
     {
-      "id": 25723,
-      "language": "en",
-      "path": "ROM/286/73.DAT",
-      "fid": 55668,
-      "offset": 13736960,
-      "blank": "996c2d2d6d065c6abc14bd3d15c354a6219be7cf9ad1cedf539af45938d5d6ca",
-      "item": "8fae71ee73a1f0d73a5e650dff52c03634b928f809b5b63855e3a0e6968818f4"
-    },
-    {
-      "id": 25723,
-      "language": "ja",
-      "path": "ROM/286/72.DAT",
-      "fid": 55548,
-      "offset": 13736960,
-      "blank": "b950a8ac2d308a9348cd923836cabc87e1fb6b7ac7d10cb766a2ed185c3c5122",
-      "item": "aaeb265c878dabf37c626b702d878f3dae864bd3963eae7bc4e1e89b2e46dad6"
+     "donor_hash": "dd21abd2a14aa19246ee3f169f040dc6fd89b7b922c77615d01cfffd0e2e1afb",
+     "texend": 33029,
+     "texsize": 1015808,
+     "patch": "36.normal.patch",
+     "patch_hash": "1e35eea12d1c856c534586f57fc5eb5b181158c520a1a155b0638d98ffd60c68",
+     "note": "the game's own Mithkabob Shirt (no HD pack)"
     }
-  ]
+   ]
+  },
+  {
+   "n": 37,
+   "race": "ElvaanM",
+   "fid": 74755,
+   "old_f": 0,
+   "old_v": 0,
+   "sha256": "fb13d420058df3f4e5199b98f83cc1c4ce0cd3bc639c2a242be88a8eece46f8b",
+   "donor": "ROM/363/53.DAT",
+   "donor_fid": 99153,
+   "donor_hash": "35081dd70068fa83537303f6ce5a54e0b8f9fd1b1e14d3bc283032b065c50d6e",
+   "texend": 524549,
+   "texsize": 524288,
+   "patch_hash": "06ea7f0a33f44d8b0cdafd8acae3bb8fc43c0634c6aaccac2e65bde94c59eb59",
+   "alternates": [
+    {
+     "donor_hash": "aba0f692fde9dfcd8f0d8080a628e564170a44b9ad8ea5355d2d81f56d07451b",
+     "texend": 33029,
+     "texsize": 1015808,
+     "patch": "37.normal.patch",
+     "patch_hash": "cfd33b6a179a54d523cc66c0b82768fd4091560531e1a2471ff1c15a58d0c110",
+     "note": "the game's own Mithkabob Shirt (no HD pack)"
+    }
+   ]
+  },
+  {
+   "n": 38,
+   "race": "ElvaanF",
+   "fid": 76291,
+   "old_f": 0,
+   "old_v": 0,
+   "sha256": "18ee3fdcb136dbade1c85436b03d0aae04d5856843b771c8ab58e7a1ca7b30d0",
+   "donor": "ROM/363/54.DAT",
+   "donor_fid": 99313,
+   "donor_hash": "41a8948f217f60cc0655a77919a633bdbbe80bae6ca58cd47e69ae41c640a128",
+   "texend": 524549,
+   "texsize": 524288,
+   "patch_hash": "aa0417eed977ef29913d60d882155585ea733ecabbb9c01d0ab69397ad97126f",
+   "alternates": [
+    {
+     "donor_hash": "de4e92948f468c060275fd1687d2cf3914d263e88811dbd8e16e9415b9505951",
+     "texend": 33029,
+     "texsize": 1015808,
+     "patch": "38.normal.patch",
+     "patch_hash": "c36dbd4fe674438cd00c3d11f30870cfa838712c05a79a59dbbe6bbf711eef22",
+     "note": "the game's own Mithkabob Shirt (no HD pack)"
+    }
+   ]
+  },
+  {
+   "n": 39,
+   "race": "Tarutaru",
+   "fid": 77827,
+   "old_f": 0,
+   "old_v": 0,
+   "sha256": "8364e6266d363d97a1063c6c33e03719e024516868edee89a8362f9f826704f8",
+   "donor": "ROM/363/55.DAT",
+   "donor_fid": 99473,
+   "donor_hash": "64e336296cef6e9268bbb59e3617d43304c0bf6c8b4c86b13bacb5befc9f0f21",
+   "texend": 524549,
+   "texsize": 524288,
+   "patch_hash": "ba479a5556fd32a77e298ae24eb100b5e794b200b7e918b577c6058553acc23b",
+   "alternates": [
+    {
+     "donor_hash": "677713fc0a83a480aa8af238a816148b700c4cdeac419c050eca1f1cf10b1bbf",
+     "texend": 33029,
+     "texsize": 1015808,
+     "patch": "39.normal.patch",
+     "patch_hash": "3bae96189f3503dbc4a2e8aeb392d9d36a097f4df525e5d222639e4b57ec0ff0",
+     "note": "the game's own Mithkabob Shirt (no HD pack)"
+    }
+   ]
+  },
+  {
+   "n": 40,
+   "race": "Mithra",
+   "fid": 79363,
+   "old_f": 0,
+   "old_v": 0,
+   "sha256": "2c4f317dd8e32e47e492303284de131575b7131b4508d82c2c60b501d154da72",
+   "donor": "ROM/363/57.DAT",
+   "donor_fid": 99633,
+   "donor_hash": "544582e0c9f4b85ec07f18e0351dea7687cd89c11ade192657aacb1a7874afad",
+   "texend": 524549,
+   "texsize": 524288,
+   "patch_hash": "64ae2514513b091c697ff55cdfaaed2fbe5e894996fe39635656288153d772b5",
+   "alternates": [
+    {
+     "donor_hash": "718cf515b12378d79493912ee7c23e7063566adb521cd61a8ad71fca1f80e5f5",
+     "texend": 33029,
+     "texsize": 1015808,
+     "patch": "40.normal.patch",
+     "patch_hash": "c81b15d4499efa805a758563284dd9c2000d9c0664c02960d4addbfd3f71a2ef",
+     "note": "the game's own Mithkabob Shirt (no HD pack)"
+    }
+   ]
+  },
+  {
+   "n": 41,
+   "race": "Galka",
+   "fid": 80899,
+   "old_f": 0,
+   "old_v": 0,
+   "sha256": "c269227762c2f2d19d72fbb53e0088920292fa22857c08f77fd956363de8a632",
+   "donor": "ROM/363/58.DAT",
+   "donor_fid": 99793,
+   "donor_hash": "b02006ed8729941bcd4d13414fea59940ef28e5159d40d4c133d2f9cc3621b95",
+   "texend": 524549,
+   "texsize": 524288,
+   "patch_hash": "552701966c4c5cd96d0729f7aefa39db3af8782abc82c77516c82dcf891d363d",
+   "alternates": [
+    {
+     "donor_hash": "8c23bad6c37f7c8ae55e7d813913fe40a3af105a9454fa3cb9ed51b6e6373696",
+     "texend": 33029,
+     "texsize": 1015808,
+     "patch": "41.normal.patch",
+     "patch_hash": "f3be3ebb2f66d571d38428b0ce7ebbaed84ff8805ddb01c0defaba5b52d339fe",
+     "note": "the game's own Mithkabob Shirt (no HD pack)"
+    }
+   ]
+  }
+ ],
+ "items": [
+  {
+   "id": 25723,
+   "language": "en",
+   "path": "ROM/286/73.DAT",
+   "fid": 55668,
+   "offset": 13736960,
+   "blank": "996c2d2d6d065c6abc14bd3d15c354a6219be7cf9ad1cedf539af45938d5d6ca",
+   "item": "8fae71ee73a1f0d73a5e650dff52c03634b928f809b5b63855e3a0e6968818f4",
+   "blank_alternates": [
+    {
+     "file": "en-25723.blank-retail",
+     "hash": "c3caf306c188593cdf0de11693583bbd53095ecd923319be4936eb723e774986",
+     "note": "the empty slot in today's retail item files"
+    }
+   ]
+  },
+  {
+   "id": 25723,
+   "language": "ja",
+   "path": "ROM/286/72.DAT",
+   "fid": 55548,
+   "offset": 13736960,
+   "blank": "b950a8ac2d308a9348cd923836cabc87e1fb6b7ac7d10cb766a2ed185c3c5122",
+   "item": "aaeb265c878dabf37c626b702d878f3dae864bd3963eae7bc4e1e89b2e46dad6",
+   "blank_alternates": [
+    {
+     "file": "ja-25723.blank-retail",
+     "hash": "ceeec013fede5c3bb8274447ce8cd85b4eadcbe2694b3c5715a95ee9c7c3bdb9",
+     "note": "the empty slot in today's retail item files"
+    }
+   ]
+  }
+ ]
 }

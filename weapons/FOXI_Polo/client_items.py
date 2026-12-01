@@ -96,11 +96,15 @@ def plan(game, uninstall=False):
         model = None
         if not uninstall:
             original = (game/donor_path).read_bytes()
-            if digest(original) != row['donor_hash']:
+            # (XI: Forever Offline, 2026-12-01, Miraglyth) the look was first made from a Mithkabob Shirt an HD pack had
+            # changed; "alternates" hold the same look made from the game's own files, which is what nearly everyone has
+            found = digest(original)
+            pick = next((v for v in [row] + list(row.get('alternates', [])) if v['donor_hash'] == found), None)
+            if pick is None:
                 raise ValueError(f'This client has a different Mithkabob Shirt at {donor_path}.')
-            patch = payload(PAY/'models'/f'{n}.patch', row['patch_hash'])
-            cut = row['texend']
-            template = original[:cut] + bytes(row['texsize']) + original[cut:]
+            patch = payload(PAY/'models'/pick.get('patch', f'{n}.patch'), pick['patch_hash'])
+            cut = pick['texend']
+            template = original[:cut] + bytes(pick['texsize']) + original[cut:]
             changes = zlib.decompress(patch)
             if len(changes) != len(template):
                 raise ValueError(f'Invalid model patch for {donor_path}')
@@ -126,17 +130,21 @@ def plan(game, uninstall=False):
         prefix=f"{it['language']}-{it['id']}."
         old=payload(PAY/'items'/(prefix+'blank'),it['blank'])
         new=payload(PAY/'items'/(prefix+'item'),it['item'])
-        edits.setdefault(it['path'],[]).append((it['offset'],old,new))
+        # (2026-12-01) today's retail files hold a slightly different empty slot than the older files the item was
+        # made on; any known empty slot may be replaced, and removing puts back today's retail one
+        olds=[old]+[payload(PAY/'items'/a['file'],a['hash']) for a in it.get('blank_alternates',[])]
+        edits.setdefault(it['path'],[]).append((it['offset'],olds,new))
     patches=[]
     for rel,changes in edits.items():
         path=game/rel
         contents=path.read_bytes()
         modified=bytearray(contents)
         for offset,old,new in changes:
-            current=contents[offset:offset+len(old)]
-            if current not in (old,new):
+            olds=old if isinstance(old,list) else [old]
+            current=contents[offset:offset+len(new)]
+            if current!=new and current not in olds:
                 raise ValueError(f'Occupied or incompatible entry in {rel} at {offset:#x}. No files written.')
-            target=old if uninstall else new
+            target=(current if current in olds else olds[-1]) if uninstall else new
             modified[offset:offset+len(target)]=target
         if modified!=contents:
             patches.append(('patch',path,modified,digest(contents)))
