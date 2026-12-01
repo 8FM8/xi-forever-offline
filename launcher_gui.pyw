@@ -3417,15 +3417,28 @@ class UpdatesTab(tk.Frame):
                 import launcher_thirdparty as tp
                 import launcher_setup
                 log = lambda m: self.lines.put(("line", m))
+                # (2026-11-30, Unleashable) the server part first, as before; but when it stops, the launcher itself
+                # is still updated: a fix for what stopped it (a damaged table, an expired download link) is usually
+                # in the new launcher, which the old one never got because it gave up at the server.
+                server_stopped = None
                 if info["server"]["newer"]:
                     started = launcher_setup.start_portable(cfg)
                     if started is not None:
                         self.app.db_proc = started
-                    lu.update_server(HERE, cfg, info["server"]["release"], tp._get, log=log)
+                    try:
+                        lu.update_server(HERE, cfg, info["server"]["release"], tp._get, log=log)
+                    except Exception as problem:
+                        server_stopped = problem
+                        log(f"The server update stopped: {problem}")
                 if info["kit"]["newer"]:
                     restart = lu.update_kit(HERE, info["kit"]["release"], tp._get, log=log)
-                lu.refresh_pinned(HERE, cfg, tp._get, log=log)
-                log("Update finished." + (" The launcher restarts now." if restart else ""))
+                if server_stopped is not None:
+                    if not restart:
+                        raise server_stopped
+                    log("The launcher itself was updated. It restarts now: press UPDATE again to finish the server.")
+                else:
+                    lu.refresh_pinned(HERE, cfg, tp._get, log=log)
+                    log("Update finished." + (" The launcher restarts now." if restart else ""))
             except Exception as e:
                 self.lines.put(("line", f"Update stopped: {e}"))
             self.lines.put(("done", 0))
