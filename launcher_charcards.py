@@ -527,7 +527,34 @@ def render_card(c, lit=False, look=None):
     icon = _icon(kind, look, 50)
     if icon is not None:                                       # the mode's shield, pinned to the top-left corner
         card.alpha_composite(icon, (10, 10))
+        # (2026-12-01, the user: "when adding permadeath can we add a mark onto the randomized shield") a skull on the
+        # shield's corner. Silver's own shield already means permadeath (and Iron has no permadeath).
+        if c.get("perma") and kind == "random":
+            badge = _perma_badge(look, 24)
+            card.alpha_composite(badge, (10 + 50 - badge.width + 4, 10 + 50 - badge.height + 4))
     return card
+
+
+def _perma_badge(look, size):
+    """(2026-12-01) The permadeath mark: a white skull on a dark red disc, drawn big and scaled down so it stays clean
+    (chunky pixels in the 8-Bit look)."""
+    from PIL import Image, ImageDraw
+    big = size * 4
+    im = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse([2, 2, big - 3, big - 3], fill=(120, 16, 20, 255), outline=(16, 8, 8, 255), width=big // 14)
+    d.ellipse([big * 0.12, big * 0.12, big * 0.88, big * 0.88], outline=(230, 70, 60, 255), width=max(2, big // 24))
+    bone, hole = (246, 238, 226, 255), (120, 16, 20, 255)
+    cx, cy, r = big / 2, big * 0.46, big * 0.24
+    d.ellipse([cx - r, cy - r, cx + r, cy + r * 0.9], fill=bone)                       # the skull
+    d.rectangle([cx - r * 0.58, cy + r * 0.45, cx + r * 0.58, cy + r * 1.25], fill=bone)  # the jaw
+    for ex in (cx - r * 0.42, cx + r * 0.42):                                            # the eyes
+        d.ellipse([ex - r * 0.27, cy - r * 0.2, ex + r * 0.27, cy + r * 0.34], fill=hole)
+    for tx in (cx - r * 0.29, cx, cx + r * 0.29):                                        # the teeth
+        d.line([(tx, cy + r * 0.82), (tx, cy + r * 1.25)], fill=hole, width=max(2, big // 40))
+    if look == "8bit":
+        return im.resize((size // 2, size // 2), Image.BOX).resize((size, size), Image.NEAREST)
+    return im.resize((size, size), Image.LANCZOS)
 
 
 def render_screen_card(lit=False, look=None):
