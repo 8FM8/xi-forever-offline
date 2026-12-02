@@ -2011,7 +2011,7 @@ class RatesTab(tk.Frame):
                                   "in a chat it still knows what it did yesterday."),
                 (39, "bot_gates", "Bots use the town gates: a bot going hunting runs to the gate first, and one coming home "
                                   "arrives at the gate and walks in. Off = they leave from and return to their spot."),
-                (43, "bot_signet", "Bots get Signet: bots will always get signet at all time. They also influence Conquest "
+                (43, "bot_signet", "Bots get Signet: bots always have Signet. They also influence Conquest "
                                    "while you play; if Conquest is on too, its changes while you are away are added on top.")):
             var = tk.BooleanVar(value=rates.get(key, True))
             setattr(self, key, var)
