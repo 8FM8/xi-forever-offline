@@ -12,10 +12,13 @@ import json, os, struct
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageChops
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-CELLS = {"iron": (3, 1), "steel": (0, 0), "silver": (2, 5), "random": (0, 3), "newplayer": (1, 1)}
+CELLS = {"iron": (3, 1), "steel": (0, 0), "silver": (2, 5), "random": (0, 3), "newplayer": (1, 1),
+         # (2026-12-01, the user) Randomized with permadeath: the away mark (the white disc with blue dots; /away is
+         # switched off on the server), drawn as hc_icon_random_perma.png (perma_shield_art.py)
+         "random_perma": (0, 2)}
 # (2026-11-24) the game's high-resolution copy "ustatshd" (256x256, 32x32 cells; the large nameplates draw from it, so
 # the goblet kept showing): the same five marks, and its top-left 128x64 holds the 16x16 sheet again (CELLS)
-HD_CELLS = {"iron": (2, 5), "steel": (1, 7), "silver": (3, 2), "random": (2, 2), "newplayer": (0, 7)}
+HD_CELLS = {"iron": (2, 5), "steel": (1, 7), "silver": (3, 2), "random": (2, 2), "newplayer": (0, 7), "random_perma": (2, 3)}
 
 
 def shield(name, size=16):
