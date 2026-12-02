@@ -152,7 +152,7 @@ def before_gm(app):
             pass
 
 
-def _restart_with(app, slot=None, name=None, mode=0, then=None, waited=0):
+def _restart_with(app, slot=None, name=None, mode=0, then=None, waited=0, perma=False):
     """(2026-11-28, the user: "if i go to create a hardcore character and i choose the name it doesnt work or launch ...
     can we make this more dynamic?") The world is running and a main character was picked or made on the cards: STOP,
     wait for the world to close, then PLAY again with that character (and its mode's rules)."""
@@ -161,13 +161,14 @@ def _restart_with(app, slot=None, name=None, mode=0, then=None, waited=0):
         app.stop()
     if app.running:
         if waited < 120:                                 # (up to a minute)
-            app.after(500, lambda: _restart_with(app, slot, name, mode, then, waited + 1))
+            app.after(500, lambda: _restart_with(app, slot, name, mode, then, waited + 1, perma))
         else:
             app.say("The world did not stop in time: press STOP, then PLAY.")
         return
     app.autologin_slot = slot
     app.autologin_name = name
     app.hardcore_mode = mode if mode in (1, 2, 3, 4) else 0
+    app.hardcore_perma = bool(perma) and mode == 4      # (2026-12-01) its own rates (launcher_hardcore.session_rates)
     app.start()
     if then:
         app.say(then)
@@ -411,12 +412,13 @@ class CardScreen(tk.Toplevel):
             if _ask_restart(self, f"and log {c.get('name') or 'that character'} in"):
                 mode = int(c.get("hc") or 0)
                 self.close()
-                _restart_with(self.app, int(c["slot"]), c.get("name"), mode)
+                _restart_with(self.app, int(c["slot"]), c.get("name"), mode, perma=bool(c.get("perma")))
             return
         self.app.autologin_slot = int(c["slot"])
         self.app.autologin_name = c.get("name")
         mode = int(c.get("hc") or 0)
         self.app.hardcore_mode = mode if mode in (1, 2, 3, 4) else 0      # its mode's rules, as PLAY HARDCORE did
+        self.app.hardcore_perma = bool(c.get("perma")) and mode == 4     # (2026-12-01) permadeath Randomized: its own rates
         second = self.second_pick
         self.close()
         self.app.start()
@@ -659,12 +661,13 @@ class CardScreen(tk.Toplevel):
                                 self.close()
                                 self.app.autologin_slot, self.app.autologin_name = slot, name
                                 self.app.hardcore_mode = 4
+                                self.app.hardcore_perma = bool(perma)
                                 self.app.start()
                                 self.app.say(f"Fate has made {name}: logging in.")
                                 return
                             if _ask_restart(self, f"and log {name} in"):
                                 self.close()
-                                _restart_with(self.app, slot, name, 4, f"Fate has made {name}: logging in.")
+                                _restart_with(self.app, slot, name, 4, f"Fate has made {name}: logging in.", perma=bool(perma))
                                 return
                         self.show_list()
                         self.sub.configure(text=text)

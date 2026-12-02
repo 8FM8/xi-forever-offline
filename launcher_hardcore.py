@@ -33,6 +33,10 @@ RELAY = "https://chat.xiforever.com"
 
 MODES = {1: "Iron", 2: "Steel", 3: "Silver", 4: "Randomized"}
 KEYS = {1: "iron", 2: "steel", 3: "silver", 4: "random"}
+# (2026-12-01, the user: "i have rates ready for permadeath random") a Randomized character made with permadeath plays at
+# its own build (rate-profiles\\random mode permadeath.txt, kept in hardcore_profiles.json as "random_perma"); without
+# it, the Randomized one
+PERMA_KEY = "random_perma"
 HARDCORE = (1, 2, 3)                 # 4 = Randomized is not hardcore (auction house, trades, normal deaths)
 LOCK_DAYS = 7
 NAME_RE = re.compile(r"^[A-Za-z]{3,15}$")
@@ -69,7 +73,7 @@ RULES = {
     3: ["Rates locked to the Silver profile (3.5x experience), in every world", "No auction house, trades or Home Point / Survival Guide teleports",
         "Knocked out: the character is gone for good (deleted after 7 days)", "Parties only with Iron, Steel and Silver characters (squad mates, no bots)",
         "3 cosmetic rewards every 10 levels", "Can step down to Iron", "Your own Mijin Gakure is not a knock-out"],
-    4: ["The Randomized profile's rates at home (2.5x experience); a world you visit uses its own rates", "You pick only the name: race, face, size and nation are rolled",
+    4: ["The Randomized profile's rates at home (2.5x experience, 3x with permadeath); a world you visit uses its own rates", "You pick only the name: race, face, size and nation are rolled",
         "One random job to start, another at 18, 33 and 65 (of the 18 era jobs); only those can be played",
         "Job quests still unlock jobs for your squad mates", "Drops, chests, caskets and battlefield crates are random but fit",
         "Its own auction house (stock rotates, prices swing 20% more); trading, any party",
@@ -123,13 +127,23 @@ def save_settings(kit, value):
     _write_json(os.path.join(kit, SETTINGS_FILE), value)
 
 
-def session_rates(kit, rates, mode):
+def perma_profile(kit):
+    """The Randomized permadeath build's rates, or None when hardcore_profiles.json has none."""
+    block = _read_json(os.path.join(kit, KIT_FILE), {}).get(PERMA_KEY)
+    rates = block.get("rates", block) if isinstance(block, dict) else None
+    return dict(rates) if isinstance(rates, dict) and rates else None
+
+
+def session_rates(kit, rates, mode, perma=False):
     """The rates PLAY HARDCORE starts the world with: yours, with the mode's profile over them (your bot and crowd choices
-    stay). rates.json is not changed."""
+    stay). rates.json is not changed. perma: a Randomized character with permadeath (its own build, when there is one)."""
     if mode not in MODES:
         return rates
     out = dict(rates)
-    for key, value in profiles(kit)[mode].items():
+    profile = profiles(kit)[mode]
+    if mode == 4 and perma:
+        profile = perma_profile(kit) or profile
+    for key, value in profile.items():
         if key not in OWN_CHOICES and key not in CHAR_RULES:
             out[key] = value
     if mode in HARDCORE:

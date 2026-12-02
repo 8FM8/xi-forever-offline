@@ -335,12 +335,14 @@ def _mix(a, b, t):
     return tuple(int(a[k] * (1 - t) + b[k] * t) for k in range(3))
 
 
-def _icon(kind, look, size):
-    """The Hardcore mode's shield (assets\\ui\\hc_icon_<mode>.png), or the second window's "2" badge."""
+def _icon(kind, look, size, perma=False):
+    """The Hardcore mode's shield (assets\\ui\\hc_icon_<mode>.png), or the second window's "2" badge. perma: a Randomized
+    character with permadeath has its own shield (hc_icon_random_perma.png, art-src\\scripts\\perma_shield_art.py)."""
     from PIL import Image, ImageDraw
     if kind in ("iron", "steel", "silver", "random"):
+        file = "hc_icon_random_perma.png" if (perma and kind == "random") else f"hc_icon_{kind}.png"
         try:
-            im = Image.open(os.path.join(HERE, "assets", "ui", f"hc_icon_{kind}.png")).convert("RGBA")
+            im = Image.open(os.path.join(HERE, "assets", "ui", file)).convert("RGBA")
             im = im.resize((size, size), Image.LANCZOS if look != "8bit" else Image.NEAREST)
             if look == "8bit":                                   # chunky: down to a few pixels and back
                 im = im.resize((size // 3, size // 3), Image.BOX).resize((size, size), Image.NEAREST)
@@ -521,40 +523,18 @@ def render_card(c, lit=False, look=None):
         f = _font(11, look)
         tw = int(d.textlength(label, font=f)) + 16
         y = h - 98
-        d.rectangle([w // 2 - tw // 2, y - 8, w // 2 + tw // 2, y + 8], fill=dark, outline=(16, 12, 8))
+        ribbon = (118, 14, 22) if (kind == "random" and c.get("perma")) else dark     # (2026-12-01) blood red for perma
+        d.rectangle([w // 2 - tw // 2, y - 8, w // 2 + tw // 2, y + 8], fill=ribbon, outline=(16, 12, 8))
         _text(d, (w // 2, y), label, f, (255, 255, 255), shadow=(0, 0, 0) if look != "aero" else None)
     card = _border(card, look, kind, lit)
-    icon = _icon(kind, look, 50)
+    # (2026-12-01, the user: "when adding permadeath can we add a mark onto the randomized shield ... it needs to look way
+    # cooler, maybe redo the shield a bit, just for randomized perma") a Randomized character with permadeath carries
+    # its own shield: the Randomized one cursed, with a skull. Silver's own shield already means permadeath.
+    icon = _icon(kind, look, 50, perma=bool(c.get("perma")))
     if icon is not None:                                       # the mode's shield, pinned to the top-left corner
         card.alpha_composite(icon, (10, 10))
-        # (2026-12-01, the user: "when adding permadeath can we add a mark onto the randomized shield") a skull on the
-        # shield's corner. Silver's own shield already means permadeath (and Iron has no permadeath).
-        if c.get("perma") and kind == "random":
-            badge = _perma_badge(look, 24)
-            card.alpha_composite(badge, (10 + 50 - badge.width + 4, 10 + 50 - badge.height + 4))
     return card
 
-
-def _perma_badge(look, size):
-    """(2026-12-01) The permadeath mark: a white skull on a dark red disc, drawn big and scaled down so it stays clean
-    (chunky pixels in the 8-Bit look)."""
-    from PIL import Image, ImageDraw
-    big = size * 4
-    im = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    d.ellipse([2, 2, big - 3, big - 3], fill=(120, 16, 20, 255), outline=(16, 8, 8, 255), width=big // 14)
-    d.ellipse([big * 0.12, big * 0.12, big * 0.88, big * 0.88], outline=(230, 70, 60, 255), width=max(2, big // 24))
-    bone, hole = (246, 238, 226, 255), (120, 16, 20, 255)
-    cx, cy, r = big / 2, big * 0.46, big * 0.24
-    d.ellipse([cx - r, cy - r, cx + r, cy + r * 0.9], fill=bone)                       # the skull
-    d.rectangle([cx - r * 0.58, cy + r * 0.45, cx + r * 0.58, cy + r * 1.25], fill=bone)  # the jaw
-    for ex in (cx - r * 0.42, cx + r * 0.42):                                            # the eyes
-        d.ellipse([ex - r * 0.27, cy - r * 0.2, ex + r * 0.27, cy + r * 0.34], fill=hole)
-    for tx in (cx - r * 0.29, cx, cx + r * 0.29):                                        # the teeth
-        d.line([(tx, cy + r * 0.82), (tx, cy + r * 1.25)], fill=hole, width=max(2, big // 40))
-    if look == "8bit":
-        return im.resize((size // 2, size // 2), Image.BOX).resize((size, size), Image.NEAREST)
-    return im.resize((size, size), Image.LANCZOS)
 
 
 def render_screen_card(lit=False, look=None):
@@ -601,7 +581,10 @@ def render_choice_card(title, lines, kind="regular", lit=False, look=None, mark=
     shadow = None if look in ("aero",) else (0, 0, 0)
     icon = _icon(kind, look, 96) if kind != "regular" else None
     cx, cy = w // 2, 120
-    if icon is not None and mark is None:
+    perma = _icon("random", look, 96, perma=True) if mark == "skull" else None
+    if perma is not None:                                 # (2026-12-01) Randomized, Permadeath?: its own shield
+        card.alpha_composite(perma, (cx - perma.width // 2, cy - perma.height // 2))
+    elif icon is not None and mark is None:
         card.alpha_composite(icon, (cx - icon.width // 2, cy - icon.height // 2))
     elif mark == "plus" or (mark is None and icon is None):
         d.rectangle([cx - 4, cy - 40, cx + 4, cy + 40], fill=ink)

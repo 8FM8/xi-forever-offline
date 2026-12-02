@@ -72,7 +72,8 @@ def _world(app):
 # ---------------------------------------------------------------- hooks
 def before_play(app, rates):
     mode = getattr(app, "hardcore_mode", 0)
-    app.hardcore_mode = 0
+    perma = bool(getattr(app, "hardcore_perma", False))       # (2026-12-01) a Randomized character with permadeath
+    app.hardcore_mode, app.hardcore_perma = 0, False
     try:
         is_open, name = _world(app)
         for problem in hc.write_server_files(HERE, app.cfg.get("server_dir"), is_open, name):
@@ -80,8 +81,9 @@ def before_play(app, rates):
     except Exception as problem:
         app.say(f"Hardcore: the server's hardcore files could not be written ({problem}).")
     if mode in hc.MODES:
-        app.say(f"PLAY HARDCORE: this session uses the {hc.MODES[mode]} rules (your own rules on the RULES page are kept for PLAY).")
-        return hc.session_rates(HERE, rates, mode)
+        what = "Randomized permadeath" if (mode == 4 and perma) else hc.MODES[mode]
+        app.say(f"PLAY HARDCORE: this session uses the {what} rules (your own rules on the RULES page are kept for PLAY).")
+        return hc.session_rates(HERE, rates, mode, perma)
     return rates
 
 
