@@ -1025,9 +1025,9 @@ class SquadTab(tk.Frame):
         self.face_photo = None
         self.race_box.bind("<<ComboboxSelected>>", lambda e: self.show_face_picture())
         self.face_box.bind("<<ComboboxSelected>>", lambda e: self.show_face_picture())
-        if self.player:
-            self.look_note = tk.Label(page, text="", bg=BG, fg=DIM, justify="left")
-            self.look_note.pack(anchor="w", padx=10)
+        # (2026-12-02) on every install: a Randomized mate says its look was rolled (empty otherwise on the dev PC)
+        self.look_note = tk.Label(page, text="", bg=BG, fg=DIM, justify="left")
+        self.look_note.pack(anchor="w", padx=10)
 
         f = self.row(page, "Main job")
         self.mjob_box = ttk.Combobox(f, values=sq.JOBS, state="readonly", width=8)
@@ -1404,12 +1404,14 @@ class SquadTab(tk.Frame):
         m = self.mate
         self.name_var.set(m["name"])
         # (2026-11-28) a Randomized character's random squad: show the look Fate rolled, the one the game uses
-        fate = sq.random_look(self.conn, self.charid(), m["id"]) if self.player else None
+        # (2026-12-02, the user: every Randomized mate showed as a Hume M) also on the dev PC (no mariadb_dir, so not
+        # self.player): the rolled look is read on every install
+        fate = sq.random_look(self.conn, self.charid(), m["id"])
         race, face = fate if fate else ((m["race"] or 1), m["face"])
         self.race_box.current(race - 1)  # a mate with no race chosen is a Hume male
         self.face_box.current(min(face, 15))
         self.show_face_picture()
-        if self.player:
+        if self.player or fate:
             fixed = fate is not None or sq.look_locked(self.conn, self.charid(), m["id"])
             for w in (self.race_box, self.face_box):
                 w.configure(state="disabled" if fixed else "readonly")
@@ -1421,7 +1423,7 @@ class SquadTab(tk.Frame):
         # Only offer jobs this character has unlocked (plus whatever the mate already has set)
         self.choices = sorted((self.unlocked | {m["mjob"], m["sjob"]}) - {0})
         # (2026-11-28, Hasuko, Billy) a Randomized character's random squad: the mate can only be the jobs Fate rolled
-        rolled = sq.random_jobs(self.conn, self.charid(), m["id"]) if self.player else None
+        rolled = sq.random_jobs(self.conn, self.charid(), m["id"])
         if rolled:
             self.choices = sorted((set(rolled) | {m["mjob"], m["sjob"]}) - {0})
         names = [sq.JOBS[j - 1] for j in self.choices]
