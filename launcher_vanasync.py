@@ -11,6 +11,14 @@ sound effects untouched) and fades it back in when it stops, fails or the window
 (minimise it, or bring it back in front), "Open the player" and /vanasync open ask "open" (back in front, or a new
 window when there is none). Hiding only minimises the window, so the music goes on. One path for all three.
 
+(0.7.0, J's Long-Session Stability handoff) the launcher watches the player window: when it ends without the page
+saying goodbye (a crash), or its page stops answering (frozen, or the page crashed inside a running window), the
+window is closed and opened again after 2, 10, then 30 seconds. More than three tries within five minutes: it stops
+trying, the game's own music comes back and the game's chat log says so; the icon or /vanasync open start it again.
+Closing the window yourself never brings it back. The player's "Open the player again by itself" switch turns the
+watch off. Only the window the launcher opened is ever closed. The plain-browser fallback (no Edge or Chrome) is not
+watched: a web page cannot be opened again by itself.
+
 Nothing goes online. Imported tracks and settings live in %LOCALAPPDATA%\\VanaSync (JØ's default).
 No tkinter here. Tests: dev/launcher-tests/test_vanasync.py.
 """
@@ -18,6 +26,7 @@ import importlib.util
 import os
 import subprocess
 import threading
+import time
 import webbrowser
 
 FOLDER = "vanasync"          # in the kit: JØ's VanaSync (server.py, app/, battle-pack/, battle-pack.json)
@@ -55,10 +64,10 @@ def find_edge():
     return next((p for p in places if os.path.isfile(p)), None)
 
 
-def window_command(browser, data_dir):
+def window_command(browser, data_dir, url=None):
     """An app window with its own profile, so the autoplay switch applies even when Edge is already open."""
     # (0.4.0) a minimised player keeps its timers: it still follows the game while hidden
-    return [browser, f"--app={URL}", "--autoplay-policy=no-user-gesture-required",
+    return [browser, f"--app={url or URL}", "--autoplay-policy=no-user-gesture-required",
             f"--user-data-dir={os.path.join(data_dir, 'window')}", "--no-first-run",
             "--no-default-browser-check", "--window-size=440,720",
             "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
@@ -128,9 +137,25 @@ def show_or_hide(kind, user32=None):
 class Player:
     """The host thread plus the player window, for one world session."""
 
+    # (0.7.0) the watch over the window (see the top of this file)
+    HANG = 25.0           # seconds the window's page may stay silent before it counts as frozen or crashed
+    FIRST_LOAD = 45.0     # seconds a freshly opened window may take before its page first asks
+    TRIES, WITHIN = 3, 300.0
+    BACKOFF = (2.0, 10.0, 30.0)
+    SLEPT = 20.0          # a gap this long between two checks: the PC slept or the launcher was busy; wait again
+
     def __init__(self, kit, log=print, open_window=True):
         self.log = log
         self.window = None
+        self.launched_at = None   # time.monotonic() when our window was opened
+        self.fails = []           # when the window stopped unexpectedly (the last five minutes)
+        self.next_try = None      # when the window opens again after a stop
+        self.recovering = False   # opened again: say so once its page asks
+        self.gave_up = False
+        self.closed_by_user = False
+        self.quiet_off = False    # "the switch is off" said once
+        self.last_watch = None
+        self.grace_until = 0.0
         mod = load_server(kit)
         self.data = mod.DEFAULT_DATA
         self.server = mod.Server(PORT, self.data, bundled=True, game_port=GAME_PORT)
@@ -139,13 +164,14 @@ class Player:
         if open_window:
             self.open_window()
 
-    def open_window(self):
+    def open_window(self, recover=False):
         browser = find_edge()
         if browser:
             os.makedirs(self.data, exist_ok=True)
-            self.window = subprocess.Popen(window_command(browser, str(self.data)),
+            self.window = subprocess.Popen(window_command(browser, str(self.data), URL + "&recover=1" if recover else None),
                                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            self.log("VanaSync: battle music player opened.")
+            self.launched_at = time.monotonic()
+            self.log("VanaSync: battle music player opened again." if recover else "VanaSync: battle music player opened.")
         else:
             webbrowser.open(URL)
             self.log("VanaSync: player opened in your browser; click Enable audio once.")
@@ -174,6 +200,9 @@ class Player:
         accidently closed the window"). Ends with one player window, in front: our own app window is closed first when
         it is still there (behind the game, minimised), so two players never play at once. In the plain-browser
         fallback a tab cannot be closed from here, so it is only opened again once it has stopped asking."""
+        # (0.7.0) asked for by hand: the watch starts over (also after it gave up)
+        self.fails, self.next_try, self.recovering = [], None, False
+        self.gave_up = self.closed_by_user = self.quiet_off = False
         if self.window is not None:
             if self.window.poll() is None:
                 try:
@@ -181,6 +210,9 @@ class Player:
                     self.window.wait(timeout=3)
                 except Exception:
                     pass
+                lease = getattr(self.server, "lease", None)
+                if lease is not None:
+                    lease.reset()       # (0.7.0) its page had no time to let go: the new window may play at once
             self.window = None
         elif find_edge() is None:
             age = self.server.game.page_age()
@@ -189,7 +221,83 @@ class Player:
                 return
         self.open_window()
 
+    # ---- (0.7.0, J's Long-Session Stability handoff) the watch over the window ----
+    def watch(self, now=None):
+        """Called by tick() every few seconds: notices a window that ended or a page that stopped answering, and opens
+        the window again (see the top of this file). Never touches anything but our own window."""
+        now = time.monotonic() if now is None else now
+        game = self.server.game
+        if hasattr(game, "ensure") and game.ensure():
+            self.log("VanaSync: the game connection had stopped; it is listening again.")
+        if self.last_watch is not None and now - self.last_watch > self.SLEPT:
+            self.grace_until = now + self.HANG
+        self.last_watch = now
+        if self.next_try is not None:
+            if now >= self.next_try:
+                self.next_try = None
+                self.open_window(recover=True)
+            return
+        if self.window is None or self.gave_up or self.closed_by_user:
+            return
+        if self.recovering and self.launched_at is not None and game.page_since(self.launched_at):
+            self.recovering = False
+            game.notify("recovered")
+            self.log("VanaSync: the player window is back.")
+        code = self.window.poll()
+        if code is not None:
+            if game.closed_on_purpose():
+                self.closed_by_user = True
+                self.log("VanaSync: player window closed. The icon in the game or /vanasync open opens it again.")
+            else:
+                self.trouble(f"the player window ended unexpectedly (code {code})", now)
+            return
+        if now < self.grace_until or self.launched_at is None or game.closed_on_purpose():
+            return    # (closed on purpose, but the browser stays in the background: that is not a frozen page)
+        if game.page_since(self.launched_at):
+            with game.lock:
+                age = None if game.page_at is None else now - game.page_at
+            if age is not None and age > self.HANG:
+                self.trouble(f"the player page stopped answering ({int(age)} s)", now)
+        elif now - self.launched_at > self.FIRST_LOAD:
+            self.trouble("the player page did not load", now)
+
+    def trouble(self, problem, now):
+        game = self.server.game
+        if not game.auto_recover():
+            if not self.quiet_off:
+                self.quiet_off = True
+                self.log(f"VanaSync: {problem}. Opening it again by itself is switched off in the player.")
+            if self.window is not None and self.window.poll() is not None:
+                self.window = None
+            return
+        self.fails = [t for t in self.fails if now - t < self.WITHIN] + [now]
+        self.log(f"VanaSync: {problem}.")
+        self.end_window()                 # a frozen window may still sound: it is quiet before another one starts
+        self.server.lease.reset()
+        game.set_owner(False)             # the game's own music meanwhile
+        if len(self.fails) > self.TRIES:
+            self.gave_up = True
+            game.notify("failed")
+            self.log("VanaSync: the player window kept stopping, so it is not opened again by itself. The game's own "
+                     "music is back. The icon in the game or /vanasync open start it again.")
+            return
+        self.next_try = now + self.BACKOFF[min(len(self.fails), len(self.BACKOFF)) - 1]
+        self.recovering = True
+
+    def end_window(self):
+        if self.window is not None and self.window.poll() is None:
+            try:
+                self.window.terminate()
+                self.window.wait(timeout=3)
+            except Exception:
+                try:
+                    self.window.kill()
+                except Exception:
+                    pass
+        self.window = None
+
     def close(self):
+        self.next_try = None
         try:
             self.server.shutdown()
             self.server.server_close()
@@ -222,7 +330,21 @@ def tick(app_state, kit, ashita, boot_name, running, log=print):
     elif not want and player is not None:
         player.close()
         app_state.pop("player", None)
+    elif player is not None and not player.thread.is_alive():
+        # (0.7.0) the player's host stopped: start it again (a few times per world session at most)
+        player.close()
+        app_state.pop("player", None)
+        app_state["restarts"] = app_state.get("restarts", 0) + 1
+        if app_state["restarts"] > Player.TRIES:
+            app_state["failed"] = True
+            log("VanaSync: stopped again and again; it starts with the world next time.")
+        else:
+            log("VanaSync: the player had stopped; starting it again.")
     elif player is not None:
+        try:
+            player.watch()                          # (0.7.0) the window: crashed or frozen -> opened again
+        except Exception as e:
+            log(f"VanaSync: could not check the player window ({e}).")
         try:
             # (0.4.0) one path for the in-game icon and /vanasync open: show (or hide) the window that is there
             asked = player.server.game.take_window() if hasattr(player.server.game, "take_window") else None
@@ -234,6 +356,7 @@ def tick(app_state, kit, ashita, boot_name, running, log=print):
             log(f"VanaSync: could not open the player again ({e}).")
     if not running:
         app_state.pop("failed", None)
+        app_state.pop("restarts", None)
 
 
 def stop(app_state):

@@ -29,3 +29,14 @@
 - Looping uses the browser's own loop (a short gap is possible); not sample-accurate, MP3 padding not compensated.
 - Loudness levelling only turns loud tracks down; there is no limiter on the mix (a crossfade of two loud songs can peak).
 - Community profile: no community tracks in the catalog yet, so it plays the game's own music in Game Sync.
+
+## 0.7.0 (2026-12-01)
+
+- Not tried in the game yet: the note after zoning, the recovery lines in the chat log, the watch over Edge's window on
+  Windows (all checked with stand-ins, real Chrome pages on Linux and unit tests).
+- Pages from 0.6.0 and older do not take part in "one player at a time": an old page left open in a browser still plays.
+- A page that crashed (no goodbye) keeps the music for 30 seconds before another window may take it without Play here.
+- The plain-browser fallback (a PC without Edge or Chrome) is not watched: a web page cannot open itself again.
+- Edge's "keep running in the background" can leave a closed window's browser running; the page's goodbye still tells
+  the launcher it was closed on purpose. If a goodbye is ever lost, a closed window may be opened again once.
+- The Now Playing note stays off by default (as before) and "No note during a fight" (on) also hides Battle notes.

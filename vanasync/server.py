@@ -597,11 +597,13 @@ class Lease:
     """(0.7.0, J's Single Playback handoff) Which player page may make sound. Every page (the launcher's window, a
     browser tab, another copy of VanaSync's page) asks every second; the first one in holds it, the others stay
     silent and offer "Play here". The host is the one place that decides, so it holds for every window and tab
-    talking to this host, and a second host cannot start (the port is taken). A holder that stopped asking (crashed,
-    frozen, closed) lets go after FRESH seconds. A deliberate "Play here" moves it at once, but the new page waits
-    HANDOVER seconds before it plays, which is longer than the old page's next check (one second), so the old page is
-    quiet first. Pages from before 0.7.0 never ask and are not covered."""
-    FRESH = 4.0
+    talking to this host, and a second host cannot start (the port is taken). A page that closes says goodbye and lets
+    go at once; the launcher lets go for a window it had to close. A holder that just stopped asking lets go after
+    FRESH seconds: longer than the launcher waits before it closes a frozen window (25 s), because a frozen page can
+    still be sounding and nobody else may start until it is gone. A deliberate "Play here" moves it at once, but the
+    new page waits HANDOVER seconds before it plays, which is longer than the old page's next check (one second),
+    so the old page is quiet first. Pages from before 0.7.0 never ask and are not covered."""
+    FRESH = 30.0
     HANDOVER = 1.5
     PAGE = re.compile(r"[A-Za-z0-9-]{8,64}")
 

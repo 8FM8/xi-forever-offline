@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.7.0 · One player at a time, notes after zoning, a watch over the window (2026-12-01)
+
+J's two handoffs of 1 and 2 December: Single Playback & In-Game Notifications; Long-Session Stability & Automatic
+Recovery. Full report: `handoff/REPORT-0.7.0.md`.
+
+- **One player plays at a time.** Every player page (the launcher's window, a browser tab, another window) checks with the
+  host every second; the first one plays, any other stays silent with "Another VanaSync window is playing. **Play
+  here**". Play here moves the music: the old window goes quiet first, then the new one starts (no overlap). Only the
+  window that plays may fade the game's own music, receive the in-game icon's requests, report to the icon or write the
+  Now Playing file. A window that closes lets go at once; one that crashed or froze lets go after 30 seconds (the
+  launcher closes a frozen window of its own before that). A second VanaSync host cannot start beside the first (the
+  port is taken), so this covers every window of every installed copy. Pages from 0.6.0 and older are not covered.
+- **Now Playing note** (In-game icon > Now Playing note; still off unless switched on, 2 to 10 seconds, 4 by default,
+  your saved choice kept): now also after you change areas, and when what plays changes (Zone, Battle, Mount, Fishing,
+  Venture, Radio or Playlist), with the mode taken from what really plays (a playlist you ride or fight through stays
+  "Playlist"). It waits a moment for the music to settle, so zoning into a new song gives one note; a new note replaces
+  the old one; nothing while paused, stopped or loading. Same look and place as before.
+- **The game connection no longer stops for good.** On Windows, a reply to an add-on that had just gone (an add-on
+  reload, the game restarting) made the host's next receive fail, which ended its listener: the player said "not
+  connected", the game's own music came back, and only starting the world again helped. It now carries on, and the
+  launcher starts the listener again should it ever stop.
+- **The launcher watches the player window** (In-game icon > "Open the player again by itself", on): a window that ends
+  without closing on purpose, or whose page stops answering for 25 seconds, is closed and opened again after 2, 10, then
+  30 seconds; the music picks up where it was (Game Sync asks the game afresh). After three tries in five minutes it stops,
+  the game's music comes back, and the game's chat log says so once with what to do (the icon or `/vanasync open`).
+  Closing the window yourself never brings it back. Add-on 0.7.0 prints "opened again" once when it worked.
+
 ## 0.6.0 · Four looks, sound profiles, battle timing, VSR (2026-11-30)
 
 J's five handoffs of 30 November, applied in his order: The NOX Has Concerns Update; Crystal Resonance; Battle
