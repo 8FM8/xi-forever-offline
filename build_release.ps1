@@ -37,6 +37,12 @@ $opts = @("--noconfirm", "--onefile", "--windowed", "--name", "XI Forever Offlin
           "--distpath", $PSScriptRoot, "--workpath", (Join-Path $PSScriptRoot "build\pyinstaller"),
           "--specpath", (Join-Path $PSScriptRoot "build\pyinstaller"), "--collect-all", "mariadb", "--collect-data", "certifi")
 foreach ($m in $hidden) { $opts += @("--hidden-import", $m) }
+# (2026-12-01) publisher, product and version in the exe's Properties > Details (antivirus programs trust anonymous exes less)
+. (Join-Path $PSScriptRoot "build_versioninfo.ps1")
+$verFile = Join-Path $PSScriptRoot "build\pyinstaller\version_info.txt"
+$ver = New-XifoVersionFile -Path $verFile -Description "XI: Forever Offline launcher" -FileName "XI Forever Offline"
+$opts += @("--version-file", $verFile)
+Write-Host "Version info: $ver" -ForegroundColor DarkGray
 
 & $py -m PyInstaller @opts (Join-Path $PSScriptRoot "launcher_gui.pyw")
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }

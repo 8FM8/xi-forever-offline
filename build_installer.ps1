@@ -17,6 +17,12 @@ $opts = @("--noconfirm", "--onefile", "--windowed", "--name", "XI Forever Offlin
           "--hidden-import", "PIL.Image", "--hidden-import", "PIL.ImageTk", "--collect-data", "certifi",
           "--distpath", $dist, "--workpath", (Join-Path $PSScriptRoot "build\installer"),
           "--specpath", (Join-Path $PSScriptRoot "build\installer"))
+# (2026-12-01) publisher, product and version in the exe's Properties > Details (antivirus programs trust anonymous exes less)
+. (Join-Path $PSScriptRoot "build_versioninfo.ps1")
+$verFile = Join-Path $PSScriptRoot "build\installer\version_info.txt"
+$ver = New-XifoVersionFile -Path $verFile -Description "XI: Forever Offline Setup" -FileName "XI Forever Offline Setup"
+$opts += @("--version-file", $verFile)
+Write-Host "Version info: $ver" -ForegroundColor DarkGray
 & $py -m PyInstaller @opts (Join-Path $PSScriptRoot "installer\xifo_setup.py")
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 Write-Host "`nBuilt: $(Join-Path $dist 'XI Forever Offline Setup.exe')" -ForegroundColor Green
