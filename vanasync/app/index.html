@@ -150,6 +150,16 @@
           <label class="check"><input type="checkbox" id="radio-interrupt"> Switch to battle music during combat</label>
           <button type="button" class="help" data-help="radioInterrupt" aria-label="About battle music on Radio">?</button>
         </div>
+        <!-- (2026-12-02, J's Radio Commercials handoff) station promos between Radio songs -->
+        <div class="row">
+          <label class="check"><input type="checkbox" id="radio-promos"> Station promos</label>
+          <button type="button" class="help" data-help="promos" aria-label="About station promos">?</button>
+        </div>
+        <div class="row">
+          <label>Songs between promos <input type="number" id="promo-songs" min="3" max="20" step="1"></label>
+          <label>Minutes between promos <input type="number" id="promo-minutes" min="5" max="60" step="1"></label>
+        </div>
+        <p class="hint" id="promo-text"></p>
       </section>
 
       <!-- Fishing / Venture chosen by hand -->

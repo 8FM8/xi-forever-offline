@@ -80,6 +80,11 @@ export function settings(raw = {}) {
     position: number(raw.position, 0, 0, 86400), listen, playlists, active, zones,
     radio: [...new Set(Array.isArray(raw.radio) ? raw.radio.filter(v => setId.test(v) || v === "mine") : [])],
     radioInterrupt: raw.radioInterrupt === true, nowPlaying: raw.nowPlaying === true,
+    // (2026-12-02, J's Radio Commercials handoff) station promos on Radio: on for new installs, one after at least
+    // promoSongs finished songs AND promoMinutes of Radio music listened to
+    promos: raw.promos !== false,
+    promoSongs: Math.round(number(raw.promoSongs, PROMO_SONGS, 3, 20)),
+    promoMinutes: Math.round(number(raw.promoMinutes, PROMO_MINUTES, 5, 60)),
     paused: raw.paused === true, repeat: raw.repeat === true,
     interrupt: raw.interrupt === true, locked: raw.locked === true,
     collapsed: raw.collapsed === true, transparency: number(raw.transparency, 1, 0.45, 1),
@@ -285,7 +290,11 @@ export function select(prefs, state, now, emergency = false, ctx = {}) {
     }
   } else if (listen === "radio" && !(battle && prefs.radioInterrupt && !ctx.radio?.paused)) {
     // Radio keeps its own place and pause (ctx.radio: { id, index, position, paused })
-    if (!ctx.radio?.paused && ctx.radio?.id) {
+    if (!ctx.radio?.paused && ctx.radio?.promo) {
+      // (2026-12-02) a station promo between two songs: on Radio's channel, under its own key
+      add("promo/" + ctx.radio.promo, ctx.radio.promo, "radio", "custom", null, false, 0);
+      add(native, prefs.slots[native], battle ? "battle" : "exploration", "native");
+    } else if (!ctx.radio?.paused && ctx.radio?.id) {
       add("radio/" + ctx.radio.index, ctx.radio.id, "radio", "custom", null, false, ctx.radio.position ?? 0);
       add(native, prefs.slots[native], battle ? "battle" : "exploration", "native");
     } else if (!ctx.radio?.paused) {
@@ -436,6 +445,94 @@ export class Radio {
     this.round = shuffleRound(pool, null, random);
     this.index = 0;
     return this.current();
+  }
+}
+
+// ---------- (2026-12-02, J's Radio Commercials handoff) station promos ----------
+// Four short promos (catalog set "VanaSync Radio — Station Promos", role "commercial") play on Radio only, one at a time,
+// between two songs that ended by themselves, once BOTH limits are reached: promoSongs finished songs and promoMinutes of
+// Radio music listened to (pauses, promos, skips and other modes do not count). The clock starts when Radio starts and
+// again from each promo; missed promos are never saved up. The clips come from a shuffled bag: each once per cycle, never
+// the same one twice in a row, and (with three or more) a cycle never in the same order as the one before.
+export const PROMO_SONGS = 8;
+export const PROMO_MINUTES = 25;
+
+export function isCommercial(track) {
+  return track?.role === "commercial";
+}
+
+// the promos that can play: bundled, in the library and with a file
+export function promoPool(library, catalog) {
+  return Object.entries(library?.tracks ?? {})
+    .filter(([id, track]) => isCommercial(track) && track.removed !== true && track.unavailable !== true && catalog?.[id])
+    .map(([id]) => id).sort();
+}
+
+export function promoText(prefs) {
+  const songs = prefs.promoSongs ?? PROMO_SONGS;
+  const minutes = prefs.promoMinutes ?? PROMO_MINUTES;
+  return "Play one station promo after at least " + songs + " song" + (songs === 1 ? "" : "s") + " and " + minutes
+    + " minute" + (minutes === 1 ? "" : "s") + ".";
+}
+
+export class Promos {
+  constructor(saved = {}) {
+    saved = saved && typeof saved === "object" ? saved : {};
+    const ids = list => Array.isArray(list) ? list.filter(v => typeof v === "string" && /^[a-f0-9]{32}$/.test(v)) : [];
+    this.bag = ids(saved.bag);              // what is left of this cycle, in order
+    this.cycle = ids(saved.cycle);          // the whole order of this cycle (so the next one can differ)
+    this.last = ids([saved.last])[0] ?? null;
+    this.failed = new Set();                // clips that would not play: out of the rotation this session
+    this.reset();
+  }
+
+  // a fresh interval: Radio started, promos switched back on, a promo started
+  reset() {
+    this.songs = 0;
+    this.listened = 0;
+  }
+
+  // a Radio song that ended by itself (skips, failures and promos never call this)
+  song() {
+    this.songs++;
+  }
+
+  // seconds of Radio music really heard
+  listen(seconds) {
+    if (Number.isFinite(seconds) && seconds > 0) this.listened += seconds;
+  }
+
+  due(prefs) {
+    return prefs.promos === true && this.songs >= (prefs.promoSongs ?? PROMO_SONGS)
+      && this.listened >= (prefs.promoMinutes ?? PROMO_MINUTES) * 60;
+  }
+
+  // the next promo, taken from the bag (a new cycle when it is empty); starting one uses the break up. null: none can play.
+  take(pool, random = Math.random) {
+    const ids = [...new Set(pool)].filter(id => !this.failed.has(id));
+    if (!ids.length) return null;
+    this.bag = this.bag.filter(id => ids.includes(id));
+    if (!this.bag.length) this.bag = this.newCycle(ids, random);
+    const id = this.bag.shift();
+    this.last = id;
+    this.reset();
+    return id;
+  }
+
+  newCycle(ids, random) {
+    const same = (a, b) => a.length === b.length && a.every((id, i) => id === b[i]);
+    const previous = this.cycle.filter(id => ids.includes(id));
+    let order = shuffleRound(ids, this.last, random);
+    for (let tries = 0; ids.length > 2 && same(order, previous) && tries < 20; tries++)
+      order = shuffleRound(ids, this.last, random);
+    if (ids.length > 2 && same(order, previous))          // (a random source that keeps repeating itself)
+      [order[1], order[2]] = [order[2], order[1]];
+    this.cycle = [...order];
+    return order;
+  }
+
+  saved() {
+    return { bag: [...this.bag], cycle: [...this.cycle], last: this.last };
   }
 }
 

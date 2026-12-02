@@ -1,11 +1,11 @@
 import { SLOTS, KEYS, LISTEN, MOG_HOUSES, settings, CombatState, select, nextAlbum, trackTitle, queueOf,
   newPlaylistId, radioPool, radioEligible, matchesSearch, Radio, credit, windowTitle, nowPlayingText, FISHING_HOLD, MOUNT_HOLD,
   playbackReason, isRemoved, activeQueue, hudSettings, SKINS, SKIN_NAMES, hudSkin, MODE_COLOURS, VSR_COLOURS,
-  PROFILE_NAMES, profileTrack } from "/core.js";
+  PROFILE_NAMES, profileTrack, Promos, promoPool, promoText, isCommercial } from "/core.js";
 import { Mixer } from "/audio.js";
 import { Leveller } from "/loudness.js";
 
-const VERSION = "0.7.0";
+const VERSION = "0.7.1";
 const $ = id => document.getElementById(id);
 const storageKey = "vanasync.settings.v1";
 const game = new CombatState();
@@ -32,6 +32,7 @@ const HELP = {
   mog: "Play the Mog House theme inside every Mog House. Choose a different track, or the game's own music, for each house in Music library > Zone Music.",
   playlist: "Play an album or a playlist you saved on this PC.",
   interrupt: "On: battle music plays during combat, then your playlist resumes where it stopped. Off: your playlist keeps playing through battles. Requires a live game connection.",
+  promos: "Short VanaSync Radio station promos by J-NULL & NOX, only on Radio, never in Game Sync or a playlist. One plays between two songs once both limits are reached: the songs that played to the end and the minutes of Radio music you listened to (pauses and promos do not count). Never two in a row, never one right when Radio starts, and missed ones are not saved up. Next skips a promo.",
   radioInterrupt: "Off (the usual): Radio keeps playing through battles. On: battle music plays during combat, then Radio resumes where it stopped.",
   radio: "Shuffle music from the artist albums you choose. Battle, fishing, venture and zone soundtracks stay in Game Sync.",
   import: "Add music from your PC for your own listening. MP3 only. It is copied into VanaSync on this PC and does not go to the shared catalog.",
@@ -85,7 +86,29 @@ const radio = new Radio();
 let zoneMemo = null;        // (0.6.0) where a zone / activity track was when something (a fight) took over
 const hybridSeed = Math.floor(Math.random() * 1e9);   // (0.6.0) Hybrid's choices: new each session, fixed per visit
 const leveller = new Leveller(() => applyTrim());
-const radioState = { position: 0, paused: true };   // Radio starts paused after a restart: press Play
+const radioState = { position: 0, paused: true, promo: null };   // Radio starts paused after a restart: press Play
+// (2026-12-02, J's Radio Commercials handoff) the station promos' rotation, kept between sessions (never a promo that was
+// cut off: a restart starts a fresh interval)
+const promoKey = "vanasync.promos.v1";
+const promos = (() => {
+  try {
+    return new Promos(JSON.parse(localStorage.getItem(promoKey)));
+  } catch {
+    return new Promos();
+  }
+})();
+let promoTick = null;
+function savePromos() {
+  try {
+    localStorage.setItem(promoKey, JSON.stringify(promos.saved()));
+  } catch { /* the rotation simply starts over */ }
+}
+// a promo that is playing or due is let go: switched off, Radio paused or left, a fight or the game took over
+function dropPromo(why) {
+  if (!radioState.promo) return;
+  log("Station promo dropped", { reason: why });
+  radioState.promo = null;
+}
 
 let defaults = {};
 try {
@@ -172,29 +195,50 @@ const music = new Mixer({
   settled(target) {
     pending = false;
     selected = target;
-    if (target) lastPlayed = target;
+    if (target && !target.key.startsWith("promo/")) lastPlayed = target;   // (2026-12-02) never a promo
     renderStatus();
   },
   changed(target) {
     pending = false;
     selected = target;
-    if (target) lastPlayed = target;
+    if (target && !target.key.startsWith("promo/")) lastPlayed = target;   // (2026-12-02) never a promo
     log("Music changed", { source: target?.ownership ?? "silence", channel: target?.channel ?? "" });
     applyTrim();
     renderStatus();
   },
   ended(target) {
-    if (target.channel === "album") {
+    if (target.key.startsWith("promo/")) {
+      // the promo is over: the song that was next plays now
+      radioState.promo = null;
+      apply(false);
+    } else if (target.channel === "album") {
       nextAlbum(prefs, 1, true, queue());
       apply(false, queue().length === 1);
     } else if (target.channel === "radio") {
       radio.next(radioPool(prefs, library));
       radioState.position = 0;
+      // (2026-12-02) a song that ended by itself counts; a promo comes between this song and the next once it is due
+      promos.song();
+      if (promos.due(prefs)) {
+        const id = promos.take(promoPool(library, catalog));
+        if (id) {
+          radioState.promo = id;
+          savePromos();
+          log("Station promo", { id });
+        }
+      }
       apply(false, radioPool(prefs, library).length === 1);
     }
   },
   error: errors,
   failed(target) {
+    if (target.key.startsWith("promo/")) {
+      // (2026-12-02) a promo that will not play is left out of the rotation; the music goes on, no retry
+      promos.failed.add(target.id);
+      radioState.promo = null;
+      log("Station promo could not play", { id: target.id });
+      return reconcile();
+    }
     failed.add(target.key + ":" + target.id);
     if (target.channel === "radio") {
       // an unplayable Radio track is skipped; after a whole round of failures Radio stops with a message
@@ -217,7 +261,8 @@ function queue() {
 }
 
 function radioContext() {
-  return { id: radio.current(), index: radio.index, position: radioState.position, paused: radioState.paused };
+  return { id: radio.current(), index: radio.index, position: radioState.position, paused: radioState.paused,
+    promo: prefs.promos ? radioState.promo : null };
 }
 
 function plan(now = performance.now()) {
@@ -288,7 +333,14 @@ function volumes() {
 function reconcile(retry = false) {
   clearTimeout(graceTimer);
   const now = performance.now();
-  const chosen = plan(now);
+  let chosen = plan(now);
+  // (2026-12-02) a promo is never kept for later: when anything else comes first (a fight, a cutscene, Radio paused or
+  // left, promos switched off), it is let go, and the music that was next plays when Radio comes back
+  if (radioState.promo && chosen.stack[0]?.key !== "promo/" + radioState.promo) {
+    dropPromo(prefs.listen !== "radio" ? "Radio left" : radioState.paused ? "paused" : !prefs.promos ? "switched off"
+      : "the game took over");
+    chosen = plan(now);
+  }
   if (chosen.phase === "grace") {
     graceTimer = setTimeout(reconcile, Math.max(1, game.endedAt + prefs.grace * 1000 - now));
   } else if (prefs.listen === "game" && game.fishedAt !== null && !game.game.fishing) {
@@ -581,7 +633,8 @@ function titleOf(id) {
 }
 
 function trackOptions() {
-  return Object.keys(catalog).sort((a, b) => titleOf(a).localeCompare(titleOf(b)))
+  // (2026-12-02) station promos belong to Radio's promo breaks only: never in an assignment menu
+  return Object.keys(catalog).filter(id => !isCommercial(library.tracks[id])).sort((a, b) => titleOf(a).localeCompare(titleOf(b)))
     .map(id => option(titleOf(id) + (library.tracks[id]?.artist ? " — " + library.tracks[id].artist : ""), id));
 }
 
@@ -788,6 +841,14 @@ function renderRadio() {
     : "Tick at least one album.";
   $("radio-pause").textContent = radioState.paused ? "Play" : "Pause";
   $("radio-interrupt").checked = prefs.radioInterrupt;
+  // (2026-12-02) station promos
+  $("radio-promos").checked = prefs.promos;
+  $("promo-songs").value = prefs.promoSongs;
+  $("promo-minutes").value = prefs.promoMinutes;
+  $("promo-songs").disabled = $("promo-minutes").disabled = !prefs.promos;
+  const clips = promoPool(library, catalog).length;
+  $("promo-text").textContent = !prefs.promos ? "Station promos are off."
+    : clips ? promoText(prefs) : "Station promos are on, but none are on this PC yet.";
 }
 
 function syncRadio() {
@@ -1335,6 +1396,7 @@ function setListen(value) {
   if (value === "radio") {
     syncRadio();
     if (radioPool(prefs, library).length) radioState.paused = false;
+    promos.reset();      // (2026-12-02) a new Radio session: never a promo right away
   }
   if (value === "playlist" && queue().length) prefs.paused = false;
   if (value === "game") game.forgetFishing();   // fresh: only what the game says from now on
@@ -1890,10 +1952,30 @@ $("radio-pause").onclick = () => {
 $("radio-next").onclick = () => {
   const pool = radioPool(prefs, library);
   if (!pool.length) return;
+  if (radioState.promo) {
+    // (2026-12-02) Next during a promo skips the promo (it counts as played): the song that was next plays
+    dropPromo("skipped");
+    return apply(false);
+  }
   radio.next(pool);
   radioState.position = 0;
   apply(false, pool.length === 1);
 };
+
+// (2026-12-02, J's Radio Commercials handoff) station promos: on/off and how often
+$("radio-promos").onchange = () => {
+  prefs.promos = $("radio-promos").checked;
+  promos.reset();                 // back on: a fresh interval, never a promo at once; off: one that plays stops
+  if (!prefs.promos) dropPromo("switched off");
+  apply(false);
+};
+for (const [id, key, low, high] of [["promo-songs", "promoSongs", 3, 20], ["promo-minutes", "promoMinutes", 5, 60]]) {
+  $(id).onchange = () => {
+    const value = Math.round($(id).valueAsNumber);
+    if (Number.isFinite(value)) prefs[key] = Math.max(low, Math.min(high, value));
+    apply(false);
+  };
+}
 
 $("drag").onpointerdown = event => {
   if (prefs.locked || event.button !== 0 || event.target.closest("button")) return;
@@ -1990,6 +2072,12 @@ const gameTimer = setInterval(pollGame, 250);
 const leaseTimer = setInterval(claim, 1000);   // (0.7.0)
 $("play-here").onclick = () => claim(true);
 const positionTimer = setInterval(() => {
+  // (2026-12-02) the promos' clock: only Radio music really heard (not paused, not a promo, not another mode)
+  const tick = performance.now();
+  if (promoTick !== null && lease.mine === true && enabled && !emergency && !pending && prefs.listen === "radio"
+      && !radioState.paused && !radioState.promo && selected?.key?.startsWith("radio/") && playingCredit())
+    promos.listen(Math.min(2, (tick - promoTick) / 1000));
+  promoTick = tick;
   const earlier = prefs.position;
   checkpoint();
   if (prefs.position !== earlier) save();

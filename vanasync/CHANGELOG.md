@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.7.1 · Station promos on Radio, battle music on the draw, one window (2026-12-02)
+
+J's Radio Commercials handoff, and two fixes from Discord.
+
+- **Station promos** (Radio > Station promos, on for new installs): four short VanaSync Radio promos by J-NULL & NOX
+  (You're Tuned In, One More Song, Made by Adventurers, NOX Has the Next Track; 12 to 15 seconds each, the files
+  unchanged). One plays between two Radio songs once both limits are reached: the songs that played to the end (3 to
+  20, 8 by default) and the minutes of Radio music listened to (5 to 60, 25 by default); pauses, promos, skips and other
+  modes do not count. Radio only: never in Game Sync, a playlist, Fishing, Venture or Mount, never two in a row, never
+  right when Radio starts or is switched back on, and missed ones are not saved up. The next song stays queued while a
+  promo plays. Next skips a promo; pausing, leaving Radio, switching promos off or a fight that takes over (with battle
+  music on Radio) lets it go for good. The clips come from a shuffled bag: each once per cycle, not the same one twice
+  in a row, never in file order or a repeat of the last cycle; the rotation is kept between sessions. A clip that will
+  not play is left out (no retry). They are their own set, G006 VanaSync Radio — Station Promos (role commercial),
+  shown in Music library, and never offered in Radio's albums, playlists or track assignments.
+- **Battle music on the draw** (add-on 0.7.1, Zaltyz525): since 0.6.0 a fight you started waited for your first hit
+  (a monster is only claimed then) while the game's own battle theme started at once. The monster you draw on now
+  counts right away.
+- **One player window** (launcher, Ricc: "opening 4 times"; J's Single Player Window hotfix): when Edge was already
+  running, the new window was handed to it and the launch ended at once; the launcher took that for a crash and opened
+  the window three more times. A launch that ends while its page goes on asking is now left alone, and a VanaSync
+  window that is already open is used instead of opening another.
+
 ## 0.7.0 · One player at a time, notes after zoning, a watch over the window (2026-12-01)
 
 J's two handoffs of 1 and 2 December: Single Playback & In-Game Notifications; Long-Session Stability & Automatic

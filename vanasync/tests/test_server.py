@@ -243,7 +243,7 @@ class SharedCatalogTest(unittest.TestCase):
         bundled = [manifest[s]["sha256"][:32] for s in ("solo", "party", "alliance")] + \
                   [e["sha256"][:32] for e in manifest["extras"]]
         self.assertEqual(sorted(bundled), sorted(shared))
-        self.assertEqual([s["id"] for s in sets], ["G001", "G002", "G003", "G004", "G005", "A001", "A002"])
+        self.assertEqual([s["id"] for s in sets], ["G001", "G002", "G003", "G004", "G005", "G006", "A001", "A002"])
         # gameplay sets hold gameplay tracks; (0.6.0) the VSR album (A002) holds listening music only
         self.assertTrue(all(t["group"] == ("album" if t["set"].startswith("A") else "gameplay") and t["role"]
                             for t in shared.values()))
