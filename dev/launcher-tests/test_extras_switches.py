@@ -1,5 +1,5 @@
-"""The six switches for the 2026-11-21 additions (crowds through the gates / stopping for each other, bot players'
-emotes, death memory, life stories, gate travel): saved in rates.json, written to extras_config.lua on every launch,
+"""The seven switches for the 2026-11-21 additions (crowds through the gates / stopping for each other, bot players'
+emotes, death memory, life stories, gate travel, Signet): saved in rates.json, written to extras_config.lua on every launch,
 shown in the classic Rates list and on the World page, for players as well as the dev launcher.
 Needs a screen (real Tk). Run:  python dev\\launcher-tests\\test_extras_switches.py"""
 import importlib.machinery
@@ -25,11 +25,11 @@ for name in ("askyesno", "askokcancel"):
     setattr(pages.messagebox, name, lambda *a, **k: True)
     setattr(gui.messagebox, name, lambda *a, **k: True)
 
-KEYS = ("crowd_gates", "crowd_meet", "bot_social", "bot_memory", "bot_story", "bot_gates")
+KEYS = ("crowd_gates", "crowd_meet", "bot_social", "bot_memory", "bot_story", "bot_gates", "bot_signet")
 CLASSIC = ("Crowds use the gates", "Crowds stop for each other", "Bot emotes", "Bots remember where they died",
-           "Bot life stories", "Bots use the town gates")
+           "Bot life stories", "Bots use the town gates", "Bots get Signet")
 PAGE = ("Come and go through the gates", "Stop for each other", "Emotes and greetings", "Remember where they died",
-        "Life stories", "Use the town gates")
+        "Life stories", "Use the town gates", "Bots get Signet")
 count = 0
 
 
@@ -52,7 +52,7 @@ def texts(widget, out):
 
 
 # --- saved, loaded and written -------------------------------------------------------------------------------
-check(core.EXTRAS_KEYS == KEYS, "the six keys, in the order extras.lua lists them")
+check(core.EXTRAS_KEYS == KEYS, "the seven keys, in the order extras.lua lists them")
 check(all(core.RATE_DEFAULTS[k] is True for k in KEYS), "all on by default")
 check(not any(k in core.PLAYER_HIDDEN_RATES for k in KEYS), "players may change them")
 with tempfile.TemporaryDirectory() as box:
@@ -85,7 +85,7 @@ root.withdraw()
 pages.prepare(None, vars(gui))
 lines = {entry["key"]: entry for entry in st.SETTINGS}
 check(all(lines[k]["page"] == "world" and not lines[k]["dev"] for k in KEYS), "on the World page, players too")
-check([lines[k]["section"] for k in KEYS] == ["Town crowds"] * 2 + ["Bot players"] * 4, "under crowds and bots")
+check([lines[k]["section"] for k in KEYS] == ["Town crowds"] * 2 + ["Bot players"] * 5, "under crowds and bots")
 for player in (False, True):
     rates = dict(core.RATE_DEFAULTS)
     rates["bot_gates"] = rates["crowd_meet"] = False

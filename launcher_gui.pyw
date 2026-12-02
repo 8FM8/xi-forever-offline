@@ -1843,8 +1843,8 @@ class RatesTab(tk.Frame):
             R[k], row = row, row + 1
         row = header("World", row)
         # (34-35: crowd members through the gates / stopping for each other; 36-39: bot players' emotes, death memory,
-        #  life stories, gate travel - the 2026-11-21 additions, extras.lua)
-        for k in (3, 1, 4, 5, 34, 35, 6, 7, 8, 9, 10, 11, 12, 13, 14, 28, 36, 37, 38, 39):   # (28: bots pass all loot)
+        #  life stories, gate travel - the 2026-11-21 additions, extras.lua; 43: bots get Signet)
+        for k in (3, 1, 4, 5, 34, 35, 6, 7, 8, 9, 10, 11, 12, 13, 14, 28, 36, 37, 38, 39, 43):   # (28: bots pass all loot)
             R[k], row = row, row + 1
         row = header("Squad and AI", row)
         for k in (15, 16, 19, 26, 29, 27, 21, 22, 17, 40):   # (26: squad gear, you keep the item; 29: all gear; 27: training dummies; 40: buff range)
@@ -2010,7 +2010,9 @@ class RatesTab(tk.Frame):
                 (38, "bot_story", "Bot life stories: each bot keeps its milestones between play sessions (!bots story Name), so "
                                   "in a chat it still knows what it did yesterday."),
                 (39, "bot_gates", "Bots use the town gates: a bot going hunting runs to the gate first, and one coming home "
-                                  "arrives at the gate and walks in. Off = they leave from and return to their spot.")):
+                                  "arrives at the gate and walks in. Off = they leave from and return to their spot."),
+                (43, "bot_signet", "Bots get Signet: bots always have Signet. They also influence Conquest "
+                                   "while you play; if Conquest is on too, its changes while you are away are added on top.")):
             var = tk.BooleanVar(value=rates.get(key, True))
             setattr(self, key, var)
             tk.Checkbutton(inner, text=text, variable=var, bg=BG, fg=FG, selectcolor=PANEL, activebackground=BG,

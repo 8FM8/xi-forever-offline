@@ -49,7 +49,7 @@ CHAR_KEYS = ("map.EXP_RATE", "map.DROP_RATE_MULTIPLIER", "map.MOB_GIL_MULTIPLIER
              "main.DIG_SKILL_RATE")
 # never taken from a hardcore profile: the player's own choices for their world (the user: bots are a separate choice)
 OWN_CHOICES = ("bots", "bots_roster", "bots_online", "bots_growth", "bots_pass_loot", "bot_social", "bot_memory", "bot_story",
-               "bot_gates", "crowds", "crowds_per_zone", "crowds_chat", "crowds_chat_amount", "crowds_chat_ai", "crowds_field",
+               "bot_gates", "bot_signet", "crowds", "crowds_per_zone", "crowds_chat", "crowds_chat_amount", "crowds_chat_ai", "crowds_field",
                "crowds_field_parties", "crowd_gates", "crowd_meet", "events", "event_harvest", "event_starlight",
                "event_egg_hunt", "event_horro", "event_doll")
 # (2026-11-30, Discord Altair) rules of a mode that go with the CHARACTER, never the world: hardcore_profiles.lua carries them

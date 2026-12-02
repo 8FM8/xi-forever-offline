@@ -952,8 +952,8 @@ RATE_DEFAULTS.update({"bots_head_start": False, "bots_head_start_done": False}) 
 RATE_DEFAULTS.update({"squad_all_gear": False})   # (Yache) every piece of gear counts as given to the squad (squad.lua squadAllGear)
 RATE_DEFAULTS.update({"bots_pass_loot": True})   # (delukard) bot players in your party pass every drop at once (bots.cpp)
 # (2026-11-21) crowd members through the gates / stopping for each other, bot players' emotes, death memory, life
-# stories and gate travel (modules/custom/lua/extras.lua reads extras_config.lua; in game: !extras). All on by default.
-EXTRAS_KEYS = ("crowd_gates", "crowd_meet", "bot_social", "bot_memory", "bot_story", "bot_gates")
+# stories, gate travel and (2026-12-01) Signet (modules/custom/lua/extras.lua reads extras_config.lua; in game: !extras). All on by default.
+EXTRAS_KEYS = ("crowd_gates", "crowd_meet", "bot_social", "bot_memory", "bot_story", "bot_gates", "bot_signet")
 RATE_DEFAULTS.update({key: True for key in EXTRAS_KEYS})
 RATE_DEFAULTS.update({"training_dummies": False, "training_dummies_explicit": False})   # (Jon Tanta) !sandbox training dummies in Rolanberry Fields (squad_sandbox.lua). On by default since 0.3.3a; _explicit = the player chose the switch himself, so only then is a saved False kept
 RATE_DEFAULTS.update({"squad_keep_gear": False})   # gear given to the squad is unlocked and you keep the piece (squad.lua squadKeepGear)
