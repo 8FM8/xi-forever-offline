@@ -13,6 +13,7 @@ import threading
 import time as _time
 import tkinter as tk
 from tkinter import messagebox   # (2026-11-28) it was missing: every message on this screen failed silently
+from tkinter import simpledialog  # (2026-12-01) a card's Rename
 
 import launcher_charcards as cc
 import launcher_widgets as w
@@ -60,6 +61,26 @@ def open_cards(app):
 def _connect(app):
     import launcher_passport as pp
     return pp.connect(app.cfg)
+
+
+def _open_db(app):
+    """(2026-12-01) A connection for the bin and Rename: the world's database is started first when it isn't up (the
+    kit's own MariaDB, as making a Randomized character does, or a dev PC's MariaDB service)."""
+    try:
+        return _connect(app)
+    except Exception:
+        cfg = app.cfg
+        if cfg.get("mariadb_dir"):
+            import launcher_setup
+            started = launcher_setup.start_portable(cfg)
+            if started is not None:
+                app.db_proc = started
+        elif _os.name == "nt":
+            import launcher_core
+            launcher_core.ensure_service(cfg.get("mariadb_service", "MariaDB"))
+        else:
+            raise
+        return _connect(app)
 
 
 def _db_up(app):
@@ -305,6 +326,11 @@ class CardScreen(tk.Toplevel):
         bottom.pack(side="bottom", fill="x", pady=(14, 0))
         self.show_var = tk.BooleanVar(value=True)      # (2026-11-29) no "Show this at PLAY" box: the cards are always PLAY
         w.button(bottom, "Cancel", self.close, small=True).pack(side="right")
+        # (2026-12-01, the user) the bin: drag a character's card onto it to delete that character (and its squad)
+        self.trash = TrashCan(bottom)
+        self.trash.pack(side="left")
+        tk.Label(bottom, text="Drag a card onto the bin to delete it.  Right-click a card to rename it.", bg=DARK,
+                 fg="#6f665c", font=(w.UI_FONT, 9)).pack(side="left", padx=(10, 0))
         self.back_btn = w.button(bottom, "Back", self.back, small=True)
         self.steps = []
         self.chars = cc.load_cache(cc.HERE, app.cfg.get("game_user", ""))
@@ -654,6 +680,121 @@ class CardScreen(tk.Toplevel):
 
         threading.Thread(target=work, daemon=True).start()
 
+    # ------------------------------------------------------------ the bin and Rename (2026-12-01)
+    def _logins(self):
+        return [self.app.cfg.get("game_user", ""), self.app.cfg.get("game_user2", "")]
+
+    def ask_delete(self, c):
+        if c is None or c.get("charid") is None:
+            return
+        name = c.get("name") or "that character"
+        if self.app.running:
+            messagebox.showinfo("Delete a character", f"Your world is running. Press STOP first, then drag {name} onto the "
+                                "bin again.", parent=self)
+            return
+        if not messagebox.askyesno(f"Delete {name}?", f"Delete {name} ({cc.job_line(c)}) for good?\n\nIts squad mates, "
+                                   "their gear and its squad unlocks go with it. A copy of your whole database is saved in "
+                                   "the backups folder first, but there is no undo button.", icon="warning", default="no",
+                                   parent=self):
+            return
+        self.sub.configure(text=f"Deleting {name}...")
+        app, cfg = self.app, self.app.cfg
+
+        def work():
+            chars = None
+            try:
+                conn = _open_db(app)
+                try:
+                    dump = cc.backup_database(cfg, cc.HERE, "delete-" + name)
+                    gone = cc.delete_character(conn, int(c["charid"]), self._logins())
+                finally:
+                    conn.close()
+            except cc.CardEditError as e:
+                self._edit_done(None, str(e), False, c)
+                return
+            except Exception as e:
+                self._edit_done(None, f"Could not delete {name} ({e}). Nothing was deleted.", False, c)
+                return
+            try:
+                import launcher_hardcore as hc
+                hc.forget_pending(cc.HERE, [gone])
+            except Exception:
+                pass
+            try:
+                chars = cc.refresh(cc.HERE, cfg, lambda: _connect(app))
+            except Exception:
+                chars = None
+            self._edit_done(chars, f"{gone} was deleted, with its squad. Your database from before is in "
+                            f"backups\\{_os.path.basename(dump)}.", True, c, removed=True)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def ask_rename(self, c):
+        if c is None or c.get("charid") is None:
+            return
+        old = c.get("name") or ""
+        if self.app.running:
+            messagebox.showinfo("Rename a character", f"Your world is running. Press STOP first, then rename {old} here.",
+                                parent=self)
+            return
+        new = simpledialog.askstring(f"Rename {old}", "New name (3 to 15 letters, no spaces):", initialvalue=old, parent=self)
+        if new is None or new.strip().lower() == old.lower():
+            return
+        if not cc.NAME_OK.match(new.strip()):
+            messagebox.showinfo("Rename a character", "A character name is 3 to 15 letters (A-Z), no spaces.", parent=self)
+            return
+        self.sub.configure(text=f"Renaming {old}...")
+        app, cfg = self.app, self.app.cfg
+
+        def work():
+            try:
+                conn = _open_db(app)
+                try:
+                    was, now = cc.rename_character(conn, int(c["charid"]), new, self._logins())
+                finally:
+                    conn.close()
+            except cc.CardEditError as e:
+                self._edit_done(None, str(e), False, c)
+                return
+            except Exception as e:
+                self._edit_done(None, f"Could not rename {old} ({e}).", False, c)
+                return
+            moved = 0
+            try:
+                moved = cc.move_addon_settings(getattr(app, "ashita", None), int(c["charid"]), was, now)
+            except Exception:
+                pass
+            try:
+                chars = cc.refresh(cc.HERE, cfg, lambda: _connect(app))
+            except Exception:
+                chars = None
+            self._edit_done(chars, f"{was} is now {now}." + (" Its add-on settings moved with it." if moved else ""), True, c)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _edit_done(self, chars, text, ok, c, removed=False):
+        def done():
+            try:
+                if chars is not None:
+                    self.chars = chars
+                elif removed:                       # (the database couldn't be read again: at least the card goes)
+                    self.chars = [x for x in self.chars if x.get("charid") != c.get("charid")]
+                if self.second_pick is not None and removed and self.second_pick.get("charid") == c.get("charid"):
+                    self.second_pick = None
+                if not self.steps:
+                    self.show_list()
+                if ok:
+                    self.sub.configure(text=text)
+                else:
+                    self.sub.configure(text="")
+                    messagebox.showinfo("Characters", text, parent=self)
+            except tk.TclError:
+                pass
+        try:
+            self.after(0, done)
+        except tk.TclError:
+            pass
+
     # ------------------------------------------------------------
     def tick(self):
         try:
@@ -707,7 +848,67 @@ class Card:
         self.canvas.bind("<Enter>", self.enter)
         self.canvas.bind("<Leave>", self.leave)
         pick = on_pick or screen.picked
-        self.canvas.bind("<Button-1>", lambda e: pick(c))
+        self.pick, self.ghost, self.press_at = pick, None, None
+        if render is None and c is not None:     # (2026-12-01) a character's card: click to play, drag onto the bin
+            # the small copy that follows the mouse while it is dragged (small, so the bin stays in sight)
+            self.small = ImageTk.PhotoImage(lit.resize((self.w * 2 // 5, self.h * 2 // 5)))
+            screen.images.append(self.small)
+            self.canvas.bind("<ButtonPress-1>", self.press)
+            self.canvas.bind("<B1-Motion>", self.drag)
+            self.canvas.bind("<ButtonRelease-1>", self.release)
+            self.canvas.bind("<Button-3>", self.menu)
+        else:
+            self.canvas.bind("<Button-1>", lambda e: pick(c))
+
+    # (2026-12-01) dragging a character's card: a see-through copy follows the mouse; dropped on the bin, it asks to delete
+    def press(self, e):
+        self.press_at = (e.x_root, e.y_root)
+
+    def drag(self, e):
+        if self.press_at is None:
+            return
+        trash = getattr(self.screen, "trash", None)
+        if self.ghost is None:
+            if abs(e.x_root - self.press_at[0]) + abs(e.y_root - self.press_at[1]) < 12 or trash is None:
+                return
+            self.ghost = tk.Toplevel(self.canvas)
+            self.ghost.overrideredirect(True)
+            try:
+                self.ghost.attributes("-topmost", True)
+                self.ghost.attributes("-alpha", 0.78)
+            except tk.TclError:
+                pass
+            tk.Label(self.ghost, image=self.small, bd=0, bg=DARK).pack()
+        self.ghost.geometry(f"+{e.x_root + 18}+{e.y_root - self.h * 2 // 5 - 14}")   # above the pointer: the bin stays in sight
+        trash.hot(trash.over(e.x_root, e.y_root))
+
+    def release(self, e):
+        start, self.press_at = self.press_at, None
+        if self.ghost is None:
+            if start is not None:
+                self.pick(self.c)
+            return
+        try:
+            self.ghost.destroy()
+        except tk.TclError:
+            pass
+        self.ghost = None
+        trash = self.screen.trash
+        dropped = trash.over(e.x_root, e.y_root)
+        trash.hot(False)
+        if dropped:
+            self.screen.ask_delete(self.c)
+
+    def menu(self, e):
+        m = tk.Menu(self.canvas, tearoff=0, bg="#16131c", fg="#e8dcc8", activebackground="#3a2f22",
+                    activeforeground="#ffe6b0")
+        m.add_command(label="Rename...", command=lambda: self.screen.ask_rename(self.c))
+        m.add_separator()
+        m.add_command(label="Delete...", command=lambda: self.screen.ask_delete(self.c))
+        try:
+            m.tk_popup(e.x_root, e.y_root)
+        finally:
+            m.grab_release()
 
     def enter(self, _e=None):
         self.lit = True
@@ -743,3 +944,40 @@ class Card:
                 self.canvas.itemconfigure(item, stipple="gray50")
             alive.append([item, dx, dy, life])
         self.sparks = alive
+
+
+class TrashCan(tk.Canvas):
+    """(2026-12-01) The card screen's bin: a character's card dropped on it asks to delete that character. It glows red
+    with its lid up while a card is over it."""
+
+    def __init__(self, parent):
+        super().__init__(parent, width=64, height=72, bg=DARK, highlightthickness=0)
+        self.lit = None
+        self.hot(False)
+
+    def hot(self, on):
+        on = bool(on)
+        if on == self.lit:
+            return
+        self.lit = on
+        self.delete("all")
+        colour = "#ff5a4a" if on else "#7a7064"
+        if on:                                   # the lid up and tipped back
+            self.create_polygon(12, 14, 52, 4, 53, 9, 13, 19, fill=colour, outline="")
+            self.create_polygon(27, 9, 36, 7, 37, 3, 28, 5, fill="", outline=colour, width=2)
+        else:
+            self.create_rectangle(10, 16, 54, 21, fill=colour, outline="")
+            self.create_rectangle(26, 11, 38, 16, outline=colour, width=2)
+        self.create_polygon(14, 25, 50, 25, 46, 67, 18, 67, fill="", outline=colour, width=3)
+        for top, bottom in ((24, 26), (32, 32), (40, 38)):
+            self.create_line(top, 31, bottom, 61, fill=colour, width=2)
+
+    def over(self, x, y):
+        """Is the screen point (x, y) on the bin (with some room around it)?"""
+        try:
+            left, top = self.winfo_rootx(), self.winfo_rooty()
+            width, height = self.winfo_width(), self.winfo_height()
+        except tk.TclError:
+            return False
+        room = 18
+        return left - room <= x <= left + width + room and top - room <= y <= top + height + room

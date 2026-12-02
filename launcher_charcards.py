@@ -607,3 +607,158 @@ def render_choice_card(title, lines, kind="regular", lit=False, look=None, mark=
         _text(d, (w // 2, y), line, _font(11, look), small, shadow=shadow)
         y += 18
     return _border(card, look, kind, lit)
+
+
+# ------------------------------------------------------------------ deleting and renaming (2026-12-01)
+# (the user: "need a trash can here to make it easy to delete characters, make it so you can drag them into the trash
+# can", and "should delete trusts allow renames as well") The card screen's bin and its right-click Rename. Only a
+# character on your own accounts (game_user, game_user2), never a bot player's (accounts from 21000000 up). A deleted
+# character goes as a co-op visitor's does (launcher_passport._delete_character): its party row, session, squad mates
+# (squad_mate with their squad_job and squad_equip rows) and squad unlocks, then the character; the database's own
+# char_delete trigger clears the rest (inventory, jobs, char_vars with the squad settings). The account stays.
+
+BOT_ACCOUNT_BASE = 21000000
+NAME_OK = __import__("re").compile(r"^[A-Za-z]{3,15}$")      # as launcher_hardcore.NAME_RE
+
+
+class CardEditError(Exception):
+    pass
+
+
+def _has_table(cur, name):
+    cur.execute("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?", (name,))
+    return int(cur.fetchone()[0]) > 0
+
+
+def _owned(cur, charid, logins):
+    """(account id, name) of the character when it is on one of these logins, else None."""
+    logins = {str(l).lower() for l in logins if l}
+    cur.execute("SELECT c.accid, a.login, c.charname FROM chars c JOIN accounts a ON a.id = c.accid WHERE c.charid = ?",
+                (int(charid),))
+    row = cur.fetchone()
+    if not row or int(row[0]) >= BOT_ACCOUNT_BASE or str(row[1]).lower() not in logins:
+        return None
+    return int(row[0]), str(row[2])
+
+
+def delete_character(conn, charid, logins):
+    """Deletes the character and its squad. Returns its name. Raises CardEditError when it isn't yours."""
+    cur = conn.cursor()
+    try:
+        owned = _owned(cur, charid, logins)
+        if owned is None:
+            raise CardEditError("That character isn't on your account.")
+        accid, name = owned
+        charid = int(charid)
+        cur.execute("SELECT partyid, partyflag FROM accounts_parties WHERE charid = ?", (charid,))
+        row = cur.fetchone()
+        if row is not None:
+            cur.execute("DELETE FROM accounts_parties WHERE charid = ?", (charid,))
+            if int(row[1]) & 0x0004:            # it led a party: the first member left becomes the leader
+                cur.execute("SELECT charid FROM accounts_parties WHERE partyid = ? ORDER BY charid LIMIT 1", (int(row[0]),))
+                other = cur.fetchone()
+                if other:
+                    cur.execute("UPDATE accounts_parties SET partyflag = partyflag | 4 WHERE charid = ?", (int(other[0]),))
+        cur.execute("DELETE FROM accounts_sessions WHERE charid = ?", (charid,))
+        if _has_table(cur, "squad_mate"):
+            for table in ("squad_equip", "squad_job"):
+                if _has_table(cur, table):
+                    cur.execute(f"DELETE FROM `{table}` WHERE squad_id IN (SELECT id FROM squad_mate WHERE charid = ?)",
+                                (charid,))
+            cur.execute("DELETE FROM squad_mate WHERE charid = ?", (charid,))
+        if _has_table(cur, "squad_unlock"):
+            cur.execute("DELETE FROM squad_unlock WHERE charid = ?", (charid,))
+        cur.execute("DELETE FROM chars WHERE charid = ? AND accid = ?", (charid, accid))
+        conn.commit()
+        return name
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        cur.close()
+
+
+def rename_character(conn, charid, new_name, logins):
+    """Gives the character a new name. Returns (old, new). Raises CardEditError for a bad or taken name."""
+    new_name = str(new_name or "").strip()
+    if not NAME_OK.match(new_name):
+        raise CardEditError("A character name is 3 to 15 letters (A-Z), no spaces.")
+    new_name = new_name[0].upper() + new_name[1:].lower()
+    cur = conn.cursor()
+    try:
+        owned = _owned(cur, charid, logins)
+        if owned is None:
+            raise CardEditError("That character isn't on your account.")
+        _accid, old = owned
+        cur.execute("SELECT charname FROM chars WHERE LOWER(charname) = LOWER(?) AND charid <> ?", (new_name, int(charid)))
+        if cur.fetchone():
+            raise CardEditError(f"{new_name} is taken in this world (a character or a bot player has it).")
+        cur.execute("UPDATE chars SET charname = ? WHERE charid = ?", (new_name, int(charid)))
+        conn.commit()
+        return old, new_name
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        cur.close()
+
+
+def move_addon_settings(ashita_dir, charid, old, new):
+    """Ashita keeps add-on settings per character in config\\addons\\<addon>\\<Name>_<id>: after a rename they are
+    moved to the new name, so window layouts and the like stay. Returns how many folders moved."""
+    root = os.path.join(ashita_dir or "", "config", "addons")
+    moved = 0
+    if not ashita_dir or not os.path.isdir(root):
+        return 0
+    for addon in os.listdir(root):
+        src = os.path.join(root, addon, f"{old}_{int(charid)}")
+        dst = os.path.join(root, addon, f"{new}_{int(charid)}")
+        if os.path.isdir(src) and not os.path.exists(dst):
+            try:
+                os.rename(src, dst)
+                moved += 1
+            except OSError:
+                pass
+    return moved
+
+
+def dump_tool(cfg):
+    """mariadb-dump: the kit's own MariaDB when config.json names it, else the installed one (as launcher_coop finds it)."""
+    import glob
+    import launcher_setup
+    if cfg.get("mariadb_dir"):
+        return launcher_setup.mariadb_cmd(cfg["mariadb_dir"], "mariadb-dump")
+    found = shutil.which("mariadb-dump") or shutil.which("mysqldump")
+    if not found and os.name == "nt":
+        for root in (os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramFiles(x86)", "")):
+            hits = sorted(glob.glob(os.path.join(root, "MariaDB*", "bin", "mariadb-dump.exe"))) if root else []
+            if hits:
+                found = hits[-1]
+                break
+    if not found:
+        raise CardEditError("Could not find mariadb-dump, so nothing was deleted (no copy of the database could be made).")
+    return [found]
+
+
+def backup_database(cfg, kit, what):
+    """The whole database in backups\\db-before-<what>-<time>.sql, before a delete. Returns the file."""
+    import re
+    import subprocess
+    import time
+    import launcher_core
+    folder = os.path.join(kit, "backups")
+    os.makedirs(folder, exist_ok=True)
+    tag = re.sub(r"[^A-Za-z0-9_-]", "_", str(what))
+    dump = os.path.join(folder, f"db-before-{tag}-{time.strftime('%Y%m%d-%H%M%S')}.sql")
+    env = None
+    if cfg.get("mariadb_dir") and os.name != "nt":
+        import launcher_setup
+        env = launcher_setup.mariadb_env(cfg["mariadb_dir"])
+    result = subprocess.run(dump_tool(cfg) + [f"-h{cfg.get('db_host', '127.0.0.1')}", f"-P{cfg.get('db_port', 3306)}",
+                                              f"-u{cfg['db_user']}", f"-p{cfg['db_pass']}", "--single-transaction",
+                                              cfg["db_name"], f"--result-file={dump}"],
+                            capture_output=True, text=True, errors="replace", creationflags=launcher_core.NO_WINDOW,
+                            **({"env": env} if env else {}))
+    if result.returncode != 0 or not os.path.isfile(dump) or os.path.getsize(dump) < 1000:
+        raise CardEditError("Could not save a copy of the database, so nothing was deleted. " + (result.stderr or "")[-200:])
+    return dump
