@@ -2,6 +2,136 @@
 
 Newest first. The launcher shows this file on SYSTEM > Patch notes; the same notes go to #patch-notes on Discord.
 
+## v0.4.7 · 1 December 2026
+
+### New
+• Mog Wardrobe 8 is a cosmetic wardrobe for everyone on classic bags: with "Full bags from the start" off, it opens at 80 slots for costumes, event gear and the beta gifts (the FOXI Polo too), and you still earn the rest of your bag space. Thanks Tetsu and Dugahst.
+
+### Changes
+• Tinkertoto crafts only the era NM pop items Curiomira sells, and always the real pop item itself. Every other synth you still make yourself.
+
+### Fixes
+• The Premium Bag can be crafted by Tinkertoto (its recipe was skipped).
+
+## v0.4.6 · 1 December 2026
+
+### New
+• AFK bazaars: 1 to 4 adventurers sit by the Auction House in every town that has one, with new faces and new stock every real day: crystals, food, medicine, ninja tools, ammo, crafting materials and beastmaster supplies at 10% under the AH, limited stock each day. Talk to one to open their bazaar. Thanks Maliciousmisery.
+• Curiomira and Tinkertoto in Lower Jeuno: Curiomira sells the era NM pop items that can only be crafted (Hakutaku Eye Cluster and seven more), and Tinkertoto crafts those same pop items for you if you bring the crystal and ingredients. He never breaks, always makes the real pop item, and charges 20 gil per recipe level. Thanks Art-Machine.
+• RULES > Comforts > Tradeable drops (off by default): drops Square Enix later made Rare/Ex come as their tradeable originals, like Leaping Boots instead of Bounding Boots.
+• Squads and Gambits by wildthing: party roles (several per mate), and/or conditions, Roll lucky, the enemy's target, Dispellable, position-free Sneak Attack, Trick Attack and Cover, ranged TP and damage from what mates wear, weapon skills and Aftermath from their weapons, a camp pull opener. Squad gear lists hold 150 per slot, "Squad gets all gear" offers only era gear, and the servermenu Gear view is a searchable, sortable table.
+• VanaSync 0.7.0 from JØ's handoffs: only one player window plays at a time (Play here moves the music), the Now Playing note also shows after you change areas and says what plays, the game connection survives add-on reloads, and a player window that crashes opens again by itself.
+• The launcher's status bar shows your game version. Thanks DelicateCode.
+
+### Fixes
+• The FOXI Polo installs on normal game files. Thanks Miraglyth for digging into it.
+• Monster names match the monsters again: PLAY puts the era game files in when they were never installed.
+• Golden super caskets only give costume pieces you don't own yet.
+• Gravity lowers evasion, as in the era.
+• Timed NM settings cover NMs with hour-long respawns, like the Orcish Barricader.
+• The level-up line only names scroll spells once your squad has learned them.
+• Grounds of Valor gives era rewards: no Prowess counter or repeat-clear pay boost.
+• Hub trips keep squad food unlocks and blue magic builds.
+• The launcher still updates itself when the server part of an update fails.
+
+Huge thanks to wildthing for the squad and Gambits batch, to JØ for VanaSync, and to DelicateCode for their first contribution! And thank you Art-Machine, Maliciousmisery, Miraglyth, Velderen, Hasuko, Josh, Gael, silenthill27, Gocha and everyone who reported a bug!
+
+## v0.4.5 · 30 November 2026
+
+### New
+• FFXIPort 1.3.0, by wildthing: no more false teleport warning or login command error, sortable column headers, the window closes after you travel, and the shared theme. Server owners can now keep their own travel prices in fpxport_config.lua, which no update overwrites.
+• Bots keep their Rule Set, role and range through zone changes, and remember them per bot when they rejoin you, thanks to SprinklesAK's detailed bot report and test plan.
+• Squad mates wait while you ride a chocobo or a mount, and come back by themselves when you get off, with no call timer (!squad mount off keeps them running along).
+• !squad spells locked: the spells your mates could cast now but still need the scroll for.
+• Co-op over the internet is easier: a SHARE MY PC button, the launcher says which Tailscale step is missing (logged out, PC not shared yet, friend offline) instead of a URL error, and the game loader is let through Windows' firewall.
+• The NPC sell prices setting covers guild shops too.
+
+### Fixes
+• Updates: an expired download link is tried again by itself, and a damaged game-data table no longer stops a server update (it's built again).
+• Setup: when MariaDB's download server doesn't answer, it tries MariaDB's archive, or uses a zip you put in downloads\mariadb.
+• New installs start at the Balanced 3D resolution (2048), easier on the game's memory in busy zones.
+• The Goblin Merrymakers in San d'Oria and Bastok can be seen again.
+• The Goblin Tailor's spare RSE piece only comes when giving gear to your squad takes it from you (not with "Keep gear you give" or "Squad gets all gear" on).
+• New squad mates and bots no longer start with the Cassie Earring.
+• Horro's Visit slimes give a quarter of the exp.
+
+Huge thanks to wildthing for FFXIPort 1.3.0 and all his squad work, and to SprinklesAK for the bot report and test plan the zone change fix came from! And thank you Tetsu, Cove, Dugahst, Unleashable, Laoshi, Sozeman, FalconX51, Jaymz and everyone who reported a bug!
+
+## v0.4.4 · 30 November 2026
+
+### New
+• Squad Summoner, by wildthing: Blood Pacts as Rule Set rules, pact rules that pick the avatar (a default one, or None), a Burst pact, and Magic Burst for Ninjutsu too.
+• Squad Corsair, by wildthing: Double-Up to a number you choose, rolls picked for your party's roles, Wild Card and Random Deal (Gambits 0.4.5).
+• More from wildthing: squad mates sit and rest with idle emotes while you wait (Squads menu Idle button), !squad fighton keeps them fighting with your weapon put away, close/near/long range steps (6, 10 and 18 yalms), and mates use job abilities by the same checks as a player, with your merits.
+• VSR Remix: a new launcher theme for everyone, with JØ's VSR artwork, graffiti buttons and his "Chocobo Drift (Instrumental Remix)" by J-NULL × NOX. It plays once for everyone the first time you open the updated launcher.
+• VanaSync 0.6.0 by JØ: Crystal Resonance, Crayon NOX and VSR player looks, sound profiles, even loudness from song to song, battle music that follows real fights, and his VSR album (Straight Outta Vana'diel, Chocobo Drift).
+• Name your wyvern and choose its colour: Fouvia in Norg serves every job now, squad Dragoons' wyverns too (9,800 gil each). Seven colours unlock by defeating 50 monsters in each weather with a wyvern out; !wyvern shows your progress.
+• Linux: "Start the world only", to play with another game client.
+• GMs: the GM game can keep its own window settings (SYSTEM > GM and testing > GM graphics...).
+
+### Fixes
+• New Iron, Steel, Silver and Randomized characters stayed WAR 1, and Chocobo's Wounds lost its 1 minute wait: old server files left behind by earlier updates broke both. The launcher now moves them out by itself (to server\backups\removed-files), so just press PLAY once.
+• Mounts other than the chocobo stop at zone lines now, so zoning no longer leaves you invisible.
+• Squad mates only wear gear made for their race and sex (RSE and other race- or gender-locked pieces).
+• The Spriggan coats give their lolli once a day, and the lollis work (a Spriggan costume for an hour).
+• The ForeverPole and Ferrywake show properly instead of ".".
+• Jobs without MP no longer get MP from Max MP merits.
+• Puppetmaster frames and heads follow Short quest waits; the Starlight givers (Christina and friends) show again; the chocobo egg gift comes on the Hub too.
+• AH: HQ items never sell below their NQ, and ToAU weapons and ammo are stocked.
+• Town crowds off also quiets the crowd and bot chatter.
+• Ventures: switching a mate's job in the app sends it out at that job's level.
+• Galka socks keep their colour under the Forever Track Pants.
+• PLAY sets up a game folder copied from another PC or a Steam Deck.
+• The empty SquadsRevamped placeholder is gone from the Addons list.
+
+Huge thanks to wildthing for all the Summoner and Corsair work, and to JØ for the music and the art! And thank you Billy, Kroked, Jaymz, Josh, Tetsu, Quaiton, Hasuko, Ruri, Gael, Red, seraphinaspears, CaerwynMontale, Stanjoly, Tranelli, Ricc, peachy_lili and everyone who reported a bug!
+
+## v0.4.3 · 29 November 2026
+
+### Fixes
+• Squad mates no longer show up without a body: the FOXI Polo comes off every squad mate by itself, and auto-equip never picks it again.
+
+Thank you joanlaura404, Justin_S, Eremiel, Sinjuro and K-Andy!
+
+## v0.4.2 · 29 November 2026
+
+### New
+• The ForeverPole for everyone: every character finds one in the delivery box after this update. A purple and gold fishing polearm with Fishing +1 that gives you free fishing image support every 30 minutes. Lost it? !betagifts gives it back.
+• The latest Phoenix update (92 changes), including the Dynamis relic armor drop rates, Bard adjustments, Limbus fixes, the Horror Voulge drop in Fire in the Sky, the Al Zahbi chocobo and the San d'Oria rank 6 dialogue.
+• The Forever Track Pants have purple sneakers.
+
+### Fixes
+• Texture packs no longer cover the look of the Forever gear and weapons.
+• The Forever Track Pants no longer show silver greaves over the sneakers.
+
+### Changes
+• The FOXI Polo is resting for now: if you have one you keep it, but it no longer turns up on Ventures or in the squad collection.
+
+Thank you to everyone who reported a bug!
+
+## v0.4.1 · 29 November 2026
+
+### New
+• The FOXI Polo: a white polo with a purple chocobo over FOXI, with the Worker Tunica's stats (DEF:12, harvesting, logging and mining results +1) at level 1. Every character you have finds one in the delivery box after this update, your whole squad can wear it, and more can turn up on Ventures.
+• Two more Ventures finds: Ferrywake, a bamboo fishing polearm, and ForeverPole (Fishing +1).
+• VanaSync 0.5.0 by JØ: the launcher's own songs as an album, library search, remove and restore your imported songs, the optional Resonance Music Box look, and an in-game icon for quick controls.
+• Bot players open treasure caskets in bot-only groups. Thanks K-Andy!
+• squadtrade 1.4 by UnNamedKiller.
+• The Forever Beta gear is repaired: names, Japanese text, the Track Pants on Mithra, and a new shirt design.
+• The launcher keeps Ashita, xiloader, the Visual C++ runtimes and the Era-DATs installed and up to date by itself.
+• For GMs: !homepoints unlocks every Home Point crystal for a character.
+
+### Fixes
+• Corsair's Wild Card and a Beastmaster mate's Call Beast no longer crash the server.
+• Mounts other than the chocobo no longer leave you invisible after zoning.
+• Squad mates can learn spells like Fire (Red Mage) and Shell (Paladin) from their scrolls.
+• Random squad mates keep their jobs when you visit the Hub.
+• Steel and Silver keep the bag space they earned (Mog Safe, Wardrobe 3, Mog Sack).
+• Alaune's tutorial cooking works, and "There are no party members." no longer shows at every zone.
+• Downloads shows your real server version.
+
+Thank you mark devlin, Zerikferil, Ricc, krazy, Gendou, KynoTnis, Meli, Kluze, Hasuko, Tetsu and everyone who reported a bug!
+
 ## v0.4.0 · 29 November 2026
 
 ### New
