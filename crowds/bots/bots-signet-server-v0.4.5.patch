@@ -1,0 +1,98 @@
+diff --git a/modules/custom/lua/bots_extras.lua b/modules/custom/lua/bots_extras.lua
+index 2e5dae2..a52b16c 100644
+--- a/modules/custom/lua/bots_extras.lua
++++ b/modules/custom/lua/bots_extras.lua
+@@ -4,6 +4,7 @@
+ --   bots_memory.lua  staying away from where it died        (!extras bot_memory)
+ --   bots_story.lua   a life story that survives restarts    (!extras bot_story)
+ --   bots_gates.lua   out and home through the town gates    (!extras bot_gates)
++--   bots_signet.lua  always has Signet                      (!extras bot_signet)
+ -- bots.lua, bots_hunt.lua and bots_life.lua call the functions below (each call in a pcall). A part that is
+ -- switched off, missing or broken does nothing, and the bots behave as they did before.
+ -----------------------------------
+@@ -28,6 +29,7 @@ local social = part('bots_social')
+ local memory = part('bots_memory')
+ local story  = part('bots_story')
+ local gates  = part('bots_gates')
++local signet = part('bots_signet')
+ 
+ local function on(key)
+     return extras ~= nil and extras.on(key)
+@@ -48,6 +50,10 @@ end
+ 
+ -- once a second per bot
+ function X.tick(bot, st)
++    if signet then
++        pcall(signet.tick, bot, on('bot_signet')) -- (off: it takes the Signet away again)
++    end
++
+     if social and on('bot_social') then
+         social.tick(bot, st)
+     end
+diff --git a/modules/custom/lua/bots_signet.lua b/modules/custom/lua/bots_signet.lua
+new file mode 100644
+index 0000000..a902b7d
+--- /dev/null
++++ b/modules/custom/lua/bots_signet.lua
+@@ -0,0 +1,32 @@
++-- Bot players get Signet (2026-12-01). Used by bots_extras.lua; the switch is bot_signet (launcher: World page, Bot
++-- players, "Bots get Signet"; in game: !extras bot_signet on|off).
++-- On:  every living bot player has Signet at all times: crystals, conquest points and influence, and better resting,
++--      by the server's own rules (so only in the areas and from the monsters where Signet works for you too).
++-- Off: the Signet is taken away again.
++-- A real player and a squad mate never get or lose anything here.
++local S = {}
++
++local EVERY = 60 -- seconds between two looks at one bot; the first comes at a random moment, so 1500 bots are about 25 a second
++local nextAt = {}
++
++function S.tick(bot, on)
++    local id, t = bot:getID(), os.time()
++    if not nextAt[id] then
++        nextAt[id] = t + math.random(0, EVERY - 1)
++    end
++
++    if t < nextAt[id] or type(BotIsBot) ~= 'function' or not BotIsBot(id) then
++        return
++    end
++
++    nextAt[id] = t + EVERY
++    local has = bot:hasStatusEffect(xi.effect.SIGNET)
++    if on and not has and not bot:isDead() then
++        bot:delStatusEffectsByFlag(xi.effectFlag.INFLUENCE, true) -- (as the conquest guards do: Signet replaces Sanction and Sigil)
++        bot:addStatusEffect(xi.effect.SIGNET, { duration = 0, origin = bot, silent = true }) -- (0: it never runs out)
++    elseif not on and has then
++        bot:delStatusEffectSilent(xi.effect.SIGNET)
++    end
++end
++
++return S
+diff --git a/modules/custom/lua/extras.lua b/modules/custom/lua/extras.lua
+index 07cb28c..6e61c8e 100644
+--- a/modules/custom/lua/extras.lua
++++ b/modules/custom/lua/extras.lua
+@@ -8,6 +8,7 @@
+ --   bot_memory    bot players remember where they died and stay away for a while (bots_memory.lua)
+ --   bot_story     bot players keep a life story across restarts (bots_story.lua)
+ --   bot_gates     bot players leave town through its gates and come home through them (bots_gates.lua)
++--   bot_signet    bot players always have Signet (bots_signet.lua)
+ --
+ -- Everything is ON unless switched off.
+ --   * The launcher: World page (Town crowds, Bot players), or the classic Rates list. It writes extras_config.lua
+@@ -19,7 +20,7 @@
+ local E = {}
+ 
+ local PATH = 'modules/custom/lua/extras_config.lua'
+-local ORDER = { 'crowd_gates', 'crowd_meet', 'bot_social', 'bot_memory', 'bot_story', 'bot_gates' }
++local ORDER = { 'crowd_gates', 'crowd_meet', 'bot_social', 'bot_memory', 'bot_story', 'bot_gates', 'bot_signet' }
+ local ABOUT =
+ {
+     crowd_gates = 'crowd members come and go through zone lines and Mog House doors',
+@@ -28,6 +29,7 @@ local ABOUT =
+     bot_memory  = 'bot players remember where they died',
+     bot_story   = 'bot players keep a life story',
+     bot_gates   = 'bot players leave and come home through the town gates',
++    bot_signet  = 'bot players always have Signet',
+ }
+ local KNOWN = {}
+ for _, key in ipairs(ORDER) do
