@@ -3881,7 +3881,15 @@ class App(tk.Tk):
         self.summary_dot.pack(side="left")
         self.summary = tk.StringVar(value="World asleep")
         tk.Label(inner, textvariable=self.summary, bg=PANEL, fg=FG, font=(UI_FONT, 9, "bold")).pack(side="left", padx=(4, 18))
-        tk.Label(inner, text=f"Launcher v{VERSION}", bg=PANEL, fg=DIM, font=(UI_FONT, 9)).pack(side="right")
+        try:        # the installed game version (VERSION.txt, rewritten by every update); a self-built copy has none
+            import launcher_update
+            game_version = launcher_update.installed_version(HERE)
+        except Exception:
+            game_version = None
+        about = tk.Frame(inner, bg=PANEL)
+        about.pack(side="right", before=self.summary_dot)       # keeps its room when the window is narrow
+        tk.Label(about, text=f"Game {game_version or 'dev build'}", bg=PANEL, fg=GOLD, font=(UI_FONT, 9, "bold")).pack(side="left")
+        tk.Label(about, text=f"  \u00b7  Launcher v{VERSION}", bg=PANEL, fg=DIM, font=(UI_FONT, 9)).pack(side="left")
 
         # the page buttons: along the bottom of every page, just above the status bar (filled in by build_nav once every page exists)
         self.navbar = tk.Frame(self, bg=BG)
