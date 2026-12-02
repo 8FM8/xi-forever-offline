@@ -39,7 +39,7 @@ Settings (button place, last tab): config/addons/servermenu/settings.cfg
 
 addon.name    = 'servermenu';
 addon.author  = 'XI: Forever Offline';
-addon.version = '1.45';   -- (1.45) the Camp row has Opener for a mate puller (Auto, Ranged, Spell, Provoke: !squad camp opener, cap pullopener, kept per mate; the server's pullopen line). (1.44) Range has more steps when the server offers them (cap range7): close 6, near 10 and long 18 yalms between melee, mid 15 and far 20 (!squad range). (1.43) a resting squad mate sits down (the /heal pose, set in the client: the game never shows a pose on a squad mate) and stands up when it stops resting or moves; the server says which mates rest and with which pose (cap restpose, !squad restpose, rest|<index>|<pose> lines: 33 /heal, 47 /sit); an "Idle" button in the Setup row (!squad idle, cap idlefun: emotes and /sit while you stand still). (1.42) a mate card names the action switches that are off, and says when its Rule Set makes the server ignore them (at the end of its info line); a "Sheathe: squad fights on / stops" toggle (!squad fighton) in the Fight row. (1.41, UnNamedKiller) Weapon type: a second weapon chosen for Sub that the server will not put on (no Dual Wield, a two-handed Main, Auto-equip off) is marked beside the choice with the reason; the server's answer to a weapon type choice is shown in the Gear view instead of only hidden; (1.40) a Bots tab: the bot players in your party, and for each one while it stays in your party a Gambits Rule Set of its job, a party role (tank, melee, mage, ranged) and a range (melee, mid, far), as a squad mate has them (!bots party panel, !bots gambit, !bots set; server lines botopt, botp, bots, botend); (1.39, UnNamedKiller) the Gear view's Weapon type: Main and Sub combos beside Weapons (!squad weapon, cap weapontype), choosing a kind unlocks that slot; the server's lines about a piece put on, taken off or a look changed from the Gear view are kept out of the chat log, and a line that says something went wrong is shown in the Gear view instead; (1.38) a Randomized world's random squad: a mate's Job and Sub lists hold only the jobs fate gave it, and the Jobs row names them (server line fj); (UnNamedKiller) gear locks: a padlock on each Equipment slot (!squad gearlock, cap gearlock, squadsheet:lock), a locked slot is left alone by Auto-equip, and the server's lock lines are kept out of the chat log after a click; (1.37) a card's Settings has Rest in fights (below an MP %, the mate may sit out a fight and rest: !squad restfight, cap restfight), the Camp row has Pull range (!squad camp range, the server's value: camprange), the compact Camp bar keeps one width at the menu's Size so its buttons stay put, Healer MP's tip names you as a White Mage healer; (1.36) the Squad tab has a Ventures button: it loads the venture add-on (the XIFO app's Ventures screen as a window; the launcher copies it but does not start it with the game), shows its window and shuts it again; (1.35) a card's Settings has Position (Normal, Behind enemy, TA partner: where the mate stands in a fight, !squad position), when the server offers it (cap matepos); it takes effect at once; (1.34) every window's text drawn at its Size (the font pushed at the scaled size, as the Gambits window does: sharper at 120 %), themed scrollbars, the launcher's Gambits half opens AND closes the editor and is lit while it is shown, Options > Show Gambits shortcut, the Camp row's groups wrap whole and the monster kinds wrap under Anything; (1.33) the Camp row shows what the camp is doing (Ready, Pulling, Fighting, Paused), "Next pull at" an enemy HP % and "Healer MP" (squad.lua campst), Move camp here keeps the puller and Start / Pause (cap campmove), and an optional compact Camp bar (state, Start / Pause, Move here, Camp off) that follows the server's changes; (1.32) the menu's opacity reaches the cards and panels too, and no layer is laid over another; a theme picked here or in Gambits is in both windows at their next frame; (1.31) the launcher is as high as the menu's buttons, with one outline around both halves, and has the character's theme from its first frame; Sub stands in the second column, where Mode and WS at stand; (1.30) a card's Settings in two columns under a thin line, "Save size"; the Profile's Stats in groups (Role / Mode / Race, Actions, Attributes, Combat; numbers end in line; "Live stats" only when they are read from the mate that is out); the launcher is one control with a Squads half and a Gambits half, and is there only while the character is in the world; (1.29) Jobs is a button of its own on the card again (Job and Sub; the unlocked-job help is their tooltip), Settings keeps its name with a mark for open / closed, one call status at a time (Away, Calling..., Out) with Call and Dismiss in one place, the Rules line says what is expected while a mate is called, Engage is a plain button, the Gear rows are really drawn as one strip in the game (Ashita's cursor position is two numbers); (1.28) one look with the Gambits window: ImGui's own title bar and close button, the same tabs (a smaller kind for choices inside a view), row states and spacing; the commands in groups (Squad, Fight, Camp, Setup) and a clearer Engage button; compact mate cards with the same first row on every card and the rarely changed settings behind Settings; "rules skipped"; the Profile begins with the mate row, its Gear view has clickable slot rows in three groups; (1.27) themes (Classic, Squad, Crimson; Crimson for a new installation, an existing one keeps its look) shared with Gambits per character, Options row (Theme, Size, Opacity), a top row and cards that fit their content, Apply for one mate, the Profile's Stats and Gear views, tooltips that never read a % as a format; (1.26n) the Rules line: the rules a called mate really runs (Gambits Rule Set or default job rules), the selected set and Apply needed; (1.26m) each job's level in the Job and Sub lists (Dugahst); (1.26l) Spells and abilities window on the profile (Frost); (1.26k) the Auto-equip tip names "Squad gets all gear"; (1.26j) Attack my target / Stop; (1.26i) the menu opens again (opacity helper stood below the menu); (1.26h) a click right after a refresh is no longer dropped by the game; (1.26g) opacity, one gear button
+addon.version = '1.49';   -- (1.49) the Gear view's Sort Level is highest level first (a given low-level piece came first). (1.48) the Gear view's stat search finds a stat where a word starts ("agi" no longer finds "Magic"), and the game's element symbols show as names (Fire+4, not ?4). (1.47) the Gear view's stats column uses the window's width (it was cut after a few letters) and shows the searched stat first. (1.46) the Gear view's list is a table (Lv, name, stats on one line) in a scrolling box with a Search bar for names and stats and a Sort choice (level, name, the searched stat); the server lists up to 150 pieces per slot (was 40). (1.45) the Camp row has Opener for a mate puller (Auto, Ranged, Spell, Provoke: !squad camp opener, cap pullopener, kept per mate; the server's pullopen line). (1.44) Range has more steps when the server offers them (cap range7): close 6, near 10 and long 18 yalms between melee, mid 15 and far 20 (!squad range). (1.43) a resting squad mate sits down (the /heal pose, set in the client: the game never shows a pose on a squad mate) and stands up when it stops resting or moves; the server says which mates rest and with which pose (cap restpose, !squad restpose, rest|<index>|<pose> lines: 33 /heal, 47 /sit); an "Idle" button in the Setup row (!squad idle, cap idlefun: emotes and /sit while you stand still). (1.42) a mate card names the action switches that are off, and says when its Rule Set makes the server ignore them (at the end of its info line); a "Sheathe: squad fights on / stops" toggle (!squad fighton) in the Fight row. (1.41, UnNamedKiller) Weapon type: a second weapon chosen for Sub that the server will not put on (no Dual Wield, a two-handed Main, Auto-equip off) is marked beside the choice with the reason; the server's answer to a weapon type choice is shown in the Gear view instead of only hidden; (1.40) a Bots tab: the bot players in your party, and for each one while it stays in your party a Gambits Rule Set of its job, a party role (tank, melee, mage, ranged) and a range (melee, mid, far), as a squad mate has them (!bots party panel, !bots gambit, !bots set; server lines botopt, botp, bots, botend); (1.39, UnNamedKiller) the Gear view's Weapon type: Main and Sub combos beside Weapons (!squad weapon, cap weapontype), choosing a kind unlocks that slot; the server's lines about a piece put on, taken off or a look changed from the Gear view are kept out of the chat log, and a line that says something went wrong is shown in the Gear view instead; (1.38) a Randomized world's random squad: a mate's Job and Sub lists hold only the jobs fate gave it, and the Jobs row names them (server line fj); (UnNamedKiller) gear locks: a padlock on each Equipment slot (!squad gearlock, cap gearlock, squadsheet:lock), a locked slot is left alone by Auto-equip, and the server's lock lines are kept out of the chat log after a click; (1.37) a card's Settings has Rest in fights (below an MP %, the mate may sit out a fight and rest: !squad restfight, cap restfight), the Camp row has Pull range (!squad camp range, the server's value: camprange), the compact Camp bar keeps one width at the menu's Size so its buttons stay put, Healer MP's tip names you as a White Mage healer; (1.36) the Squad tab has a Ventures button: it loads the venture add-on (the XIFO app's Ventures screen as a window; the launcher copies it but does not start it with the game), shows its window and shuts it again; (1.35) a card's Settings has Position (Normal, Behind enemy, TA partner: where the mate stands in a fight, !squad position), when the server offers it (cap matepos); it takes effect at once; (1.34) every window's text drawn at its Size (the font pushed at the scaled size, as the Gambits window does: sharper at 120 %), themed scrollbars, the launcher's Gambits half opens AND closes the editor and is lit while it is shown, Options > Show Gambits shortcut, the Camp row's groups wrap whole and the monster kinds wrap under Anything; (1.33) the Camp row shows what the camp is doing (Ready, Pulling, Fighting, Paused), "Next pull at" an enemy HP % and "Healer MP" (squad.lua campst), Move camp here keeps the puller and Start / Pause (cap campmove), and an optional compact Camp bar (state, Start / Pause, Move here, Camp off) that follows the server's changes; (1.32) the menu's opacity reaches the cards and panels too, and no layer is laid over another; a theme picked here or in Gambits is in both windows at their next frame; (1.31) the launcher is as high as the menu's buttons, with one outline around both halves, and has the character's theme from its first frame; Sub stands in the second column, where Mode and WS at stand; (1.30) a card's Settings in two columns under a thin line, "Save size"; the Profile's Stats in groups (Role / Mode / Race, Actions, Attributes, Combat; numbers end in line; "Live stats" only when they are read from the mate that is out); the launcher is one control with a Squads half and a Gambits half, and is there only while the character is in the world; (1.29) Jobs is a button of its own on the card again (Job and Sub; the unlocked-job help is their tooltip), Settings keeps its name with a mark for open / closed, one call status at a time (Away, Calling..., Out) with Call and Dismiss in one place, the Rules line says what is expected while a mate is called, Engage is a plain button, the Gear rows are really drawn as one strip in the game (Ashita's cursor position is two numbers); (1.28) one look with the Gambits window: ImGui's own title bar and close button, the same tabs (a smaller kind for choices inside a view), row states and spacing; the commands in groups (Squad, Fight, Camp, Setup) and a clearer Engage button; compact mate cards with the same first row on every card and the rarely changed settings behind Settings; "rules skipped"; the Profile begins with the mate row, its Gear view has clickable slot rows in three groups; (1.27) themes (Classic, Squad, Crimson; Crimson for a new installation, an existing one keeps its look) shared with Gambits per character, Options row (Theme, Size, Opacity), a top row and cards that fit their content, Apply for one mate, the Profile's Stats and Gear views, tooltips that never read a % as a format; (1.26n) the Rules line: the rules a called mate really runs (Gambits Rule Set or default job rules), the selected set and Apply needed; (1.26m) each job's level in the Job and Sub lists (Dugahst); (1.26l) Spells and abilities window on the profile (Frost); (1.26k) the Auto-equip tip names "Squad gets all gear"; (1.26j) Attack my target / Stop; (1.26i) the menu opens again (opacity helper stood below the menu); (1.26h) a click right after a refresh is no longer dropped by the game; (1.26g) opacity, one gear button
 addon.desc    = 'The XI: Forever Offline menu: squad mates, and the dualbox character with his gambits.';
 addon.link    = '';
 
@@ -4096,7 +4096,7 @@ local function itemStatsText(itemId, fallback)
             local lv = tonumber(item.Level or 0) or 0;
             if lv > 0 then lines[#lines + 1] = 'Lv' .. lv; end
             local desc = item.Description and item.Description[1];
-            if desc and desc ~= '' then lines[#lines + 1] = tostring(desc); end
+            if desc and desc ~= '' then lines[#lines + 1] = X.readableText(tostring(desc)); end
             text = table.concat(lines, '\n');
         end
     end
@@ -4528,15 +4528,26 @@ function X.gearView(slot, d)
         X.gearChanged(slot);
     end
     tooltip(look and 'Show the gear it really wears in this slot' or 'Leave this slot empty');
+    -- (1.46, the owner) a real search bar: names AND stats ("haste", "str", "acc"), and a sort choice
     S.gearFilter = S.gearFilter or { '' };
     if has('InputText') then
-        X.fit(200, 14);
-        dimText('Filter'); imgui.SameLine(0, 6);
-        if has('PushItemWidth') then imgui.PushItemWidth(px(140)); end
-        pcall(imgui.InputText, '##sm_gearfilter', S.gearFilter, 32);
+        X.fit(330, 14);
+        dimText('Search'); imgui.SameLine(0, 6);
+        if has('PushItemWidth') then imgui.PushItemWidth(px(220)); end
+        if has('InputTextWithHint') then
+            pcall(imgui.InputTextWithHint, '##sm_gearfilter', 'name or stat: str, haste, acc...', S.gearFilter, 32);
+        else
+            pcall(imgui.InputText, '##sm_gearfilter', S.gearFilter, 32);
+        end
         if has('PopItemWidth') then imgui.PopItemWidth(); end
-        tooltip('Show only the pieces whose name has these letters.');
+        tooltip('Show only the pieces whose name or stats have these letters: a name ("bandana"), or a stat ("str", "haste", "acc").');
     end
+    X.fit(170, 12);
+    dimText('Sort'); imgui.SameLine(0, 6);
+    S.gearSort = S.gearSort or 'level';
+    local pickSort = combo('gearsort', S.gearSort, X.GEAR_SORTS, 120, X.GEAR_SORT_HELP, nil, X.GEAR_SORT_LABEL);
+    if pickSort then S.gearSort = pickSort; end
+    tooltip('How the list is ordered. "Searched stat" puts the pieces with the most of the stat you searched for first.');
     X.fit(64);
     if button('Reload', 'gpreload' .. slot, 64, 0) then
         X.gearCache[slot .. ':' .. e] = nil;
@@ -4554,29 +4565,150 @@ function X.gearView(slot, d)
     local wornId = nil;
     if look then wornId = ls[e] and ls[e].id or nil; else wornId = d.eqId and d.eqId[e] or nil; end
     local needle = tostring(S.gearFilter[1] or ''):lower():gsub('^%s+', ''):gsub('%s+$', '');
-    local drawn = 0;
-    for k, item in ipairs(g.items) do
-        local itemName = itemDisplayName(item.id, item.name);
-        if needle == '' or itemName:lower():find(needle, 1, true) then
-            local worn = wornId ~= nil and wornId ~= 0 and item.id == wornId;
-            local label = string.format('Lv%d %s%s', item.level, itemName, worn and (look and '  (shown)' or '  (worn)') or '');
-            if drawn > 0 then U.same_if_fits(imgui, X.textW(label) + X.sv(12), 6); end
-            drawn = drawn + 1;
-            if button(label, 'gpi' .. slot .. '_' .. item.id .. '_' .. k, 0, 0, worn and 'on' or nil) and not worn then
-                if look then
-                    enqueue(string.format('/say !squad lockstyle %d %d %s', slot, item.id, SLOT_KEY[e]));
+    -- (1.46, the owner: "hard to get an overview") a table: one row per piece (Lv, name, its stats on one line), filtered
+    -- by name or stat, sorted, in a scrolling box; the worn piece is lit. The whole row is clicked.
+    local rows = X.gearRows(g.items, needle, S.gearSort or 'level', function(item)
+        return itemDisplayName(item.id, item.name), X.statsLine(itemStatsText(item.id, item.name), item.id, item.name);
+    end);
+    if #rows == 0 then
+        dimText('No piece in this list has "' .. tostring(S.gearFilter[1]) .. '" in its name or stats.');
+    else
+        -- (up to 12 rows high, then it scrolls; beginChild scales the height itself)
+        local open, began = beginChild('##sm_gearlist' .. slot .. '_' .. e, 0, math.min(#rows, 12) * 24 + 8, true);
+        if open then
+            -- (1.47, the owner: "DEF:23..." in a narrow window) the stats column starts where the window's width allows,
+            -- and gets everything to the right of it (GetContentRegionAvail after SameLine is already the width left)
+            local full = contentWidth();
+            local nameX = px(52);
+            local statX = nameX + math.floor(math.min(px(198), math.max(px(118), (full > 0 and full or px(500)) * 0.36)));
+            for k, row in ipairs(rows) do
+                local item = row.item;
+                local worn = wornId ~= nil and wornId ~= 0 and item.id == wornId;
+                local hit = false;
+                if has('Selectable') then
+                    hit = imgui.Selectable('##gpi' .. slot .. '_' .. item.id .. '_' .. k, worn) == true;
+                    imgui.SameLine(px(6), 0);
+                    dimText('Lv' .. tostring(item.level));
+                    imgui.SameLine(nameX, 0);
+                    colorText(worn and C.gold or (C.text or C.dim), fit(row.name .. (worn and (look and '  (shown)' or '  (worn)') or ''), statX - nameX - px(8)));
+                    imgui.SameLine(statX, 0);
+                    local shown = X.statsFirst(row.stats, needle);
+                    dimText(fit(shown ~= '' and shown or '-', math.max(px(60), contentWidth() - px(8))));
                 else
-                    enqueue(string.format('/say !squad equip %d %d %s', slot, item.id, SLOT_KEY[e]));
+                    hit = button(string.format('Lv%d %s', item.level, row.name), 'gpi' .. slot .. '_' .. item.id .. '_' .. k, 0, 0, worn and 'on' or nil);
                 end
-                X.gearChanged(slot);
+                if hit and not worn then
+                    if look then
+                        enqueue(string.format('/say !squad lockstyle %d %d %s', slot, item.id, SLOT_KEY[e]));
+                    else
+                        enqueue(string.format('/say !squad equip %d %d %s', slot, item.id, SLOT_KEY[e]));
+                    end
+                    X.gearChanged(slot);
+                end
+                local stats = itemStatsText(item.id, item.name);
+                tooltip((stats and (stats .. '\n\n') or '') .. (worn and (look and 'This is the look shown in this slot now.' or who .. ' wears this now.')
+                    or (look and 'Click to look like this (only the look; it shows at the next call)' or 'Click to put it on (it shows at the next call)')));
             end
-            local stats = itemStatsText(item.id, item.name);
-            tooltip((stats and (stats .. '\n\n') or '') .. (worn and (look and 'This is the look shown in this slot now.' or who .. ' wears this now.')
-                or (look and 'Click to look like this (only the look; it shows at the next call)' or 'Click to put it on (it shows at the next call)')));
+        end
+        endChild(began);
+        dimText(string.format('%d of %d piece%s', #rows, #g.items, #g.items == 1 and '' or 's'));
+    end
+    if (g.total or 0) > #g.items then dimText(string.format('(%d more not shown: the server lists the best %d)', g.total - #g.items, #g.items)); end
+end
+
+-- (1.46) the sort choices of the gear list
+X.GEAR_SORTS = { 'level', 'name', 'stat' };
+X.GEAR_SORT_LABEL = { level = 'Level', name = 'Name', stat = 'Searched stat' };
+X.GEAR_SORT_HELP = {
+    level = 'Highest level first (as before)',
+    name = 'A to Z',
+    stat = 'The most of the stat you searched for first (type e.g. "str" or "haste" in Search)',
+};
+
+-- (1.46) an item's stats on one line ("DEF:12 HP+15 STR+2"): the description without the name and level lines
+function X.statsLine(text, itemId, fallback)
+    if type(text) ~= 'string' or text == '' then return ''; end
+    local lines = {};
+    for line in (text .. '\n'):gmatch('([^\n]*)\n') do lines[#lines + 1] = line; end
+    local out = {};
+    for i, line in ipairs(lines) do
+        -- (itemStatsText: the name first, then "Lv<n>", then the description)
+        if not (i == 1) and not line:match('^Lv%d+$') and line ~= '' then out[#out + 1] = line; end
+    end
+    return (table.concat(out, ' '):gsub('%s+', ' '));
+end
+
+-- (1.48, the owner: "?4" in the list) the game writes an element as a symbol (0xEF then 0x1F..0x26), which the menu's
+-- font cannot show: it becomes the element's name ("Fire+4")
+X.ELEMENT_SYMBOLS = { [0x1F] = 'Fire', [0x20] = 'Ice', [0x21] = 'Wind', [0x22] = 'Earth', [0x23] = 'Lightning', [0x24] = 'Water', [0x25] = 'Light', [0x26] = 'Dark' };
+function X.readableText(text)
+    if type(text) ~= 'string' then return text; end
+    return (text:gsub('\239([\031-\038])', function(c) return X.ELEMENT_SYMBOLS[c:byte()] or '?'; end));
+end
+
+-- (1.48, the owner: searching "agi" also found "magic") a stat is found where a word starts: "agi" in "AGI+3" or "(AGI)",
+-- not inside "Magic"; returns where it starts, or nil
+function X.statAt(low, needle, from)
+    local at = from or 1;
+    while true do
+        at = low:find(needle, at, true);
+        if at == nil then return nil; end
+        if at == 1 or not low:sub(at - 1, at - 1):match('%a') then return at; end
+        at = at + 1;
+    end
+end
+
+-- (1.47) the stats line with the searched stat's part first ("str": "DEF:23 HP+10 STR+7" -> "STR+7 DEF:23 HP+10"), so it is
+-- seen even when a narrow window cuts the line; a search that only matches the name leaves the line as it is
+function X.statsFirst(stats, needle)
+    stats = tostring(stats or '');
+    if needle == nil or needle == '' or stats == '' then return stats; end
+    local hit, rest = {}, {};
+    for part in stats:gmatch('%S+') do
+        if X.statAt(part:lower(), needle) then hit[#hit + 1] = part; else rest[#rest + 1] = part; end
+    end
+    if #hit == 0 then return stats; end
+    for _, part in ipairs(rest) do hit[#hit + 1] = part; end
+    return table.concat(hit, ' ');
+end
+
+-- (1.46) the number that follows a searched stat in a stats line: "str" in "STR+2 DEX+1" -> 2; "haste" in "Haste+2%" -> 2;
+-- nil when the line does not name it
+function X.statValue(stats, needle)
+    if needle == nil or needle == '' or type(stats) ~= 'string' then return nil; end
+    local low = stats:lower();
+    local at = X.statAt(low, needle);
+    if at == nil then return nil; end
+    local num = low:sub(at + #needle):match('^[^%d%-+]-([%-+]?%d+)');
+    return num and tonumber(num) or nil;
+end
+
+-- (1.46) the rows of the gear list: { item, name, stats } for the pieces whose name or stats hold the search, in the chosen
+-- order. labelOf(item) returns the shown name and the stats line.
+function X.gearRows(items, needle, sortBy, labelOf)
+    local rows = {};
+    for k, item in ipairs(items or {}) do
+        local name, stats = labelOf(item);
+        name, stats = tostring(name or ''), tostring(stats or '');
+        if needle == '' or name:lower():find(needle, 1, true) or X.statAt(stats:lower(), needle) then
+            rows[#rows + 1] = { item = item, name = name, stats = stats, at = k, value = X.statValue(stats, needle) };
         end
     end
-    if drawn == 0 then dimText('No piece in this list has "' .. tostring(S.gearFilter[1]) .. '" in its name.'); end
-    if (g.total or 0) > #g.items then dimText(string.format('(%d more not shown: the server lists the best 40)', g.total - #g.items)); end
+    table.sort(rows, function(a, b)
+        if sortBy == 'name' then
+            if a.name ~= b.name then return a.name < b.name; end
+        elseif sortBy == 'stat' and needle ~= '' then
+            local va, vb = a.value or -math.huge, b.value or -math.huge;
+            if va ~= vb then return va > vb; end
+        end
+        -- (1.49, the owner: Level put a Lv10 piece above Lv70 ones) the server sends the pieces you gave or keep first, so
+        -- Level is its own order: highest level first, then the name
+        local la, lb = tonumber(a.item.level) or 0, tonumber(b.item.level) or 0;
+        if la ~= lb then return la > lb; end
+        if a.name ~= b.name then return a.name < b.name; end
+        return a.at < b.at;
+    end);
+    return rows;
 end
 
 -- "MNK 5 / WAR 2" from a sheet's header (a support job the player does not have yet: "(locked)")
