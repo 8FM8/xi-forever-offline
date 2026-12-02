@@ -248,6 +248,12 @@ S("main.NEW_CHARACTER_CUTSCENE", "rules", "Comforts", FLAG, "New-character cutsc
 S("main.CASKET_SHOW_CODE", "rules", "Comforts", FLAG, "Caskets tell you the code",
   tip="A locked treasure casket tells your party its two-digit combination when you touch it; enter it to open. "
       "Off = the era's guessing game.")
+S("main.TRADEABLE_DROPS", "rules", "Comforts", FLAG, "Tradeable drops",
+  tip="Monster drops that Square Enix later made Rare/Ex come as the item they were before: the same stats and look, "
+      "but you can trade, bazaar and sell them. Bounding Boots become Leaping Boots, Empress Hairpin Emperor Hairpin, "
+      "Peacock Amulet Peacock Charm, Velocious Belt Speed Belt, Shikaree Ring Archer's Ring, Valis Bow Eurytos Bow, "
+      "Retaliators Cross-Counters, Crier's Gaiters Herald's Gaiters. Not for Hardcore or Randomized characters. "
+      "Off by default (as before). Needs a server with the 2026-12-01 map update.")
 S("main.CONQUEST_OWN_FIRST", "rules", "Comforts", FLAG, "Your nation always 1st",
   tip="Your nation counts as 1st in Conquest wherever the game asks: its shops' 1st-place items, the Conquest "
       "Overseers, Signet. The real tally and who holds each region don't change. Off by default (the era: the tally "

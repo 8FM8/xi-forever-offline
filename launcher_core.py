@@ -870,6 +870,8 @@ RATE_FIELDS = [
     # (2026-11-22, suggestions: Dugahst, delukard, PTgamerguy, Ricc) comforts, off = the era (server: custom/late/comforts.lua,
     # merit.cpp)
     ("main.CASKET_SHOW_CODE",           "main.lua", "CASKET_SHOW_CODE",            "Caskets tell you their combination (1 = on)", 0, 0, 1, "int"),
+    # (2026-12-01, the user: a comfort switch, off = as it is today) server: custom/late/comforts.lua + mob_entity.cpp
+    ("main.TRADEABLE_DROPS",            "main.lua", "TRADEABLE_DROPS",             "Drops made Rare/Ex later come tradeable (1 = on)", 0, 0, 1, "int"),
     ("main.GUILD_SHOPS_ALWAYS_STOCKED", "main.lua", "GUILD_SHOPS_ALWAYS_STOCKED",  "Guild shops never run out (1 = on)",  1,   0,   1,     "int"),
     ("map.FULL_MERITS",                 "map.lua",  "FULL_MERITS",                 "Every merit starts at its maximum (1 = on)", 0,   0,   1,     "int"),
     ("map.MAX_MERIT_POINTS",            "map.lua",  "MAX_MERIT_POINTS",            "Merit points you can hold",          30,  10,  99,    "int"),
