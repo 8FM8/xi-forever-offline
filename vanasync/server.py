@@ -593,6 +593,62 @@ def sha256_of(handle):
     return digest.hexdigest()
 
 
+class Lease:
+    """(0.7.0, J's Single Playback handoff) Which player page may make sound. Every page (the launcher's window, a
+    browser tab, another copy of VanaSync's page) asks every second; the first one in holds it, the others stay
+    silent and offer "Play here". The host is the one place that decides, so it holds for every window and tab
+    talking to this host, and a second host cannot start (the port is taken). A holder that stopped asking (crashed,
+    frozen, closed) lets go after FRESH seconds. A deliberate "Play here" moves it at once, but the new page waits
+    HANDOVER seconds before it plays, which is longer than the old page's next check (one second), so the old page is
+    quiet first. Pages from before 0.7.0 never ask and are not covered."""
+    FRESH = 4.0
+    HANDOVER = 1.5
+    PAGE = re.compile(r"[A-Za-z0-9-]{8,64}")
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.holder = None
+        self.at = 0.0
+        self.handover_until = 0.0
+
+    @classmethod
+    def valid(cls, page):
+        return isinstance(page, str) and cls.PAGE.fullmatch(page) is not None
+
+    def claim(self, page, take=False, now=None):
+        """{"mine": True, "wait": s, "changed": bool} for the holder, {"mine": False} for anyone else."""
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            live = self.holder is not None and now - self.at < self.FRESH
+            if self.holder == page or not live or take:
+                changed = self.holder != page
+                if changed:
+                    self.handover_until = now + self.HANDOVER if (take and live) else 0.0
+                    self.holder = page
+                self.at = now
+                return {"mine": True, "wait": round(max(0.0, self.handover_until - now), 2), "changed": changed}
+            return {"mine": False}
+
+    def may(self, page, now=None):
+        """True for the holder; a request without a page (an older page) only while nobody holds it."""
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            live = self.holder is not None and now - self.at < self.FRESH
+            return (page is not None and page == self.holder and live) or (page is None and not live)
+
+    def release(self, page):
+        with self.lock:
+            if page is not None and page == self.holder:
+                self.holder = None
+                return True
+            return False
+
+    def reset(self):
+        """The launcher's recovery: the page that held it is gone (its window was closed by force)."""
+        with self.lock:
+            self.holder = None
+
+
 class GameBridge:
     """Live game state from the XI Forever Offline add-on over loopback UDP.
 
@@ -605,6 +661,7 @@ class GameBridge:
     OPEN_QUIET = 10.0   # one "/vanasync open" in game is one window: later requests are ignored this long
     HUD_FRESH = 3.0     # (0.4.0) the player page's own report counts as live this long
     WINDOW_QUIET = 0.8  # one click on the in-game icon is one show / hide
+    NOTE_FRESH = 20.0   # (0.7.0) a recovery line is offered to the add-on this long (it shows each one once)
     # (0.4.0, In-Game Integration phase I) what the in-game icon may ask the player to do. Anything else is ignored;
     # the page is the only authority over modes, playback and the library, so these are requests it checks itself.
     COMMANDS = {"playpause", "next", "prev", "start", "listen:game", "listen:playlist", "listen:radio",
@@ -626,12 +683,32 @@ class GameBridge:
         self.seen_seq = None      # the icon's last request number (each request comes a few times)
         self.window_asked = None  # "toggle" or "open", for whoever hosts the window
         self.window_at = -self.WINDOW_QUIET
+        self.bye_at = None        # (0.7.0) a page said goodbye (its window or tab was closed, or it reloaded)
+        self.note = None          # (0.7.0) [number, "recovered" | "failed"]: a line for the game's chat log
+        self.note_at = 0.0
+        self.closing = False
+        self.thread = None
         self.sock = None
         if port:
             self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             self.sock.bind(("127.0.0.1", port))
             self.sock.settimeout(0.5)
-            threading.Thread(target=self.run, daemon=True).start()
+            self.start_thread()
+
+    def start_thread(self):
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def alive(self):
+        """(0.7.0) True while the add-on's listener runs (always True with the bridge switched off)."""
+        return self.sock is None or (self.thread is not None and self.thread.is_alive())
+
+    def ensure(self):
+        """(0.7.0) Starts the listener again if it ever stopped (the launcher checks every few seconds)."""
+        if self.sock is not None and not self.closing and not self.alive():
+            self.start_thread()
+            return True
+        return False
 
     @staticmethod
     def parse(data):
@@ -669,13 +746,20 @@ class GameBridge:
         return isinstance(raw, dict) and raw.get("open") is True
 
     def run(self):
-        while True:
+        while not self.closing:
             try:
                 data, address = self.sock.recvfrom(1024)
             except socket.timeout:
                 continue
             except OSError:
-                return
+                if self.closing:
+                    return
+                # (0.7.0, J's Long-Session Stability handoff) on Windows a UDP socket reports "connection reset"
+                # (WSAECONNRESET) on the next receive after a reply went to an add-on that had just gone (an add-on
+                # reload, the game restarting). This used to end the listener for good: the player said "not connected
+                # to the game" and the game's own music came back until the world was started again.
+                time.sleep(0.05)
+                continue
             if address[0] != "127.0.0.1":
                 continue
             try:
@@ -699,6 +783,8 @@ class GameBridge:
                     reply["battle"] = True
                 if request:
                     reply["ack"] = request[0]
+                if self.note is not None and now - self.note_at < self.NOTE_FRESH:
+                    reply["note"] = self.note
                 if self.hud is not None:
                     # (0.4.0) the icon's view: what the player says, or "page": false when no player page reports
                     fresh = now - self.hud_at < self.HUD_FRESH
@@ -753,6 +839,8 @@ class GameBridge:
                "playing": raw.get("playing") is True, "started": raw.get("started") is True,
                "title": text("title"), "artist": text("artist"), "source": text("source", 60),
                "context": text("context", 12), "combat": raw.get("combat") is True,
+               # (0.7.0) what really plays: Zone, Battle, Mount, Fishing, Venture, Radio or Playlist ("" when nothing)
+               "play": text("play", 12),
                "track": raw.get("track") if isinstance(raw.get("track"), int) and not isinstance(raw.get("track"), bool)
                else 0,
                "volume": max(0, min(100, int(raw.get("volume")))) if isinstance(raw.get("volume"), (int, float))
@@ -760,8 +848,10 @@ class GameBridge:
                # (0.6.0) the icon's look (one of four, else Music Box), the sound profile's name, NOX's remarks
                "skin": raw.get("skin") if raw.get("skin") in ("musicbox", "crystal", "nox", "vsr") else "musicbox",
                "profile": text("profile", 20), "jokes": raw.get("jokes") is True,
-               "set": {k: settings.get(k) is True for k in ("show", "badge", "glow", "toast", "artist",
-                                                            "quietInCombat", "hideInCutscene", "strictLock")}}
+               "set": {**{k: settings.get(k) is True for k in ("show", "badge", "glow", "toast", "artist",
+                                                               "quietInCombat", "hideInCutscene", "strictLock")},
+                       # (0.7.0) restart the player window by itself after a crash (on unless switched off)
+                       "autoRecover": settings.get("autoRecover") is not False}}
         for key, low, high in (("toastSeconds", 2, 10), ("reset", 0, 1000000)):
             value = settings.get(key)
             hud["set"][key] = max(low, min(high, int(value))) if isinstance(value, (int, float)) \
@@ -793,12 +883,40 @@ class GameBridge:
         with self.lock:
             self.page_at = time.monotonic()
 
+    def said_bye(self):
+        """(0.7.0) A page is going away (pagehide). A crash never says this, so a window that ends after it was closed
+        on purpose (or is reloading: then the page asks again within a moment)."""
+        with self.lock:
+            self.bye_at = time.monotonic()
+
+    def closed_on_purpose(self):
+        """(0.7.0) True when the last page said goodbye and no page has asked since."""
+        with self.lock:
+            return self.bye_at is not None and (self.page_at is None or self.page_at <= self.bye_at + 1.0)
+
+    def page_since(self, moment):
+        """(0.7.0) True when a page asked for the game's state at or after `moment` (time.monotonic())."""
+        with self.lock:
+            return self.page_at is not None and self.page_at >= moment
+
+    def notify(self, kind):
+        """(0.7.0) "recovered" or "failed": the add-on prints it once in the game's chat log."""
+        with self.lock:
+            number = (self.note[0] + 1) if self.note else 1
+            self.note, self.note_at = [number, kind], time.monotonic()
+
+    def auto_recover(self):
+        """(0.7.0) The player's "restart it by itself" choice, as its last report said (on before any report)."""
+        with self.lock:
+            return self.hud is None or self.hud.get("set", {}).get("autoRecover") is not False
+
     def page_age(self):
         """Seconds since a player page last asked for the game's state; None when none ever did."""
         with self.lock:
             return None if self.page_at is None else time.monotonic() - self.page_at
 
     def close(self):
+        self.closing = True
         if self.sock:
             self.sock.close()
 
@@ -807,6 +925,7 @@ class Server(ThreadingHTTPServer):
     def __init__(self, port, data, bundled=True, game_port=0):
         self.catalog = Catalog(data)
         self.game = GameBridge(game_port)
+        self.lease = Lease()                      # (0.7.0) one player page makes sound at a time
         self.now_playing = Path(data) / NOW_PLAYING
         super().__init__(("127.0.0.1", port), Handler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
@@ -888,7 +1007,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, self.server.launcher.status())
         if path == "/api/game":
             self.server.game.seen_page()
-            return self.reply(200, {**self.server.game.snapshot(), "commands": self.server.game.take_commands()})
+            # (0.7.0) the in-game icon's requests go to the page that plays, never to a silent one
+            page = self.page_of_query()
+            commands = self.server.game.take_commands() if self.server.lease.may(page) else []
+            return self.reply(200, {**self.server.game.snapshot(), "commands": commands})
         if path == "/api/bootstrap":
             return self.reply(200, {"defaults": self.server.defaults, "tracks": self.server.catalog.list(),
                                     "nowPlayingFile": str(self.server.now_playing)})
@@ -908,6 +1030,14 @@ class Handler(BaseHTTPRequestHandler):
                 with handle:
                     return self.stream(handle, FORMATS[track.suffix.lower()])
         self.reply(404, {"error": "Not found"})
+
+    def page_of_query(self):
+        """(0.7.0) "?page=<id>" on a request from a 0.7.0 page; None from an older page."""
+        for part in self.path.partition("?")[2].split("&"):
+            name, _, value = part.partition("=")
+            if name == "page" and Lease.valid(value):
+                return value
+        return None
 
     def stream(self, handle, media_type):
         length = os.fstat(handle.fileno()).st_size
@@ -942,13 +1072,29 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not self.allowed(write=True):
                 return self.reply(403, {"error": "Invalid local origin"})
-            if self.path == "/api/owner":
+            if self.path in ("/api/owner", "/api/claim", "/api/bye"):
                 size = int(self.headers.get("Content-Length", "") or 0)
                 if size > 256:
                     return self.reply(413, {"error": "Too large"})
                 body = json.loads(self.rfile.read(size) or b"{}")
-                self.server.game.set_owner(isinstance(body, dict) and body.get("own") is True,
-                                           isinstance(body, dict) and body.get("battle") is True)
+                body = body if isinstance(body, dict) else {}
+                page = body.get("page") if Lease.valid(body.get("page")) else None
+                if self.path == "/api/claim":
+                    # (0.7.0) every second from each 0.7.0 page: which one may play
+                    if page is None:
+                        return self.reply(400, {"error": "bad page"})
+                    answer = self.server.lease.claim(page, take=body.get("take") is True)
+                    if answer.pop("changed", False):
+                        self.server.game.set_owner(False)   # the game's music is back until the new page plays
+                    return self.reply(200, answer)
+                if self.path == "/api/bye":
+                    self.server.game.said_bye()
+                    if self.server.lease.release(page):
+                        self.server.game.set_owner(False)
+                    return self.reply(200, {"ok": True})
+                if not self.server.lease.may(page):
+                    return self.reply(200, {"ok": False, "mine": False})   # a silent page has no say
+                self.server.game.set_owner(body.get("own") is True, body.get("battle") is True)
                 return self.reply(200, {"ok": True})
             if self.path == "/api/launcher/refresh":
                 # (0.5.0) the manual "Check the launcher's songs" in the Music library
@@ -969,6 +1115,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.server.catalog.set_removed(str(body.get("id", "")), self.path.endswith("/remove"))
                     return self.reply(200, {"ok": True})
                 if self.path == "/api/hud":
+                    # (0.7.0) only the page that plays speaks for the in-game icon
+                    if not self.server.lease.may(body.get("page") if Lease.valid(body.get("page")) else None):
+                        return self.reply(200, {"ok": False, "mine": False})
                     self.server.game.set_hud(body)
                     return self.reply(200, {"ok": True})
                 if self.path == "/api/meta":
@@ -978,6 +1127,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.server.catalog.set_meta(track_id, edit, listening)
                     return self.reply(200, {"ok": True})
                 # Now Playing text for streaming software: "Title — Artist", "(Paused) ...", or empty when stopped
+                if not self.server.lease.may(body.get("page") if Lease.valid(body.get("page")) else None):
+                    return self.reply(200, {"ok": False, "mine": False})   # (0.7.0) only the page that plays
                 if body.get("enabled") is True:
                     text = clean_text(body.get("text"))
                     write_atomic(self.server.now_playing, text + ("\n" if text else ""))

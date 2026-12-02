@@ -5,7 +5,7 @@ import { SLOTS, KEYS, LISTEN, MOG_HOUSES, settings, CombatState, select, nextAlb
 import { Mixer } from "/audio.js";
 import { Leveller } from "/loudness.js";
 
-const VERSION = "0.6.0";
+const VERSION = "0.7.0";
 const $ = id => document.getElementById(id);
 const storageKey = "vanasync.settings.v1";
 const game = new CombatState();
@@ -47,7 +47,8 @@ const HELP = {
   level: "Plays loud tracks a little quieter so they sit near the same loudness (-16 LUFS). Each track is measured once on this PC. Your files are never changed, and nothing is ever made louder than it is.",
   hud: "A small icon in the game shows what VanaSync plays. Click it to show or hide this player; right-click for quick controls. Shift + drag moves it, Shift + mouse wheel sizes it. Needs the vanasync add-on 0.4.0.",
   launcher: "The songs the launcher plays, as one album, each marked Launcher. They arrive and update with the launcher by themselves; a song VanaSync already had stays as it is, and this album has its own copy. Not added to zones or other Radio albums unless you choose so.",
-  toast: "A short note in the game when the track changes: title, artist and what is playing. Off by default."
+  toast: "A short note in the game when the track or what plays changes, and after you change areas: title, artist and the mode (Zone, Battle, Mount, Fishing, Venture, Radio or Playlist). Off by default.",
+  recover: "If this window stops unexpectedly (it crashed or stopped answering), the launcher opens it again by itself and the music picks up where it was. Closing the window yourself never brings it back. After three failed tries in five minutes it stops trying, gives the game its music back and says so in the game's chat log."
 };
 
 let prefs;
@@ -66,6 +67,12 @@ const journal = [];
 const failed = new Set();
 let previousPlan = "";
 const liveLaunch = new URLSearchParams(location.search).has("live");
+// (0.7.0, J's Single Playback handoff) one audible player at a time: every page asks the host each second; only the
+// page that holds it plays (and speaks for the in-game icon). The others stay silent and offer "Play here".
+const pageId = (globalThis.crypto?.randomUUID?.() ?? (Date.now().toString(36) + "-" + Math.random().toString(36).slice(2)))
+  .replace(/[^A-Za-z0-9-]/g, "").slice(0, 64);
+const lease = { mine: null, legacy: false, waitUntil: 0, asking: false };
+let leaseWait;
 let live = false;
 let livePolling = false;
 let lastLive = "";
@@ -299,7 +306,13 @@ function reconcile(retry = false) {
   }
   if (retry) failed.clear();
   previousPlan = planKey;
-  if (enabled) {
+  // (0.7.0) a page that does not hold the music stays silent; after a "Play here" it waits until the other is quiet
+  const wait = lease.waitUntil - now;
+  if (lease.mine === true && wait > 0) {
+    clearTimeout(leaseWait);
+    leaseWait = setTimeout(reconcile, wait + 5);
+  }
+  if (enabled && lease.mine === true && wait <= 0) {
     // In live mode the game itself plays its own music, so only VanaSync's own tracks play here.
     const stack = chosen.stack.filter(target => !failed.has(target.key + ":" + target.id)
       && (!live || target.ownership === "custom"));
@@ -348,7 +361,8 @@ function renderStatus() {
   $("artist").textContent = (playing || paused)?.artist ? "by " + (playing || paused).artist : "";
   const desired = stack[0];
   let status;
-  if (!enabled) status = "Press Start music once to let VanaSync play.";
+  if (lease.mine === false) status = "Another VanaSync window is playing the music. Press Play here to move it to this window.";
+  else if (!enabled) status = "Press Start music once to let VanaSync play.";
   else if (emergency) status = "Game music only. Press Start music to return to your choice.";
   else if (pending) status = "Changing tracks";
   else if (paused) status = "Paused";
@@ -408,11 +422,11 @@ function renderConnection() {
 }
 
 async function writeNowPlaying(text) {
-  if (!prefs.nowPlaying || text === lastNowPlaying) return;
+  if (!prefs.nowPlaying || text === lastNowPlaying || lease.mine !== true) return;
   lastNowPlaying = text;
   try {
     await fetch("/api/nowplaying", { method: "POST", headers: { "X-VanaSync": "1", "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: true, text }) });
+      body: JSON.stringify({ enabled: true, text, page: pageId }) });
   } catch {
     lastNowPlaying = null;
   }
@@ -424,7 +438,45 @@ function clock(value) {
 }
 
 function owning() {
-  return enabled && !emergency && !pending && selected?.ownership === "custom";
+  return lease.mine === true && enabled && !emergency && !pending && selected?.ownership === "custom";
+}
+
+// ---------- (0.7.0, J's Single Playback handoff) which window plays ----------
+async function claim(take = false) {
+  if (disposed || (lease.asking && !take) || lease.legacy) return;
+  lease.asking = true;
+  try {
+    const response = await fetch("/api/claim", { method: "POST", headers: { "X-VanaSync": "1",
+      "Content-Type": "application/json" }, body: JSON.stringify({ page: pageId, take }) });
+    if (response.status === 404) {          // a host from before 0.7.0: no other window is checked
+      lease.legacy = true;
+      return setMine(true);
+    }
+    if (!response.ok) return;
+    const answer = await response.json();
+    if (answer.mine === true && answer.wait > 0) lease.waitUntil = performance.now() + answer.wait * 1000;
+    setMine(answer.mine === true);
+  } catch {
+    // host closed: nothing changes until it answers again
+  } finally {
+    lease.asking = false;
+  }
+}
+
+function setMine(mine) {
+  if (mine === lease.mine) return;
+  lease.mine = mine;
+  log(mine ? "This window plays the music" : "Another VanaSync window plays the music");
+  if (!mine) {
+    music.stop();
+    ambience.stop();
+  }
+  $("standby").hidden = mine;
+  document.body.classList.toggle("standby", !mine);
+  lastOwn = null;
+  lastBattle = null;
+  hudSent = "";
+  reconcile();
 }
 
 // (0.6.0, J's Battle Synchronization fix) whether a fight starting now would get VanaSync's battle music (Game Sync,
@@ -432,7 +484,7 @@ function owning() {
 // game's own battle music the moment a fight starts, before the first reply that says VanaSync plays; it gives the
 // music back by itself when no such reply comes.
 function replacesBattle() {
-  if (!live || !enabled || emergency || prefs.mode !== "Resonance") return false;
+  if (lease.mine !== true || !live || !enabled || emergency || prefs.mode !== "Resonance") return false;
   if (!(prefs.listen === "game" || (prefs.listen === "playlist" && prefs.interrupt && !prefs.paused)
       || (prefs.listen === "radio" && prefs.radioInterrupt && !radioState.paused))) return false;
   const id = profileTrack(prefs, plan().kind, { defaults, library, zone: game.game.zone, visit: game.visit, seed: hybridSeed });
@@ -441,6 +493,7 @@ function replacesBattle() {
 
 let lastBattle = null;
 async function reportOwner() {
+  if (lease.mine !== true) return;            // (0.7.0) a silent window never touches the game's music
   const own = live && owning();
   const battle = replacesBattle();
   if (own === lastOwn && !own && battle === lastBattle) return;
@@ -448,7 +501,7 @@ async function reportOwner() {
   lastBattle = battle;
   try {
     await fetch("/api/owner", { method: "POST", headers: { "X-VanaSync": "1",
-      "Content-Type": "application/json" }, body: JSON.stringify({ own, battle }) });
+      "Content-Type": "application/json" }, body: JSON.stringify({ own, battle, page: pageId }) });
   } catch {
     lastOwn = null;
   }
@@ -460,7 +513,7 @@ async function pollGame() {
   if (livePolling || disposed) return;
   livePolling = true;
   try {
-    const response = await fetch("/api/game");
+    const response = await fetch("/api/game?page=" + pageId);
     const data = response.ok ? await response.json() : { live: false };
     if (data.live !== live) {
       live = data.live === true;
@@ -1441,7 +1494,8 @@ document.addEventListener("toggle", event => {
 // The player is the only authority: it tells the host what plays (mode, track, paused, context) and the host passes
 // it to the add-on with each reply. The icon's requests come back the other way and are checked here like any click.
 const hudBoxes = [["hud-show", "show"], ["hud-badge", "badge"], ["hud-glow", "glow"], ["hud-cutscene", "hideInCutscene"],
-  ["hud-lock", "strictLock"], ["hud-toast", "toast"], ["hud-artist", "artist"], ["hud-combat", "quietInCombat"]];
+  ["hud-lock", "strictLock"], ["hud-toast", "toast"], ["hud-artist", "artist"], ["hud-combat", "quietInCombat"],
+  ["hud-recover", "autoRecover"]];
 let hudSent = "";
 let hudSentAt = 0;
 let hudTrack = 0;
@@ -1472,7 +1526,21 @@ function hudSource(id) {
   return set ? set.name : "";
 }
 
+// (0.7.0) what really plays, from the track that plays (never from the last game event): an unbroken playlist stays
+// "Playlist" while you ride or fight
+function hudPlay() {
+  if (!selected || !playingCredit() || isPaused()) return "";
+  const channel = selected.channel;
+  if (channel === "album") return prefs.listen === "radio" ? "Radio" : "Playlist";
+  if (channel === "radio") return "Radio";
+  if (channel === "battle") return "Battle";
+  if (channel === "activity")
+    return selected.key.endsWith("fishing") ? "Fishing" : selected.key.endsWith("mount") ? "Mount" : "Venture";
+  return "Zone";
+}
+
 async function reportHud() {
+  if (lease.mine !== true) return;            // (0.7.0) only the window that plays speaks for the in-game icon
   const playing = playingCredit();
   const own = { playlist: "album", radio: "radio" }[prefs.listen];
   const paused = !playing && isPaused() && lastPlayed?.channel === own && catalog[lastPlayed.id]
@@ -1490,7 +1558,7 @@ async function reportHud() {
     volume: Math.round((prefs.volume[channel] ?? 0) * 100), settings: prefs.hud,
     // (0.6.0) the icon's look, the sound profile (shown in its hover text) and NOX's remarks
     skin: hudSkin(prefs), profile: prefs.profile === "forever" ? "" : PROFILE_NAMES[prefs.profile] ?? "",
-    jokes: prefs.jokes };
+    jokes: prefs.jokes, play: hudPlay(), page: pageId };
   const text = JSON.stringify(report);
   const now = performance.now();
   if (text === hudSent && now - hudSentAt < 1000) return;
@@ -1919,6 +1987,8 @@ $("report").onclick = () => {
 window.addEventListener("resize", place);
 const catalogTimer = setInterval(refreshCatalog, 1500);
 const gameTimer = setInterval(pollGame, 250);
+const leaseTimer = setInterval(claim, 1000);   // (0.7.0)
+$("play-here").onclick = () => claim(true);
 const positionTimer = setInterval(() => {
   const earlier = prefs.position;
   checkpoint();
@@ -1929,6 +1999,16 @@ window.addEventListener("pagehide", () => {
   checkpoint();
   save();
   disposed = true;
+  // (0.7.0) goodbye: this window lets go of the music, and the launcher knows it was closed on purpose (a crash never
+  // says this, so the launcher only opens the window again after a crash)
+  try {
+    fetch("/api/bye", { method: "POST", keepalive: true, headers: { "X-VanaSync": "1",
+      "Content-Type": "application/json" }, body: JSON.stringify({ page: pageId, reason: "close" }) });
+  } catch {
+    // nothing to tell
+  }
+  clearInterval(leaseTimer);
+  clearTimeout(leaseWait);
   clearInterval(catalogTimer);
   clearInterval(positionTimer);
   clearInterval(gameTimer);
@@ -1947,5 +2027,6 @@ renderLibrary();
 renderSettings();
 renderAssignments();
 refreshCatalog();
+claim();
 pollGame();
 reconcile();

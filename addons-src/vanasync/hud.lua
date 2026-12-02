@@ -64,6 +64,10 @@ H.cfg = { x = nil, y = nil, scale = 1, hidden = false, reset = 0 }
 H.who = nil
 H.toast = nil
 H.lastTrack = nil
+H.lastKey = nil        -- (0.7.0) the track and what plays, as last announced
+H.noteDue = nil        -- (0.7.0) when the waiting Now Playing note may show (the music has settled)
+H.zonedAt = nil        -- (0.7.0) a zone-in the note has not looked at yet
+H.SETTLE = 1.2         -- (0.7.0) seconds without a change before a note shows: one note for zone + track together
 H.drag = nil
 H.menuOpen = false
 H.vol = { 0 }
@@ -384,18 +388,50 @@ function H.build(s, live, connected)
     return v
 end
 
--- a Now Playing note when the track really changed; never a queue of old ones
-function H.noteTrack(now)
+-- (0.7.0, J's Single Playback & Notifications handoff) what really plays, for the note: the player's own word
+-- ("play") when it sends one, else worked out the 0.6.0 way
+local PLAY_FROM_CONTEXT = { battle = 'Battle', fishing = 'Fishing', mount = 'Mount', venture = 'Venture' }
+function H.playName(s)
+    if s.play and s.play ~= '' then return s.play end
+    if s.mode == 'sync' then return PLAY_FROM_CONTEXT[s.context] or 'Zone' end
+    if s.mode == 'playlist' then return 'Playlist' end
+    if s.mode == 'radio' then return 'Radio' end
+    return s.label or ''
+end
+
+-- (0.7.0) the vanasync add-on calls this on every zone-in: a note follows once the music has settled
+function H.zoneIn(now)
+    H.zonedAt = now
+end
+
+-- a Now Playing note when the track or what plays really changed, or after a zone-in; never a queue of old ones.
+-- (0.7.0) A change starts a short wait (SETTLE); another change in the meantime starts it again, so zoning into a
+-- new track gives one note with the settled state. Nothing while paused, stopped or loading.
+function H.noteTrack(now, inWorld)
     local s = H.state
     if not s or s.page == false or now - H.replyAt >= H.REPLY_FRESH then return end
-    if s.track == H.lastTrack then return end
-    local first = H.lastTrack == nil
-    H.lastTrack = s.track
-    if first or not s.playing or s.title == '' or not (s.set and s.set.toast) then return end
+    local key = tostring(s.track) .. '|' .. H.playName(s)
+    if H.lastKey == nil then            -- the first report after loading: nothing to announce
+        H.lastKey, H.lastTrack, H.zonedAt = key, s.track, nil
+        return
+    end
+    if key ~= H.lastKey then
+        H.lastKey, H.lastTrack = key, s.track
+        H.noteDue = now + H.SETTLE
+    end
+    if H.zonedAt then
+        H.zonedAt = nil
+        H.noteDue = now + H.SETTLE
+    end
+    if not H.noteDue then return end
+    if inWorld == false then H.noteDue = now + H.SETTLE; return end   -- still zoning: wait until in the new area
+    if now < H.noteDue then return end
+    H.noteDue = nil
+    if not s.playing or s.paused or s.title == '' or not (s.set and s.set.toast) then return end
     if s.set.quietInCombat and s.combat then return end
     local text = s.title
     if s.artist ~= '' and s.set.artist then text = text .. ' — ' .. s.artist end
-    H.toast = { text = text, mode = s.label or '', untilAt = now + (tonumber(s.set.toastSeconds) or 4) }
+    H.toast = { text = text, mode = H.playName(s), untilAt = now + (tonumber(s.set.toastSeconds) or 4) }
 end
 
 -------------------------------------------------------------------------------- drawing
@@ -567,7 +603,7 @@ function H.draw(now, status, inWorld)
         H.cfg = { x = nil, y = nil, scale = 1, hidden = false, reset = set.reset }
         H.save()
     end
-    H.noteTrack(now)
+    H.noteTrack(now, inWorld)
     if not inWorld or H.cfg.hidden or status == 4 then H.card, H.hoverAt = nil, nil end
     if not inWorld or H.cfg.hidden then return end
     if s and s.page ~= false and set.show == false then return end

@@ -1363,8 +1363,19 @@ def check_era_dats(kit, ffxi_dir, log=print):
     never installed or were removed on purpose (no dat-backup). Returns the messages."""
     import filecmp, json
     era_dir, backup = os.path.join(kit, "Era-DATs"), os.path.join(kit, "dat-backup")
-    if not ffxi_dir or not os.path.isdir(backup) or not os.path.isdir(os.path.join(ffxi_dir, "ROM")):
+    if not ffxi_dir or not os.path.isdir(os.path.join(ffxi_dir, "ROM")):
         return []
+    if not os.path.isdir(backup):
+        # (2026-12-01, Velderen: modern monster names in Crawlers' Nest) the era files were never put into the game
+        # (setup could not, or an older setup let them be skipped): put them in now. Not when they were taken out on
+        # purpose: restore-original-dats.ps1 leaves a dat-backup-restored-<time> folder.
+        restored = any(name.startswith("dat-backup-restored-") for name in os.listdir(kit))
+        if restored or not _era_files(era_dir):
+            return []
+        log("Era-DATs: not in the game yet (monster and place names would be the modern ones) - putting them in.")
+        messages = list(install_era_dats(kit, ffxi_dir, era_dir=era_dir, log=log))
+        record_era_state(kit, ffxi_dir)
+        return messages
     messages = []
     if undo_retail_names(kit, ffxi_dir, log=messages.append):
         record_era_state(kit, ffxi_dir)

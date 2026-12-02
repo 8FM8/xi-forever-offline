@@ -488,3 +488,7 @@ header { position: relative; }
 }
 @keyframes vs-spin { to { transform: rotate(360deg); } }
 @keyframes vs-eq { from { height: 3px; } to { height: 9px; } }
+
+/* (0.7.0, J's Single Playback handoff) shown in a window that is not playing because another one is */
+.standby { margin: 6px 0; padding: 6px 8px; border-radius: 6px; background: rgba(255, 196, 0, 0.12); }
+.standby button { margin-left: 6px; }

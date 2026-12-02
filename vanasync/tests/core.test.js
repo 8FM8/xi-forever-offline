@@ -332,7 +332,7 @@ test("new settings arrive with safe defaults and older settings keep everything"
   assert.equal(old.theme, "musicbox");   // (0.6.0) the old default blue becomes Music Box
   assert.equal(old.fitWindow, true);
   assert.deepEqual(old.hud, { show: true, badge: true, glow: false, toast: false, toastSeconds: 4, artist: true,
-    quietInCombat: true, hideInCutscene: true, strictLock: false, reset: 0, skin: "auto" });
+    quietInCombat: true, hideInCutscene: true, strictLock: false, autoRecover: true, reset: 0, skin: "auto" });
   assert.equal(old.mode, "Resonance");
   assert.equal(old.volume.battle, 0.5);
   assert.equal(old.listen, "radio");
@@ -487,4 +487,10 @@ test("battle: add-on 0.6.0's battle signal decides; an older add-on's engaged wo
   const old = new CombatState();
   old.update({ ...old.game, engaged: true }, 0);
   assert.equal(old.phase(0, 5), "combat");
+});
+
+test("(0.7.0) restarting by itself is on unless switched off, and a saved choice is kept", () => {
+  assert.equal(hudSettings({}).autoRecover, true);
+  assert.equal(hudSettings({ autoRecover: false }).autoRecover, false);
+  assert.equal(settings({ hud: { autoRecover: false } }).hud.autoRecover, false);
 });

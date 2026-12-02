@@ -53,7 +53,7 @@
 
 addon.name    = 'vanasync'
 addon.author  = 'XI: Forever Offline (VanaSync by JØ × NOX)'
-addon.version = '0.6.0'
+addon.version = '0.7.0'
 addon.desc    = 'Plays VanaSync battle music and hands the game music back when it stops.'
 addon.link    = 'https://xiforever.com'
 
@@ -108,6 +108,20 @@ local ask_open = 0         -- snapshots left that still carry the request
 
 local function msg(text)
     print(('\30\81[VanaSync]\30\01 %s'):format(text))
+end
+
+-- (0.7.0, J's Long-Session Stability handoff) the launcher's watch over the player window says what it did, once each
+local note_seen = nil
+local NOTES = {
+    recovered = 'The player window stopped unexpectedly and was opened again. Your music carries on.',
+    failed = 'The player window kept stopping and was not opened again (three tries). The game\'s own music is back. '
+        .. 'Click the VanaSync icon or type /vanasync open to start it again.',
+}
+local function take_note(data)
+    local first = note_seen == nil          -- the first reply after loading: an older line is not news
+    local number, kind = data:match('"note":%[(%d+),"(%a+)"%]')
+    if number and not first and number ~= note_seen and NOTES[kind] then msg(NOTES[kind]) end
+    note_seen = number or note_seen or false
 end
 
 -- 0x060 GP_SERV_COMMAND_MUSICVOLUME: header (id 9 bits | size 7 bits, sync), time, volume.
@@ -300,6 +314,7 @@ ashita.events.register('d3d_present', 'vanasync_tick', function()
         last_reply = now
         own = data:find('"own":%s*true') ~= nil
         replaces = data:find('"battle":%s*true') ~= nil       -- (0.6.0)
+        if note_seen == nil or data:find('"note"', 1, true) then take_note(data) end   -- (0.7.0)
         if hud then pcall(hud.onReply, data, now) end
     end
 
@@ -363,6 +378,7 @@ ashita.events.register('packet_in', 'vanasync_zone', function(e)
         local data = e.data
         local state = type(data) == 'string' and #data > 0x80 and data:byte(0x80 + 1) or nil
         mog = state == 1 or state == 5
+        if hud then pcall(hud.zoneIn, socket.gettime()) end     -- (0.7.0) a Now Playing note once the music settles
         if settings.debug then msg(('zone-in: Mog House %s'):format(mog and 'yes' or 'no')) end
     end
 end)

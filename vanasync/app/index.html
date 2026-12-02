@@ -57,6 +57,7 @@
       <div id="progress" hidden><span id="progress-bar"></span></div>
       <p id="reason" hidden><button type="button" id="reason-text" class="reason" aria-describedby="reason-help"></button><button type="button" class="help" id="reason-help" data-help="reason" aria-label="About this line">?</button></p>
       <p id="transport-status"></p>
+      <p id="standby" class="standby" hidden>Another VanaSync window is playing. <button type="button" id="play-here" class="primary">Play here</button></p>
       <p id="connection"><span id="connection-dot" aria-hidden="true"></span><span id="connection-text"></span></p>
       <div class="row display-actions">
         <button type="button" id="enable" class="primary">Start music</button>
@@ -230,6 +231,7 @@
             <label>Note shows for (seconds)<input type="number" id="hud-seconds" min="2" max="10" step="1"></label>
             <label class="check"><input type="checkbox" id="hud-artist"> Show the artist</label>
             <label class="check"><input type="checkbox" id="hud-combat"> No note during a fight</label>
+            <label class="check wide"><input type="checkbox" id="hud-recover"> Open the player again by itself if it stops unexpectedly <button type="button" class="help" data-help="recover" aria-label="About restarting by itself">?</button></label>
           </div>
         </details>
         <details id="assign-section">

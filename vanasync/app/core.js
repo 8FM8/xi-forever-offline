@@ -178,6 +178,7 @@ export function hudSettings(raw = {}) {
     quietInCombat: raw.quietInCombat !== false,   // no note during a fight
     hideInCutscene: raw.hideInCutscene !== false, // the icon steps aside in cutscenes
     strictLock: raw.strictLock === true,          // Shift no longer moves or sizes the icon
+    autoRecover: raw.autoRecover !== false,       // (0.7.0) the launcher opens the player again after a crash (on)
     skin: ["musicbox", "crystal", "nox", "vsr"].includes(raw.skin) ? raw.skin : "auto",   // (0.6.0) follows the window
     reset: Math.floor(number(raw.reset, 0, 0, 1e6))   // raised by "Reset position and size"
   };
