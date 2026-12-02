@@ -322,7 +322,7 @@ class LauncherTests(unittest.TestCase):
         vs.PORT, vs.GAME_PORT = free_port(socket.SOCK_STREAM), free_port(socket.SOCK_DGRAM)
         self.opened = []
         self.real_open = vs.Player.open_window
-        vs.Player.open_window = lambda player: self.opened.append(player)
+        vs.Player.open_window = lambda player, recover=False, check=True: self.opened.append(player)
         os.environ["LOCALAPPDATA"] = self.tmp.name
         self.state, self.logs = {}, []
 

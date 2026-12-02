@@ -138,6 +138,32 @@ local function audio_one(l, r)
 end
 local function poll() end
 
+-- (1.8e, Ewitt's crash: exception E24C4A02 at "run 1 frames") a Lua error inside a callback the core calls can not
+-- unwind back through the core's own frames on 32-bit Windows: the game process dies. Every callback now runs
+-- protected; the first error is kept (M.callback_error) and the callback gives the core a harmless answer instead.
+local function safe(name, f, default)
+    return function(...)
+        local ok, r = pcall(f, ...)
+        if ok then return r end
+        if not st.cb_error then st.cb_error = name .. ': ' .. tostring(r) end
+        st.cb_errors = (st.cb_errors or 0) + 1
+        if type(default) == 'function' then return default(...) end
+        return default
+    end
+end
+env          = safe('env', env, false)
+video        = safe('video', video, nil)
+input_state  = safe('input', input_state, 0)
+audio_batch  = safe('audio', audio_batch, function(_, frames) return frames end)
+audio_one    = safe('audio1', audio_one, nil)
+
+--- The first error a callback had since the last call (and how many there were), or nil.
+function M.callback_error()
+    local e, n = st.cb_error, st.cb_errors
+    st.cb_error, st.cb_errors = nil, nil
+    return e, n
+end
+
 -- Core calls that may call back into Lua must not be JIT-compiled.
 local function c_run(n) for i = 1, n do core.retro_run() end end
 local function c_load(info) return core.retro_load_game(info) end

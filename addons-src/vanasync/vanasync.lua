@@ -53,7 +53,7 @@
 
 addon.name    = 'vanasync'
 addon.author  = 'XI: Forever Offline (VanaSync by JØ × NOX)'
-addon.version = '0.7.0'
+addon.version = '0.7.1'
 addon.desc    = 'Plays VanaSync battle music and hands the game music back when it stops.'
 addon.link    = 'https://xiforever.com'
 
@@ -211,6 +211,17 @@ local function party_threat(party, ids)
     return false
 end
 
+-- (0.7.1, Zaltyz525: "the regular battle theme plays until I land a first hit") a monster is only claimed once the first
+-- hit lands, so a fight you start had no threat until then, while the game puts its own battle theme on as soon as you
+-- draw. The living monster you are drawn on now counts as a threat at once.
+local function drawn_on_monster(player)
+    local idx = player and tonumber(player.TargetIndex) or 0
+    if idx <= 0 or idx >= MONSTERS then return false end
+    local ent = AshitaCore:GetMemoryManager():GetEntity()
+    local flags = ent:GetSpawnFlags(idx)
+    return flags ~= nil and bit.band(flags, 0x10) ~= 0 and (ent:GetHPPercent(idx) or 0) > 0
+end
+
 local function in_battle(drawn, threat, status, now)
     if status == 2 or status == 3 then          -- dead (a wipe too): over at once
         battle_on, threat_gone = false, nil
@@ -250,6 +261,10 @@ local function snapshot()
         threat_now, threat_at = okThreat and found == true, now
     end
     local threat = threat_now
+    if not threat and status == 1 then
+        local okDrawn, onMonster = pcall(drawn_on_monster, player)
+        threat = okDrawn and onMonster == true
+    end
     return {
         v = 1,
         engaged = status == 1,

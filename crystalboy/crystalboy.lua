@@ -1,6 +1,6 @@
 addon.name    = 'crystalboy'
 addon.author  = 'XI: Forever Offline'
-addon.version = '1.8d'
+addon.version = '1.8e'
 addon.desc    = 'Crystal Boy: play your Game Boy cartridges inside FFXI.'
 addon.link    = ''
 
@@ -452,6 +452,14 @@ local function tick()
     trace.log('run ' .. n .. ' frames', 'run', 40); trace.step('run ' .. n .. ' frames')
     retro.run(n)
     trace.log('run done', 'rundone', 40); trace.step('run done')
+    local cb_err, cb_n = retro.callback_error()
+    if cb_err then
+        trace.log('callback error x' .. tostring(cb_n) .. ': ' .. cb_err)
+        if not G.cb_error_said then
+            G.cb_error_said = true
+            say('Crystal Boy caught an error that used to crash the game (written to trace.txt): ' .. cb_err)
+        end
+    end
     -- (1.5) sound: what the core produced in these frames goes to the sound device. Not while fast forwarding (it would
     -- only be noise), and never allowed to break the game: any failure switches the sound off for this session.
     local samples, frames = retro.audio_take()

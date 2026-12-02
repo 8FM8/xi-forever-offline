@@ -52,7 +52,7 @@ class WatchTest(unittest.TestCase):
         self.opened = []
         self.real_open = vs.Player.open_window
 
-        def fake_open(player, recover=False):
+        def fake_open(player, recover=False, check=True):
             player.window = Window()
             player.launched_at = self.now
             self.opened.append(recover)
@@ -174,6 +174,42 @@ class WatchTest(unittest.TestCase):
         self.player.server.lease.claim("page-oldwindow")
         self.player.reopen()                              # our old window was closed by force: no goodbye from it
         self.assertEqual(self.player.server.lease.claim("page-newwindow")["mine"], True)
+
+    def test_a_window_handed_to_a_running_browser_is_not_a_crash(self):
+        # (Ricc: opening 4 times) the launch process ends with 0 at once; the window plays on in the running browser
+        self.player.window.code = 0
+        self.watch(1.0, page=False)                       # its page has not asked yet: wait
+        self.assertIsNone(self.player.next_try)
+        self.watch(3.0)                                   # it asks: handed over, not a crash
+        self.assertIsNone(self.player.window)
+        for _ in range(20):
+            self.watch(10.0)
+        self.assertEqual(self.opened, [False])            # one window, never opened again
+        self.assertTrue(any("already open" in line for line in self.logs))
+
+    def test_code_0_and_no_page_ever_still_counts(self):
+        self.player.window.code = 0
+        self.watch(vs.Player.FIRST_LOAD + 1, page=False)
+        self.assertIsNotNone(self.player.next_try)
+
+    def test_a_window_already_open_is_used_not_doubled(self):
+        # (JØ's Single Player Window hotfix) the real open_window, with a VanaSync window already on the screen
+        started = []
+        saved = vs.find_player_windows, vs.find_edge, vs.subprocess.Popen
+        vs.find_player_windows = lambda user32=None: [4242]
+        vs.find_edge = lambda: "msedge.exe"
+        vs.subprocess.Popen = lambda *a, **k: started.append(a) or Window()
+        try:
+            self.real_open(self.player)
+            self.assertEqual(started, [])
+            self.assertIsNone(self.player.window)
+            self.real_open(self.player, recover=True)
+            self.assertEqual(started, [])
+            vs.find_player_windows = lambda user32=None: []
+            self.real_open(self.player)
+            self.assertEqual(len(started), 1)
+        finally:
+            vs.find_player_windows, vs.find_edge, vs.subprocess.Popen = saved
 
     def test_a_reload_is_not_a_close(self):
         self.watch()

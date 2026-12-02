@@ -164,7 +164,20 @@ class Player:
         if open_window:
             self.open_window()
 
-    def open_window(self, recover=False):
+    def open_window(self, recover=False, check=True):
+        # (2026-12-01, Ricc's four windows; JØ's Single Player Window hotfix) one player window per session: when a
+        # VanaSync window is already open (left from an earlier session, or run by a browser that was already open), it
+        # is used as it is and no second one is started. Not brought to the front here: the game is starting.
+        if check:
+            try:
+                already = find_player_windows()
+            except Exception:
+                already = []
+            if already:
+                self.window = None
+                self.next_try, self.recovering = None, False
+                self.log("VanaSync: a player window is already open; it is used (no second one).")
+                return
         browser = find_edge()
         if browser:
             os.makedirs(self.data, exist_ok=True)
@@ -214,6 +227,8 @@ class Player:
                 if lease is not None:
                     lease.reset()       # (0.7.0) its page had no time to let go: the new window may play at once
             self.window = None
+            self.open_window(check=False)   # ours was just closed: it may still be listed for a moment
+            return
         elif find_edge() is None:
             age = self.server.game.page_age()
             if age is not None and age < self.PAGE_FRESH:
@@ -248,6 +263,10 @@ class Player:
             if game.closed_on_purpose():
                 self.closed_by_user = True
                 self.log("VanaSync: player window closed. The icon in the game or /vanasync open opens it again.")
+            elif code == 0 and self.launched_at is not None and game.page_since(self.launched_at):
+                self.handed_off(now)
+            elif code == 0 and self.launched_at is not None and now - self.launched_at < self.FIRST_LOAD:
+                pass      # (handed over, see handed_off) its page may not have asked yet: wait for it
             else:
                 self.trouble(f"the player window ended unexpectedly (code {code})", now)
             return
@@ -260,6 +279,16 @@ class Player:
                 self.trouble(f"the player page stopped answering ({int(age)} s)", now)
         elif now - self.launched_at > self.FIRST_LOAD:
             self.trouble("the player page did not load", now)
+
+    def handed_off(self, now):
+        """(2026-12-01, Ricc: "VanaSync opening 4 times") Edge (or Chrome) started with a profile that a running copy of
+        itself already uses (a player window left open, or the browser's background mode) hands the new window to that
+        copy and ends at once with code 0, while the window plays on. That was taken for a crash: opened again after 2,
+        10 and 30 s, four windows, and none of them could be closed from here. A process that ended with code 0 while its
+        page goes on asking is now that case: the window is left alone and not watched (it is not ours to close)."""
+        self.window = None
+        self.next_try, self.recovering = None, False
+        self.log("VanaSync: the player window is run by a browser that was already open; it is not watched this session.")
 
     def trouble(self, problem, now):
         game = self.server.game

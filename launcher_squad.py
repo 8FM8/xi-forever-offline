@@ -409,6 +409,36 @@ def set_equip(conn, mate_id, job, slot, item_id):
         _run(conn, "DELETE FROM squad_equip WHERE squad_id = ? AND job = ? AND slot = ?", (mate_id, job, slot))
     else:
         _run(conn, "REPLACE INTO squad_equip (squad_id, job, slot, itemid) VALUES (?, ?, ?, ?)", (mate_id, job, slot, item_id))
+    lock_if_auto_equip(conn, mate_id, job, slot)
+
+
+def gear_lock_var(mate_id, job):
+    return "SQUAD_GLOCK_%d_%d" % (int(mate_id), int(job))
+
+
+def lock_if_auto_equip(conn, mate_id, job, slot):
+    """(2026-12-01, Hasuko: gear changed here was gone when the mate came back from a venture) with Auto-equip on, the
+    server picks a mate's gear again at its next call, so a piece chosen here (or a slot emptied here) was replaced. The
+    game itself locks such a slot (squad.lua squadGearLockSet: SQUAD_GLOCK_<mate>_<job>, bit n = equip slot n), and so
+    does this now. Returns True when the slot was locked here."""
+    try:
+        rows = _all(conn, "SELECT charid FROM squad_mate WHERE id = ?", (mate_id,))
+        if not rows:
+            return False
+        charid = int(rows[0][0])
+        auto = _all(conn, "SELECT value FROM char_vars WHERE charid = ? AND varname = 'SQUAD_AUTOEQUIP'", (charid,))
+        if not auto or int(auto[0][0]) != 1:
+            return False
+        name = gear_lock_var(mate_id, job)
+        have = _all(conn, "SELECT value FROM char_vars WHERE charid = ? AND varname = ?", (charid, name))
+        mask = int(have[0][0]) if have else 0
+        bit = 1 << int(slot)
+        if mask & bit:
+            return False
+        _run(conn, "REPLACE INTO char_vars (charid, varname, value) VALUES (?, ?, ?)", (charid, name, mask | bit))
+        return True
+    except Exception:
+        return False   # the gear itself is saved either way
 
 
 def unlocked_count(conn, charid):
