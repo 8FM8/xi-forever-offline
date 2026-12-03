@@ -37,6 +37,16 @@ TOAU_WEAPON_IDS = frozenset({
     18848, 18849,  # Brass Jadagna, +1
 })
 
+# (2026-12-03, Hurami: automaton parts out of era) attachments whose item numbers sit under other_max_id but that came
+# after the era. Left out while the launcher's "Out of era items" switch is off. The later ones (9032 and up) are
+# already above other_max_id.
+LATER_AUTOMATON_IDS = frozenset({
+    2413, 2414,  # Coiler, Steam Jacket (Ob, June 2008)
+    2415, 2416,  # Turbo Charger II, Vivi-Valve II (2014)
+    3307, 3308, 3309, 3311,  # Heat Capacitor, Power Cooler, Barrage Turbine, Galvanizer (May 2011)
+    3310, 3312, 3313, 3314,  # Barrier Module II, Percolator, Vivi-Valve, Disruptor (July 2011)
+})
+
 DEFAULTS = {
     "seller_name": "AHBot",
     "cycle_seconds": 60,
@@ -292,6 +302,8 @@ def in_era(itemid, equipment, level, ilevel, su_level, era):
         return False
     if itemid in era["allow_ids"]:
         return True
+    if itemid in LATER_AUTOMATON_IDS and not era.get("stock_all_visible", True):
+        return False
     if equipment:
         # Gear the era does not have (above the cap, item-level gear) is hidden from the menus as well, so it is
         # never stocked even with stock_all_visible on.
