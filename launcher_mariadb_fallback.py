@@ -110,8 +110,13 @@ def init_and_start(setup, mdb, keys, kit, fetch, log=print, run=subprocess.run, 
         started.append(proc)
         return proc
 
+    # (2026-12-03) a caller's own stand-in for subprocess.run with the real Popen (the setup tests) is used as it is: the
+    # timed run would start real programs, and on the Linux test machine (Windows paths) Popen refuses creationflags.
+    # That failed the v0.4.9 Linux release build, so v0.4.9 has no Linux download.
+    standin = run is not subprocess.run and popen is subprocess.Popen
+    init_run = run if standin else timed_run(timeout, popen=popen, kill=kill, log=log)
     try:
-        log(setup.init_mariadb(mdb, keys["root"], keys["port"], run=timed_run(timeout, popen=popen, kill=kill, log=log)))
+        log(setup.init_mariadb(mdb, keys["root"], keys["port"], run=init_run))
         return setup.start_mariadb(mdb, keys["port"], popen=keep_popen)
     except (Froze, RuntimeError) as problem:
         if isinstance(problem, RuntimeError) and not isinstance(problem, Froze) and "did not start" not in str(problem):

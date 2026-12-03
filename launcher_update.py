@@ -52,12 +52,19 @@ def installed_version(folder):
         return None
 
 
-def newest_release(repo, test_builds, fetch):
-    """The newest published release (pre-releases only when test_builds), or None."""
+def newest_release(repo, test_builds, fetch, pattern=None):
+    """The newest published release (pre-releases only when test_builds), or None. With `pattern` (this platform's
+    download), the newest release that has that download: (2026-12-03, jaedrix, Dexee, Zariyah) v0.4.9 shipped with
+    no Linux files, and Linux players on older versions were told "no download yet" instead of getting v0.4.8. When no
+    release has it, the newest one is returned as before (so the message still says why)."""
     import launcher_thirdparty as tp
     releases = json.loads(fetch(tp.API + repo + "/releases?per_page=30"))
     usable = [r for r in releases if not r.get("draft") and (test_builds or not r.get("prerelease"))]
     usable.sort(key=lambda r: version_key(r.get("tag_name")), reverse=True)
+    if pattern:
+        having = [r for r in usable if any(re.search(pattern, a.get("name", "")) for a in r.get("assets", []) or [])]
+        if having:
+            return having[0]
     return usable[0] if usable else None
 
 
@@ -66,7 +73,7 @@ def check(kit, server, test_builds, fetch):
     out = {}
     for key, repo, folder in (("kit", KIT_REPO, kit), ("server", SERVER_REPO, server)):
         have = installed_version(folder) if folder else None
-        release = newest_release(repo, test_builds, fetch)
+        release = newest_release(repo, test_builds, fetch, KIT_ASSET if key == "kit" else SERVER_ASSET)
         tag = release.get("tag_name") if release else None
         # (2026-11-23, Ryan: "Launcher: you have ?" after an update stopped halfway, and Update now did nothing) a players'
         # launcher (the built program) with no VERSION.txt is a copy that lost it: the newest one is offered. A copy

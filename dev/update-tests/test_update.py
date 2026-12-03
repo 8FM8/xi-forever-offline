@@ -57,6 +57,18 @@ class UpdateTests(unittest.TestCase):
         self.assertIsNone(r["server"]["newest"])
         self.assertEqual(up.check(self.kit, None, True, fetch)["kit"]["newest"], "v0.2.0")
 
+    def test_newest_release_with_this_platforms_download(self):
+        # (2026-12-03) v0.4.9 shipped without its Linux files: Linux is offered the newest release that has them
+        lin, win = "xi-forever-offline-v0.4.8-linux-x64.tar.gz", "xi-forever-offline-v0.4.9-win64.zip"
+        fetch = self.releases({up.KIT_REPO: [("v0.4.9", False, {win: b"w"}),
+                                             ("v0.4.8", False, {lin: b"l", "xi-forever-offline-v0.4.8-win64.zip": b"w"})]})
+        linux = r"^xi-forever-offline-v.+-linux-x64\.tar\.gz$"
+        windows = r"^xi-forever-offline-v.+-win64\.zip$"
+        self.assertEqual(up.newest_release(up.KIT_REPO, False, fetch, linux)["tag_name"], "v0.4.8")
+        self.assertEqual(up.newest_release(up.KIT_REPO, False, fetch, windows)["tag_name"], "v0.4.9")
+        self.assertEqual(up.newest_release(up.KIT_REPO, False, fetch)["tag_name"], "v0.4.9")
+        self.assertEqual(up.newest_release(up.KIT_REPO, False, fetch, r"^nothing$")["tag_name"], "v0.4.9")
+
     def test_kit_update_keeps_personal_files_and_checks_sum(self):
         for name, data in (("config.json", "mine"), ("launcher_core.py", "old"), ("rates.json", "my rates")):
             open(os.path.join(self.kit, name), "w").write(data)
