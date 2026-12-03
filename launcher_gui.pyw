@@ -2556,6 +2556,13 @@ class GraphicsTab(tk.Frame):
         tk.Label(self, text="Not listed yet: Map Compression, Maintain Aspect Ratio, 3D LCD Mode and Environment. "
                             "I have not confirmed which values control those, so they are left alone.",
                  bg=BG, fg=DIM, wraplength=480, justify="left", font=(UI_FONT, 8)).pack(anchor="w", padx=10, pady=(4, 0))
+        self.second_row = None                 # (2026-12-03, Hasuko) the dualbox window's own size and mode (launcher_second_window.py)
+        try:
+            import launcher_second_window
+            self.second_row = launcher_second_window.make_row(self, core, {"bg": BG, "fg": FG, "dim": DIM, "panel": PANEL, "font": UI_FONT})
+            self.second_row.pack(fill="x", padx=10, pady=(10, 0))
+        except Exception:
+            pass
         self.check()
 
     def open_pad_config(self):
@@ -5711,6 +5718,11 @@ class App(tk.Tk):
         try:                                    # (2026-11-25, Ricc) the add-ons ticked for the second window need Ashita's
             import setup_dualbox                # addons plugin in its script first; an older script never had it
             setup_dualbox.ensure_script(os.path.join(self.ashita, "scripts", "dualbox.txt"))
+        except Exception:
+            pass
+        try:                                    # (2026-12-03, Hasuko) OPTIONS > Graphics: a second-window size still being typed is saved first
+            import launcher_second_window
+            launcher_second_window.before_start(self)
         except Exception:
             pass
         self.ensure_second_account()
