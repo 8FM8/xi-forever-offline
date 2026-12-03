@@ -18,6 +18,8 @@
 # (2026-12-03) the Squad tab's Automaton page: a squad Puppetmaster's frame, head, attachments and maneuvers
 !/launcher_puppet.py
 !/launcher_puppet_gui.py
+# (2026-12-03) the Squad tab's Cipher look: a mate drawn as a story character of its own race (the list is the server's squad_ciphers.lua)
+!/launcher_cipher.py
 !/launcher_era_shift.py
 !/launcher_mariadb_fallback.py
 !/launcher_era_paths.py

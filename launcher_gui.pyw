@@ -42,6 +42,10 @@ try:
 except Exception:  # the Squad tab still works, without the Automaton page
     puppetgui = None
 try:
+    import launcher_cipher as cipher            # (2026-12-03) the Look page's Cipher look: a mate drawn as a story character
+except Exception:  # the Squad tab still works, without the Cipher row
+    cipher = None
+try:
     import launcher_coop_gui as coopgui
 except Exception:  # the launcher still works, without the Co-op page
     coopgui = None
@@ -1053,6 +1057,20 @@ class SquadTab(tk.Frame):
         # (2026-12-02) on every install: a Randomized mate says its look was rolled (empty otherwise on the dev PC)
         self.look_note = tk.Label(page, text="", bg=BG, fg=DIM, justify="left")
         self.look_note.pack(anchor="w", padx=10)
+        # (2026-12-03) a Cipher look: the mate drawn as a story character of its own race and gender (launcher_cipher.py;
+        # the rules and the list are the server's squad_ciphers.lua). A server without that file: no row.
+        self.cipher_looks, self.cipher_info = [], None
+        try:
+            self.cipher_looks = cipher.read_looks(self.cfg.get("server_dir", "")) if cipher else []
+        except Exception as problem:
+            print("squad tab: no Cipher row:", problem)
+        if self.cipher_looks:
+            f = self.row(page, "Cipher look")
+            self.cipher_box = ttk.Combobox(f, values=[cipher.NONE_LABEL], state="readonly", width=18)
+            self.cipher_box.pack(side="left")
+            tk.Button(f, text="Apply", command=self.apply_cipher, bg=PANEL, fg=FG, relief="flat", padx=8).pack(side="left", padx=6)
+            self.cipher_more = tk.Button(f, text="", command=self.show_cipher_locked, bg=PANEL, fg=FG, relief="flat", padx=8)
+            self.cipher_more.pack(side="left")
 
         f = self.row(page, "Main job")
         self.mjob_box = ttk.Combobox(f, values=sq.JOBS, state="readonly", width=8)
@@ -1469,6 +1487,7 @@ class SquadTab(tk.Frame):
             self.look_note.configure(text="Randomized: Fate rolled this look." if fate else
                                      "This look is set for good." if fixed else
                                      "Pick carefully: a look can be set only once.")
+        self.show_cipher()                      # (2026-12-03) the Cipher look it wears and can wear; never raises
         # Only offer jobs this character has unlocked (plus whatever the mate already has set)
         self.choices = sorted((self.unlocked | {m["mjob"], m["sjob"]}) - {0})
         # (2026-11-28, Hasuko, Billy) a Randomized character's random squad: the mate can only be the jobs Fate rolled
@@ -1720,6 +1739,40 @@ class SquadTab(tk.Frame):
             self.reload()
         if self.mate:
             self.guard(go)
+
+    def show_cipher(self):
+        """(2026-12-03) the Look page's Cipher row for the selected mate: the look it wears, the ones it can wear, and
+        how many of its race are still to find. Never raises: the rest of the page is filled whatever happens here."""
+        if not self.cipher_looks or not self.mate:
+            return
+        try:
+            info = cipher.choices(self.conn, self.charid(), self.mate, self.cipher_looks)
+            self.cipher_info = info
+            self.cipher_box.configure(values=[cipher.NONE_LABEL] + [look["name"] for look in info["wearable"]])
+            self.cipher_box.current(0 if info["current"] is None else info["wearable"].index(info["current"]) + 1)
+            left = len(info["locked"])
+            self.cipher_more.configure(text=f"{left} more to find..." if left else "All found", state="normal" if left else "disabled")
+        except Exception as problem:
+            self.cipher_info = None
+            self.cipher_box.configure(values=[cipher.NONE_LABEL])
+            self.cipher_box.current(0)
+            self.cipher_more.configure(text="not available", state="disabled")
+            print("squad tab: Cipher looks:", problem)
+
+    def apply_cipher(self):
+        def go():
+            info, i = self.cipher_info, self.cipher_box.current()
+            look = info["wearable"][i - 1] if (info and i > 0) else None
+            cipher.set_look(self.conn, self.charid(), self.mate, look["model"] if look else 0, self.cipher_looks)
+            self.show_cipher()
+            self.say(f"{self.mate['name']} looks like {look['name']} from the next call on." if look else
+                     f"{self.mate['name']} shows its own look from the next call on.")
+        if self.mate and self.cipher_looks:
+            self.guard(go)
+
+    def show_cipher_locked(self):
+        if self.cipher_info and self.cipher_info["locked"]:
+            messagebox.showinfo("Cipher looks", cipher.locked_text(self.cipher_info))
 
     def apply_jobs(self):
         if self.mate:

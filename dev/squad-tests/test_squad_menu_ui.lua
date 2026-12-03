@@ -2102,5 +2102,78 @@ do
     W.close()
 end
 
+-- ================================================================= 17. a Cipher look
+section('17. (1.54) Profile > Gear > Look: a Cipher look for the mate (cap cipher, the server\'s squad_ciphers.lua)')
+do
+    -- a sheet as squad.lua sends it, with the Cipher lines before "end"
+    local function sheet(W, slot, lines)
+        local function s(t) W.line('squadsheet:' .. t) end
+        s('slot|' .. slot)
+        s(string.format('hdr|Mate%d|WAR|75|MNK|37|tank|balanced|Hume F|15', slot))
+        for e = 0, 15 do s(string.format('eq|%d|slot|haste_belt|%d', e, 12000 + e)) end
+        for _, l in ipairs(lines or {}) do s(l) end
+        s('end')
+    end
+    local LION = { 'cipher|3011|Lion|1', 'cipheropt|3004|Ayame', 'cipheropt|3011|Lion', 'cipherlock|Mildaurion|finish the Promathia mission Flames in the Darkness',
+                   'cipherlock|Najelith|defeat the Experimental Lamia in Caedarva Mire (15%)', 'cipherlock|Nashmeira|finish the Aht Urhgan missions' }
+    local W = world({ cfg = 'theme=squad\nbutton_wide=true\n' })
+    W.command('/menu squad'); feed(W, { cap = 'reapply1,cipher' }); W.frame()
+    W.click('Gear##gear1'); sheet(W, 1, LION); W.frame()
+    check(not W.text('Cipher') and W.combos['##cipher1'] == nil, 'Equipment: no Cipher choice (it is a look)')
+    W.click('Look (lockstyle)##gvlook1')
+    check(W.text('Cipher') ~= nil and W.combos['##cipher1'] == 'Lion', 'Look: the Cipher choice shows what the mate wears (Lion)')
+    check(W.text('3 more to find') ~= nil and W.text('its own gear and lockstyle do not show') ~= nil, 'how many looks of its race are left, and that a Cipher look covers gear and lockstyle')
+    check(W.button('Lock current look##lsset1') ~= nil and #W.over == 0, 'the lockstyle buttons are still there, and nothing runs past the window\'s edge')
+    W.openCombo = '##cipher1'; W.frame()
+    check(table.concat(W.offered, ';'):find('None (own look)##cipher10;Ayame##cipher13004;Lion##cipher13011', 1, true) ~= nil,
+          'the list: None, then the looks the server says the mate can wear (' .. table.concat(W.offered, ';') .. ')')
+    local from = #W.sent + 1
+    W.pick = 'Ayame'; W.frame(); W.openCombo, W.pick = nil, nil
+    for _ = 1, 3 do W.frame(2.5) end   -- (the menu leaves a gap between its /say lines)
+    check(W.said('/say !squad cipher 1 3004', from) == 1, 'a pick sends !squad cipher <slot> <model>')
+    check(W.combos['##cipher1'] == 'Ayame' and W.text('Gear changed:') ~= nil and W.button('Apply##gearapply1') ~= nil, 'the choice shows at once, with "shows when called again" and Apply')
+    local e = { message = 'Mate1 now looks like Ayame. Dismiss and call them again to apply.', blocked = false }
+    W.handlers.text_in(e)
+    check(e.blocked == true, 'the server\'s answer stays out of the chat log')
+    e = { message = 'Mate1 cannot look like Zeid: that look is for Galka mates, and Mate1 is a Hume F.', blocked = false }
+    W.handlers.text_in(e); W.frame()
+    check(e.blocked == true and W.text('cannot look like Zeid') ~= nil, 'a refusal is shown in the Gear view instead')
+    from = #W.sent + 1
+    W.openCombo, W.pick = '##cipher1', 'None'; W.frame(); W.openCombo, W.pick = nil, nil
+    for _ = 1, 3 do W.frame(2.5) end   -- (the menu leaves a gap between its /say lines)
+    check(W.said('/say !squad cipher 1 off', from) == 1 and W.combos['##cipher1'] == 'None (own look)', 'None sends !squad cipher <slot> off')
+    e = { message = 'Mate1 shows its own look again. Dismiss and call them again to apply.', blocked = false }
+    W.handlers.text_in(e)
+    check(e.blocked == true, 'and that answer stays out of the chat log too')
+    for _ = 1, 8 do W.frame(2.5) end
+    e = { message = 'Mate1 now looks like Ayame. Dismiss and call them again to apply.', blocked = false }
+    W.handlers.text_in(e)
+    check(e.blocked == false, 'typed in chat later (no click in the menu), the answer is shown as usual')
+    check(W.colors == 0 and W.vars == 0 and W.begins == W.ends, 'the Look view pops what it pushes')
+    W.close()
+
+    -- nothing unlocked for its race; a server from before the engine; a server without the cap
+    W = world({ cfg = 'theme=squad\nbutton_wide=true\n' })
+    W.command('/menu squad'); feed(W, { cap = 'reapply1,cipher' }); W.frame()
+    W.click('Gear##gear2'); sheet(W, 2, { 'cipher|0|-|0', 'cipherlock|Zeid|finish the quest Blade of Darkness' }); W.frame()
+    W.click('Look (lockstyle)##gvlook2')
+    check(W.combos['##cipher2'] == 'None (own look)' and W.text('No Cipher look for a mate of this race is unlocked yet.') ~= nil and W.text('1 more to find') ~= nil,
+          'nothing unlocked for its race: None, and it says so')
+    check(W.text('server is older') ~= nil, 'a server that cannot draw it yet: said in the view')
+    W.close()
+    W = world({ cfg = 'theme=squad\nbutton_wide=true\n' })
+    W.command('/menu squad'); feed(W); W.frame()
+    W.click('Gear##gear1'); sheet(W, 1, LION); W.frame()
+    W.click('Look (lockstyle)##gvlook1')
+    check(W.combos['##cipher1'] == nil and W.button('Lock current look##lsset1') ~= nil, 'a server that does not offer it (no cap cipher): no Cipher choice')
+    W.close()
+    W = world({ cfg = 'theme=squad\nbutton_wide=true\n' })
+    W.command('/menu squad'); feed(W, { cap = 'reapply1,cipher' }); W.frame()
+    W.click('Gear##gear1'); feedSheet(W, 1); W.frame()
+    W.click('Look (lockstyle)##gvlook1')
+    check(W.combos['##cipher1'] == nil and W.button('Lock current look##lsset1') ~= nil and not has(table.concat(W.prints, ' '), 'hit a problem'), 'a sheet without Cipher lines: no Cipher choice, and no problem')
+    W.close()
+end
+
 io.write(string.format('\npassed %d, failed %d\n', passed, failed))
 os.exit(failed == 0 and 0 or 1)
