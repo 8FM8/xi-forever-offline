@@ -971,11 +971,13 @@ RATE_DEFAULTS.update({"squad_chat": True})   # squad mates answer in party chat 
 # Each world is a set of the switches above. Picking one only fills them in; any switch can still be changed by hand
 # (the Rates tab then shows "Custom").
 WORLDS = {
-    "quiet": ("Quiet world", "No town crowds or bot players. Squad mates use their scripted lines. Nothing uses the AI."),
+    "quiet": ("Quiet world", "No town crowds or bot players. Squad mates use their built-in lines, and nothing uses the "
+                             "AI. Best for slower PCs."),
     "living": ("Living world", "Town crowds, parties in the field, bot players who level, craft and chat with "
-                               "ready-made lines, and a stocked auction house. No AI download."),
+                               "built-in lines, and a stocked auction house. No AI download."),
     "living_ai": ("Living world + AI chat", "The living world, plus AI-written crowd chatter, bot players who answer "
-                                            "you, and squad mates who talk. Needs Ollama and a model (about 8 GB)."),
+                                            "you, and squad mates who talk. Needs Ollama and a model (about 8 GB of "
+                                            "video memory); best on strong PCs."),
 }
 WORLD_SWITCHES = {
     "quiet": {"crowds": False, "crowds_chat": False, "crowds_chat_ai": False, "crowds_field": False, "bots": False, "squad_chat": False},

@@ -28,10 +28,11 @@ BANNER = (800, 320)             # the Play page's picture (the classic page: 920
 DISCORD = "https://discord.gg/2bh3QYPptz"       # the invite in README.md
 
 WORLD_CARDS = {     # shorter words than core.WORLDS, which the first-run setup shows in full
-    "quiet": "No town crowds or bot players. Squad mates use scripted lines. Nothing uses the AI.",
-    "living": "Town crowds, field parties, bot players who level, craft and chat with ready-made lines, and a stocked auction house.",
+    # (2026-12-03) wording from TheGreatCacnea's World page rewrite
+    "quiet": "No town crowds or bot players. Squad mates use built-in lines. Nothing uses the AI. Lightest on your PC.",
+    "living": "Town crowds, field parties and bot players who level, craft and chat with built-in lines, plus a stocked auction house. No AI download.",
     "living_ai": "The living world, plus AI-written chatter, bots who answer you and squad mates who talk. "
-                 "Needs Ollama and a model, about 8 GB.",
+                 "Needs Ollama and a model (about 8 GB of video memory); best on strong PCs.",
 }
 PRESET_CARDS = (("Era default", "Everything at the era's own pace."),
                 ("Relaxed solo", "2x experience and skill-ups, 1.5x drops and gil."),
@@ -242,7 +243,7 @@ class WorldPage(SettingsPage):
             line = tk.Frame(card.body, bg=PANEL)
             line.pack(fill="x", pady=(4, 2))
             w.button(line, "Clear the auction house...", self.clear_auction_house, small=True).pack(side="left")
-            card.note("Takes off everything the simulator listed. What you or a bot player listed stays.")
+            card.note("Removes everything the simulator listed. Listings from you and bot players stay.")
             return
         if name == "AI chat" and hasattr(self.tab, "ai_model"):
             line = tk.Frame(card.body, bg=PANEL)

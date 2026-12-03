@@ -27,52 +27,60 @@ def S(key, page, section, kind, label, tip="", note="", dev=False, attr=None, **
 
 
 # ---------------------------------------------------------------- World: who else lives in Vana'diel
+# (2026-12-03) World page tips rewritten by TheGreatCacnea (#art-and-writing); labels kept
 S("crowds_per_zone", "world", "Town crowds", COUNT, "Adventurers per area", attr="crowds_size", lo=0, hi=40, step=5,
-  tip="How many adventurers rest, shop and walk around in each town; outposts get a quarter of it. 0-40.")
+  tip="How many background adventurers each town has, 0-40. Outposts get a quarter of that. Bot players don't "
+      "count toward it.")
 S("crowds_chat", "world", "Town crowds", SWITCH, "Crowd chat",
-  tip="Party-wanted shouts, people selling crafted items, and small talk near you (the town crowds and the bot "
-      "players say them). Off when Town crowds is off.")
+  tip="Town crowds and bot players shout for parties, sell their crafted items, and make small talk in /say when "
+      "you are near. Off when Town crowds is off.")
 S("crowds_chat_amount", "world", "Town crowds", CHOICE, "Chat amount",
   options=(("quiet", "Quiet"), ("normal", "Normal"), ("busy", "Busy")))
 S("crowd_gates", "world", "Town crowds", SWITCH, "Come and go through the gates",
-  tip="Newcomers walk in from the zone lines and Mog House doors, and people leaving walk out through them or warp "
-      "from the Home Point. Off = everyone appears and fades by the Home Point.")
+  tip="Townsfolk walk in and out through the zone lines and Mog House doors, or warp from the Home Point. "
+      "Off = they appear and fade at the Home Point.")
 S("crowd_meet", "world", "Town crowds", SWITCH, "Stop for each other",
-  tip="Two adventurers walking past each other may stop, turn and wave before going on.")
+  tip="Two townsfolk passing each other may stop, turn and wave before moving on.")
 S("crowds_field_parties", "world", "Field parties", COUNT, "Parties per area", dev=True, lo=0, hi=3, step=1,
   tip="Players get this from their world choice.")
 S("bots_online", "world", "Bot players", COUNT, "Online at a time", lo=0, hi=1500, step=10,
-  tip="How many bot players are logged in at once. Lower it if the game stutters. Usually 0-550; up to 1500 for strong PCs (the launcher asks first). At most 60% of the roster.")
+  tip="How many bot players are online at once: this number or 60% of the roster, whichever is smaller. Lower it "
+      "if the game stutters. Usually 0-550; up to 1500 for strong PCs (the launcher asks first).")
 S("bots_roster", "world", "Bot players", COUNT, "Roster size", lo=0, hi=2000, step=50,
-  tip="How many bot characters exist in your world. Usually 0-600; up to 2000 for strong PCs (the launcher asks first).")
+  tip="How many bot players live in your world in total, online or not. Usually 0-600; up to 2000 for strong PCs "
+      "(the launcher asks first).")
 S("bots_growth", "world", "Bot players", CHOICE, "Bot growth",
   options=(("off", "Off"), ("realistic", "Realistic"), ("fast", "Fast")),
   tip="Bots level, craft and earn gil while you are not playing.")
 S("bots_pass_loot", "world", "Bot players", SWITCH, "Bots pass all loot",
-  tip="Bot players in your party pass every drop at once, so it comes to you without waiting for the lot timer.")
+  tip="Bot players in your party pass on every drop right away, so it goes to you without waiting out the lot "
+      "timer.")
 S("bot_social", "world", "Bot players", SWITCH, "Emotes and greetings",
-  tip="Bot players cheer level ups, bow when they join you, wave goodbye, panic when badly hurt, and trade emotes with "
-      "each other in town.")
+  tip="Bot players react with emotes: they cheer level ups, bow when they join you, wave goodbye, panic when badly "
+      "hurt, and answer each other's emotes in town.")
 S("bot_memory", "world", "Bot players", SWITCH, "Remember where they died",
-  tip="After dying twice in an area a bot hunts somewhere else for a while, and it keeps away from the camp it died at.")
+  tip="A bot player keeps away from the camp it died at, and after dying twice while hunting in an area it hunts "
+      "somewhere else for a while. Deaths while in your party don't count.")
 S("bot_story", "world", "Bot players", SWITCH, "Life stories",
-  tip="Each bot keeps its milestones between play sessions (!bots story Name), so in a chat it still knows what it did "
-      "yesterday.")
+  tip="Each bot player remembers its milestones between play sessions, so in a chat it still knows what it did "
+      "yesterday. Read a bot's story with !bots story Name.")
 S("bot_gates", "world", "Bot players", SWITCH, "Use the town gates",
-  tip="A bot going hunting runs to the town gate first, and one coming home arrives at the gate and walks in. "
-      "Off = they leave from and return to their spot.")
+  tip="A bot player heading out to hunt runs to the town gate first, and one coming home walks in through the "
+      "gate. Off = they leave from and come back to their own spot.")
 S("bot_signet", "world", "Bot players", SWITCH, "Bots get Signet",
-  tip="Bots always have Signet. Bots with Signet also influence Conquest while you play. If Conquest is "
-      "on too, its changes while you are away are added on top of theirs, so regions may change hands faster.")
+  tip="Bot players always have Signet, so they get crystals and conquest points and help their nation in Conquest "
+      "while you play. If Conquest is on too, its changes while you are away come on top of theirs, so regions may "
+      "change hands faster.")
 S("bots_head_start", "world", "Bot players", SWITCH, "One-time head start",
   tip="The starting bots get a few months of history - levels 1-75 (most 10-30), subjobs, crafts, gil, gear - as if the "
       "server had been running a while. Used at your next PLAY, then this switch goes away.")
 S("crowds_chat_ai", "world", "AI chat", SWITCH, "AI-written town and bot chatter",
-  tip="Your local Ollama model writes some of the small talk (runs quietly in the background). Off = towns and bots "
-      "still chat with their built-in lines; Town crowds > Crowd chat turns the crowds' chat off. "
-      "(2026-11-30, Quaiton: \"turned it off, still talking\")")
+  tip="Your local Ollama model writes some of what town crowds and bot players say, mixed in with the built-in "
+      "lines, including bots' replies when you talk to them. Runs quietly in the background. Off = built-in lines "
+      "only; to quiet the crowds, turn off Town crowds > Crowd chat.")   # (2026-11-30, Quaiton: "turned it off, still talking")
 S("squad_chat", "world", "AI chat", SWITCH, "Squad mates talk",
-  tip="Squad mates answer you in party chat with the local AI (Ollama), each with their own personality.")
+  tip="Squad mates answer you in party chat with your local Ollama model, each in their own personality. Off = "
+      "they use their built-in lines.")
 S("events", "world", "Seasonal events", CHOICE, "", options=(("By date", "By date"), ("Always on", "Always on"), ("Off", "Off")),
   tip="By date = each event switched on below runs on its own dates. Always on = they run all year (for trying them out). "
       "Off = no seasonal events at all.")
@@ -86,11 +94,13 @@ S("event_doll", "world", "Seasonal events", SWITCH, "Doll Festival")
 MASTERS = {"Town crowds": "crowds", "Field parties": "crowds_field", "Bot players": "bots",
            "Auction house": "ah_sim", "Conquest": "conquest_sim"}
 SECTION_NOTES = {
-    "Town crowds": "Adventurers resting, shopping and walking around in towns and outposts.",
-    "Field parties": "Parties camping and fighting out in the field, away from you.",
+    "Town crowds": "Background adventurers resting, shopping and walking around in towns and outposts. Bot players "
+                   "have their own section.",
+    "Field parties": "Background parties camping and fighting out in the field, away from you. Separate from bot players.",
     "Bot players": "Real characters with no game window: /sea them, /check them, invite them.",
-    "Auction house": "Stocks the auction house and buys what you list.",
-    "Conquest": "The other nations and the beastmen act while you are away, so regions can change hands.",
+    "Auction house": "Keeps the auction house stocked and buys what you list. You and the bot players still sell "
+                     "there as usual.",
+    "Conquest": "The other nations and the beastmen keep fighting while you are away, so regions can change hands.",
     "Seasonal events": "Harvest Festival, Starlight, Egg Hunt, Horro's Visit.",
     "Battle": "Out of era. 1x and half are the era's values; the lines marked experimental have not been tried much.",
     "Damage": "Out of era and experimental. 1x is the era. Plain melee hits have no line of their own: to hit harder "
