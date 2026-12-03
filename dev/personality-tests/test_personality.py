@@ -46,7 +46,8 @@ class PersonalityTests(unittest.TestCase):
         lp.save_sheet(self.kit, dict(lp.new_sheet("Cid", 1, "PLD", 5), personality="x"))
         # (2026-12-02, Hasuko) an existing sheet is only rewritten when the player asks for it
         self.assertEqual(lp.request_ai_sheet(self.kit, "Cid", 1, "PLD", 5), "NEWMATE\tCid\t1\tPLD\t5\tSan d'Oria")
-        self.assertEqual(lp.request_ai_sheet(self.kit, "Cid", 1, "PLD", 5, rewrite=True), "LORE\tCid")
+        # (2026-12-03) the race, job and level go with a rewrite (the old sheet's may be wrong: a Randomized mate's)
+        self.assertEqual(lp.request_ai_sheet(self.kit, "Cid", 7, "pld", 5, rewrite=True), "LORE\tCid\t7\tPLD\t5")
         with open(os.path.join(self.kit, "squad-chat", "in.txt"), encoding="utf-8") as f:
             self.assertEqual(len(f.read().splitlines()), 3)
 

@@ -1280,11 +1280,14 @@ class SquadTab(tk.Frame):
         self.pers_example.configure(values=[title for title, _ in self.pers_examples])
         if self.pers_examples and not self.pers_example.get():
             self.pers_example.current(0)
-        on_disk = lp.load_sheet(HERE, self.mate["name"]) is not None
+        found = lp.load_sheet(HERE, self.mate["name"])
+        on_disk = found is not None
         self._pers_fill(self._pers_sheet())
         self.pers_title.configure(text=f"{self.mate['name']}: personality" + ("" if on_disk else " (none yet)"))
-        self.pers_note.configure(text="" if on_disk else "No personality yet. Squad chat writes one with the AI the first "
-                                 "time this mate is called, unless you save one here first.")
+        # (2026-12-03, Hasuko) the AI wrote a Randomized mate's sheet for a Hume male, whatever Fate had rolled
+        other = lp.written_for_note(found, self._pers_facts()[1]) if on_disk and hasattr(lp, "written_for_note") else None
+        self.pers_note.configure(text=other or ("" if on_disk else "No personality yet. Squad chat writes one with the AI "
+                                 "the first time this mate is called, unless you save one here first."))
 
     def use_personality_example(self):
         if self.mate is None:
@@ -1405,6 +1408,10 @@ class SquadTab(tk.Frame):
             charid = self.charid()
             if charid is None:
                 return
+            try:        # (2026-12-03, Hasuko) a Randomized mate's row carries the look Fate rolled, not a Hume male
+                sq.sync_random_looks(self.conn, charid)
+            except Exception as problem:
+                print("squad tab: could not bring the rolled looks into the mates' rows:", problem)
             self.mates = sq.get_squad(self.conn, charid)
             self.unlocked = sq.unlocked_jobs(self.conn, charid)
             self.listbox.delete(0, "end")

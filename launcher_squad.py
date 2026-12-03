@@ -374,6 +374,22 @@ def random_look(conn, charid, mate_id):
     return race, min(face, 15)
 
 
+def sync_random_looks(conn, charid):
+    """(2026-12-03, Hasuko: "it still says Hume M when I summon them"; the user: the same in the launcher) a Randomized
+    character's mates were made with the row every new mate starts with (a Hume male) and their real look was kept
+    apart ([HC]RSLook<id>). Whatever read the row (personality sheets, character pages, the race rule on gear) saw a
+    Hume male. This writes each rolled look to its mate's row; the server does the same at log in (hardcore.lua
+    H.randomSquadKeepLooks). Mates not rolled yet, and characters that are not Randomized, are left alone. Returns
+    how many rows it changed."""
+    changed = 0
+    for mate_id, race, face in _all(conn, "SELECT id, race, face FROM squad_mate WHERE charid = ?", (charid,)):
+        look = random_look(conn, charid, mate_id)
+        if look and (int(race or 0), int(face or 0)) != look:
+            set_look(conn, int(mate_id), look[0], look[1])
+            changed += 1
+    return changed
+
+
 def random_jobs(conn, charid, mate_id):
     """(2026-11-28, Hasuko, Billy: hard to tell which jobs a randomized mate got) the jobs Fate rolled for a mate of a
     Randomized character with the random squad on ([HC]RSJobs<id>, a bit per job, hardcore.lua). Returns the job

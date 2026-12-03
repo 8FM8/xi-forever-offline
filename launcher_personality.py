@@ -88,6 +88,34 @@ def update_facts(sheet, name, race_id, job, level, nation=None):
     return sheet
 
 
+def kind_words(base, sex):
+    """What a mate is, in words: "Hume (male)", "Elvaan (female)"; a Mithra or a Galka needs no more than the name."""
+    base, sex = str(base or "").strip(), str(sex or "").strip()
+    return f"{base} ({sex})" if sex in ("male", "female") and base not in ("Mithra", "Galka") else base
+
+
+def a_or_an(words):
+    return ("an " if words[:1].upper() in ("A", "E", "I", "O", "U") else "a ") + words
+
+
+def written_for_note(sheet, race_id):
+    """(2026-12-03, Hasuko: "the game still thinks they're base Hume Ms") until today the game told squad chat that
+    every mate of a Randomized character was a Hume male, so the AI wrote their sheets for one. Returns a line for the
+    Personality page when the writing on this sheet was made by the AI for another race or sex than the mate has in the
+    game (the sheet's own facts say so, or the mark squad chat leaves when it corrects them), else None. A sheet the
+    player wrote is never questioned: its facts were as wrong, but the player knew who they were writing."""
+    if not isinstance(sheet, dict) or written_by_player(sheet):
+        return None
+    base, sex, _pronouns = RACES.get(int(race_id or 1), RACES[1])
+    now = kind_words(base, sex)
+    was = str(sheet.get("written_for", "") or "").strip() or kind_words(sheet.get("race"), sheet.get("sex"))
+    if not was or was == now:
+        return None
+    name = sheet.get("name") or "This mate"
+    return (f"The AI wrote this for {a_or_an(was)}; {name} is {a_or_an(now)}. The writing may not fit: change it and "
+            "press Save personality, or press \"Let the AI write it\" for a new one.")
+
+
 def clean_text(value, limit=600):
     return " ".join(str(value or "").split())[:limit]
 
@@ -126,6 +154,7 @@ def save_sheet(kit, sheet, by_player=False):
     sheet = dict(sheet)
     if by_player:
         sheet["written_by"] = "player"
+        sheet.pop("written_for", None)      # (2026-12-03) the player has seen the writing and saved it as theirs
     for field in TEXT_FIELDS:
         sheet[field] = clean_text(sheet.get(field))
     for field in LIST_FIELDS:
@@ -206,7 +235,9 @@ def request_ai_sheet(kit, name, race_id, job, level, nation="San d'Oria", rewrit
     def field(value):
         return str(value).replace("\t", " ").replace("\r", " ").replace("\n", " ").strip()
     if rewrite and load_sheet(kit, name) is not None:
-        line = "LORE\t" + field(name)
+        # (2026-12-03) the race, job and level go with the request: squad chat used the ones on the old sheet, so a
+        # sheet written for the wrong race (a Randomized mate: a Hume male) was rewritten for the wrong race again
+        line = "\t".join(["LORE", field(name), str(int(race_id or 1)), field(job).upper(), str(int(level or 1))])
     else:
         line = "\t".join(["NEWMATE", field(name), str(int(race_id or 1)), field(job).upper(), str(int(level or 1)), field(nation)])
     with open(os.path.join(folder, "in.txt"), "a", encoding="utf-8", newline="\n") as handle:

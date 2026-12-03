@@ -88,6 +88,9 @@
 !/forever_gloves.py
 # (2026-11-29) Forever Whistle: the beta mount whistle's item entry (launcher_client step "Forever Whistle")
 !/forever_whistle.py
+# (2026-12-03) Skateboard mount: the installer, and our own parts + the recipe that joins them with the player's own Levitus file (no game file in it)
+!/forever_skateboard.py
+!/mounts/
 # (2026-11-25) certificate checks without Windows' stale intermediate store (launcher_core installs it)
 !/launcher_tls.py
 # Linux / Steam Deck: Proton, the game's own prefix, the menu entry; the Linux build and its GitHub workflow
@@ -186,6 +189,8 @@
 !/addons-src/weather/
 !/addons-src/autologin/
 !/addons-src/squadtrade/
+# (2026-12-03) squad mates beside you stop holding you up (Kiko)
+!/addons-src/squadpass/
 
 # ---- server modules (copies kept with the kit) ----
 !/squad-behavior/

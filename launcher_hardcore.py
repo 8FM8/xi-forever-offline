@@ -573,10 +573,15 @@ def fill_random_squad(conn, charid, rng=None):
         models.add(model)
         mate_id = sq.create_mate(conn, charid, name, 1, 1)
         if mate_id:
-            look = model * 1000 + rng.randint(0, 15) * 10 + rng.randint(1, 3)
+            face, size = rng.randint(0, 15), rng.randint(1, 3)
+            look = model * 1000 + face * 10 + size
             var = "[HC]RSLook%d" % int(mate_id)
             cur.execute("DELETE FROM char_vars WHERE charid = ? AND varname = ?", (charid, var))
             cur.execute("INSERT INTO char_vars(charid, varname, value) VALUES(?, ?, ?)", (charid, var, look))
+            # (2026-12-03, Hasuko: "it still says Hume M when I summon them") the mate's own row carries the rolled
+            # race and face too. Whatever reads the row (personality sheets, character pages, the race rule on gear)
+            # then sees the mate Fate made, not the Hume male every new row starts as.
+            cur.execute("UPDATE squad_mate SET race = ?, face = ? WHERE id = ?", (model, face, int(mate_id)))
         made.append(name)
     conn.commit()
     return made

@@ -1762,6 +1762,14 @@ def handle_roster(name: str, race_value, job: str, level, nation: str) -> None:
         race_id = 0
     if race_id and int(profile.get("race_id", 0) or 0) != race_id:
         base, sex, pronouns = race_info(race_id)
+        # (2026-12-03, Hasuko: "the game still thinks they're base Hume Ms") a Randomized mate's sheet was written for
+        # the Hume male the game used to report. The facts are corrected here; the writing is the AI's or the player's
+        # and stays, so say once that it may not fit and mark the sheet for the launcher's Personality page.
+        was, now = kind_words(profile.get("race"), profile.get("sex")), kind_words(base, sex)
+        if was and was != now and profile.get("written_by") != "player" and not profile.get("written_for"):
+            profile["written_for"] = was
+            write_out("NOTE", "", f"{name} is {a_or_an(now)}, but the AI wrote their personality for {a_or_an(was)}: "
+                                  "!squad lore <slot> writes a new one.")
         profile["race"] = base
         profile["sex"] = sex
         profile["pronouns"] = pronouns
@@ -1774,6 +1782,33 @@ def handle_roster(name: str, race_value, job: str, level, nation: str) -> None:
     if changed:
         save_profile(profile)
         log(f"roster update for {name}")
+
+
+def kind_words(base, sex) -> str:
+    """What a mate is, in words: "Hume (male)", "Elvaan (female)"; a Mithra or a Galka needs no more than the name."""
+    base, sex = str(base or "").strip(), str(sex or "").strip()
+    return f"{base} ({sex})" if sex in ("male", "female") and base not in ("Mithra", "Galka") else base
+
+
+def a_or_an(words: str) -> str:
+    return ("an " if words[:1].upper() in ("A", "E", "I", "O", "U") else "a ") + words
+
+
+def lore_facts(parts: list, existing: dict) -> tuple:
+    """(2026-12-03) the race, job and level a sheet is rewritten for. The launcher sends them with the request
+    (LORE <name> <race 1-8> <JOB> <level>), because the old sheet may hold the wrong ones (a Randomized mate's said
+    Hume male); !squad lore sends the name alone, and then the sheet's own are used, as before."""
+    race_value = existing.get("race_id", 1)
+    job = existing.get("job", "WAR")
+    level = existing.get("level", CONTEXT["level"])
+    sent = [str(part).strip() for part in parts[2:5]]
+    if len(sent) >= 1 and sent[0].isdigit() and 1 <= int(sent[0]) <= 8:
+        race_value = int(sent[0])
+    if len(sent) >= 2 and sent[1].isalpha() and len(sent[1]) == 3:
+        job = sent[1].upper()
+    if len(sent) >= 3 and sent[2].isdigit() and 1 <= int(sent[2]) <= 99:
+        level = int(sent[2])
+    return race_value, job, level
 
 
 def handle_update(name: str, field: str, value: str) -> None:
@@ -2198,12 +2233,14 @@ def handle_line(line: str) -> None:
         generate_profile(parts[1].strip(), parts[2].strip(), parts[3].strip(), parts[4].strip(), parts[5].strip())
     elif kind == "LORE" and len(parts) >= 2:
         name = parts[1].strip()
+        reload_if_changed(name)          # (2026-12-03) the facts on the sheet as it is on disk now
         existing = PROFILES.get(name, {})
+        race_value, job, level = lore_facts(parts, existing)
         generate_profile(
             name,
-            existing.get("race_id", 1),
-            existing.get("job", "WAR"),
-            existing.get("level", CONTEXT["level"]),
+            race_value,
+            job,
+            level,
             existing.get("nation", "San d'Oria"),
             force=True,
         )

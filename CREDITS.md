@@ -57,6 +57,9 @@ Each comes from its official release page and keeps its own license.
 The launcher, tools, server modules (squad, bots, crowds, caskets, era experience, Crystal Boy questline and others)
 and the Gambits, GambitsV2, Crystal Boy, followme, servermenu and squadpanel addons were written for this project.
 Gambits began as the TitanGambits engine and was brought here by its author.
+The squadpass addon (2026-12-03) is ours too. It puts on your squad mates the same "does not hold you up" mark that
+atom0s' casper addon (bundled with Ashita) puts on players, and what the game does when you run into someone was read
+from the notes of the [vana-client](https://github.com/lenonk/vana-client) project.
 
 ## Music
 

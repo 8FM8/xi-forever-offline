@@ -732,7 +732,8 @@ OWN_ADDONS = ("Gambits", "autobox", "followme", "servermenu", "squadpanel", "sti
               "venture",    # (2026-11-26) Ventures in the game: copied, not started (the Squads menu's Ventures button loads it)
               "squadexp",   # (2026-11-28, UnNamedKiller) the squad EXP box: copied, not started (off by default; the Addons page turns it on)
               "weather",    # (2026-11-28) Vana'diel weather with Biscuit the newsdog (/weather): copied, not started (off by default; the Addons page turns it on)
-              "squadtrade") # (2026-11-29, UnNamedKiller) /sqtrade: give gear and spell scrolls to the squad from any bag: copied, not started (off by default)
+              "squadtrade", # (2026-11-29, UnNamedKiller) /sqtrade: give gear and spell scrolls to the squad from any bag: copied, not started (off by default)
+              "squadpass")  # (2026-12-03, Kiko) squad mates beside you stop holding you up: copied, and switched on once (ONCE_ADDONS, below)
 STOCK_ADDONS = ("distance", "fps", "move", "timestamp", "tparty", "checker", "drawdistance", "allmaps")
 STOCK_PLUGINS = ("minimap",)
 START_ADDONS = ("Gambits", "servermenu", "crystalboy")          # loaded at startup on a new install
@@ -863,25 +864,43 @@ def install_own_addons(kit, ashita_dir):
                         ignore=shutil.ignore_patterns(*TM_SKIP))
 
 
+# Add-ons that start with the game without being asked for, switched on ONCE per install: (name, its file in the kit,
+# the line the launcher says). (2026-12-03, Kiko: boxed in by his own squad) squadpass joins Tetra Master here.
+ONCE_ADDONS = (
+    (TM_ADDON, os.path.join(TM_ADDON, TM_ADDON + ".lua"),
+     "Tetra Master is now on (type /tm in game; turn it off in OPTIONS > Addons)."),
+    ("squadpass", os.path.join("addons-src", "squadpass", "squadpass.lua"),
+     "Squad mates beside you no longer hold you up, so they cannot box you in (the squadpass add-on: /squadpass in "
+     "game; turn it off in OPTIONS > Addons)."),
+)
+
+
 def enable_new_addons(kit, ashita_dir, boot_name, log=print):
-    """Turns Tetra Master on for the main window ONCE per install, when the kit has it: an existing install gets it
-    with the update, and a player who switches it off later (OPTIONS > Addons) keeps it off. The marker file
-    <Ashita>/config/addons/tetramaster/enabled-once.txt remembers that it was done."""
-    if not os.path.isfile(os.path.join(kit, TM_ADDON, TM_ADDON + ".lua")):
-        return False
-    import launcher_core as core
-    marker = os.path.join(ashita_dir, "config", "addons", TM_ADDON, "enabled-once.txt")
-    if os.path.exists(marker) or not os.path.isdir(os.path.join(ashita_dir, "addons", TM_ADDON)):
-        return False
-    manager = core.ScriptManager(ashita_dir, boot_name)
-    manager.prepare()
-    if TM_ADDON not in {a.lower() for a in manager.enabled("addon")}:
-        manager.set("addon", TM_ADDON, True)
-        log("Tetra Master is now on (type /tm in game; turn it off in OPTIONS > Addons).")
-    os.makedirs(os.path.dirname(marker), exist_ok=True)
-    with open(marker, "w", encoding="utf-8") as handle:
-        handle.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
-    return True
+    """Turns each of ONCE_ADDONS on for the main window ONCE per install, when the kit has it: an existing install
+    gets it with the update, and a player who switches it off later (OPTIONS > Addons) keeps it off. The marker file
+    <Ashita>/config/addons/<add-on>/enabled-once.txt remembers that it was done. One that fails does not stop the
+    others. Returns True when it did one."""
+    did = False
+    for name, source, said in ONCE_ADDONS:
+        try:
+            if not os.path.isfile(os.path.join(kit, source)):
+                continue
+            marker = os.path.join(ashita_dir, "config", "addons", name, "enabled-once.txt")
+            if os.path.exists(marker) or not os.path.isdir(os.path.join(ashita_dir, "addons", name)):
+                continue
+            import launcher_core as core
+            manager = core.ScriptManager(ashita_dir, boot_name)
+            manager.prepare()
+            if name not in {a.lower() for a in manager.enabled("addon")}:
+                manager.set("addon", name, True)
+                log(said)
+            os.makedirs(os.path.dirname(marker), exist_ok=True)
+            with open(marker, "w", encoding="utf-8") as handle:
+                handle.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
+            did = True
+        except Exception as e:
+            log(f"Could not switch the {name} add-on on ({e}).")
+    return did
 
 
 def venture_off_by_default(ashita_dir, boot_name, log=print):
