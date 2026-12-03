@@ -206,8 +206,9 @@ S("main.CHOCOBO_RAISING_PACE", "rules", "Travel", NUMBER, "Chocobo raising pace"
       "raising. A chocobo already being raised keeps its age when you change this.")
 S("main.ZONE_AUTO_DISMOUNT", "rules", "Travel", FLAG, "Auto-dismount at zone lines",
   tip="Riding a rented chocobo into a town (or anywhere riding isn't allowed): on = you get off and go through, like "
-      "retail today. Off = the era: the zone line turns you back until you get off. Your own mounts are always "
-      "dismounted for you. Off by default. (Josh)")
+      "retail today. Off = the era: the zone line turns you back until you get off. A mount other than the chocobo "
+      "(raptor, crab...) can't be ridden into the next area: on = you get off at the zone line and go through; off = "
+      "the zone line turns you back. Off by default. (Josh)")
 S("main.SNEAK_INVIS_DURATION_MULTIPLIER", "rules", "Travel", RATE, "Sneak and Invisible duration",
   tip="How long Sneak, Invisible and Deodorize last. 1x = the era's (a random 30 seconds to 5 minutes), "
       "2x = twice as long. (Yache)")

@@ -296,6 +296,9 @@ def game_env(kit, cfg, base=None):
         # otherwise. (2026-11-27, Xcthol: Wine's msvcp140 has no _Xregex_error, so the add-on host stopped every add-on)
         "WINEDLLOVERRIDES": ";".join(x for x in (env.get("WINEDLLOVERRIDES", ""), VC_OVERRIDES) if x),
     })
+    # (2026-12-02, Alis: crackling, stuttering sound on the Steam Deck) a larger PulseAudio/PipeWire buffer for Wine's
+    # sound, the usual cure; an own value (the environment, or proton_env below) wins
+    env.setdefault("PULSE_LATENCY_MSEC", "60")
     if cfg.get("proton_log"):
         env["PROTON_LOG"] = "1"
         env["PROTON_LOG_DIR"] = os.path.join(kit, "logs")

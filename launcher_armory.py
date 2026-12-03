@@ -516,10 +516,16 @@ def apply_reports(conn, reports, log=print):
             name = str(rep["char"])
             # fishing skill, up to the cap of the character's guild rank (the server's own rule)
             gained = max(0, int(rep.get("skill", 0) or 0))
+            applied, capped_at = 0, None
             if gained:
                 row = _one(cur, "SELECT value, `rank` FROM char_skills WHERE charid = ? AND skillid = ?", (charid, FISHING))
                 value, rank = (int(row[0]), int(row[1])) if row else (0, 0)
                 new = min(value + gained, (rank + 1) * 100)
+                # (2026-12-02, Kluze, Frost, Bleekers: the app shows more fishing skill than the game) say what was really
+                # added, and when the guild rank's cap held some of it back
+                applied = max(0, new - value)
+                if applied < gained:
+                    capped_at = (rank + 1) * 10
                 if row:
                     cur.execute("UPDATE char_skills SET value = ? WHERE charid = ? AND skillid = ?", (new, charid, FISHING))
                 else:
@@ -614,7 +620,9 @@ def apply_reports(conn, reports, log=print):
                     + (f", {upgraded} card{'s' if upgraded != 1 else ''} up a class" if upgraded else "") + ".")
             else:
                 log(f"{name}: {fish} catch{'es' if fish != 1 else ''} from your phone in the delivery box"
-                    + (f", fishing +{gained / 10:.1f}" if gained else "")
+                    + (f", fishing +{applied / 10:.1f} (now {new / 10:.1f})" if gained else "")
+                    + (f" - the rest of the phone's +{gained / 10:.1f} is held back by your guild rank's cap of {capped_at}"
+                       if capped_at is not None else "")
                     + (f", gil {'+' if delta > 0 else ''}{delta}" if delta else "") + ".")
             done.append(str(rep["id"]))
         conn.commit()
