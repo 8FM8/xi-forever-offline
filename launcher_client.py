@@ -68,6 +68,15 @@ def homepoints(kit, game, server=None, log=print):
     that older launcher changed are rebuilt from the untouched era file it saved in backups\\homepoint-events."""
     if not os.path.isdir(os.path.join(kit, "dat-backup")):
         return "Home Points: the era game files are not installed, so they are already retail."
+    # (2026-12-02, Syfin's launcher.log, Wolf, Hexblood) the untouched era files kept in backups\homepoint-events still had
+    # the old NPC numbers, so every PLAY rebuilt Northern San d'Oria and Lower Jeuno from them and undid the November
+    # renumbering launcher_era_shift had just made (menus and Home Points of the wrong NPC). Renumber the kept copies too.
+    keep_root = os.path.join(kit, "backups", "homepoint-events")
+    if os.path.isdir(keep_root):
+        try:
+            _kit_module(kit, "launcher_era_shift").fix_folder(keep_root, log=lambda _line: None)
+        except Exception:
+            pass
     with open(os.path.join(kit, "client-patches", "homepoints.json"), encoding="utf-8") as handle:
         table = json.load(handle)
     retail = bytes.fromhex(table["retail"])
