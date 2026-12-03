@@ -151,6 +151,7 @@
 !/install_crystalboy.py
 !/install_crystalboy_items.py
 !/crystalboy/
+!/crystalboy-lua/
 !/crystalboy-games/
 !/crystalboy-server/
 !/thirdparty-bundled/
