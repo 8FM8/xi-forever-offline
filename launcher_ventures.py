@@ -258,6 +258,17 @@ def build_roster(conn):
             except Exception:
                 mode = None
             random_squad = bool(mode) and int(mode[0] or 0) == 4
+            # (2026-12-03, Hasuko: "They don't know.") a permadeath character that has fallen (Silver, or Randomized made
+            # with permadeath) rests on the memorial: its squad can't be sent on ventures from the app any more
+            try:
+                hc = int(mode[0] or 0) if mode else 0
+                perma = hc == 3 or (hc == 4 and int((A._one(cur, "SELECT value FROM char_vars WHERE charid = ? AND varname = ?",
+                                                             (charid, "[HC]Perma")) or [0])[0] or 0) != 0)
+                if perma and int((A._one(cur, "SELECT value FROM char_vars WHERE charid = ? AND varname = ?",
+                                         (charid, "[HC]Dead")) or [0])[0] or 0) != 0:
+                    continue
+            except Exception:
+                pass
             if A._has(cur, "squad_mate"):
                 for mid, slot, mname, race, face, mjob, sjob in A._all(
                         cur, "SELECT id, slot, name, race, face, mjob, sjob FROM squad_mate WHERE charid = ? ORDER BY slot", (charid,)):

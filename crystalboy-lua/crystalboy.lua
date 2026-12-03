@@ -1079,6 +1079,11 @@ ashita.events.register('command', 'cb_command', function(e)
         Keys.open();
     elseif sub == 'close' then
          close_window();
+    elseif sub == '' and cfg ~= nil and cfg.show_window ~= true then
+        -- (2026-12-03, Ewitt Rainbow: "everytime I do /cb ... no window pops up") the old Crystal Boy opened with /cb;
+        -- this one opens when you use the Crystal Boy or a cartridge from your items
+        print('[crystalboy] To play, use the Crystal Boy or a game cartridge from your items (Items > use it).');
+        print('[crystalboy] /cb keys: controls  /cb audio: volume  /cb scale <1-4>: size  /cb close: save and close');
     else
         print('[crystalboy] usage: /cb [keys|audio|close|scale <1-4>]');
     end
