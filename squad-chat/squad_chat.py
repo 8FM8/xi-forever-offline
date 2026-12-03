@@ -178,6 +178,21 @@ MOODS = [
 ]
 
 
+# (2026-12-02, Hasuko: a mate who became a Summoner said "I've decided to try my hand at the Samurai arts!") the model
+# was given job abbreviations ("SMN") and guessed at them. Every prompt now names the job in full, with the abbreviation.
+JOB_NAMES = {"WAR": "Warrior", "MNK": "Monk", "WHM": "White Mage", "BLM": "Black Mage", "RDM": "Red Mage",
+             "THF": "Thief", "PLD": "Paladin", "DRK": "Dark Knight", "BST": "Beastmaster", "BRD": "Bard",
+             "RNG": "Ranger", "SAM": "Samurai", "NIN": "Ninja", "DRG": "Dragoon", "SMN": "Summoner",
+             "BLU": "Blue Mage", "COR": "Corsair", "PUP": "Puppetmaster", "DNC": "Dancer", "SCH": "Scholar",
+             "GEO": "Geomancer", "RUN": "Rune Fencer"}
+
+
+def job_full(job) -> str:
+    """'SMN' -> 'Summoner (SMN)'; anything else as it is."""
+    abbr = str(job or "").strip().upper()
+    return f"{JOB_NAMES[abbr]} ({abbr})" if abbr in JOB_NAMES else str(job or "")
+
+
 def mood_for(name: str, day: str | None = None) -> tuple[str, str]:
     day = day or time.strftime("%Y-%m-%d")
     digest = hashlib.md5(f"{name}|{day}".encode("utf-8")).hexdigest()
@@ -736,7 +751,7 @@ def profile_block(profile: dict) -> str:
     lines = [
         f"Name: {profile.get('name', '')}",
         f"Race: {profile.get('race', '')} ({profile.get('sex', '')})",
-        f"Current job: {profile.get('job', '')} {profile.get('level', '')}",
+        f"Current job: {job_full(profile.get('job', ''))} {profile.get('level', '')}",
         f"Origin: {profile.get('origin', '')}",
         f"Appearance: {profile.get('appearance', '')}",
         f"Backstory: {profile.get('backstory', '')}",
@@ -811,7 +826,7 @@ def system_prompt(
             f"{profile.get('name', 'yourself')}. It must sound like a real FFXI player, not a narrator. "
             "You are answering the line you were just given, not opening a new subject."
         )
-    return f"""You are {profile.get('name', 'a squad mate')}, a {profile.get('race', '')} {profile.get('job', '')} in Vana'diel, and one of {leader()}'s squad mates.
+    return f"""You are {profile.get('name', 'a squad mate')}, a {profile.get('race', '')} {job_full(profile.get('job', ''))} in Vana'diel, and one of {leader()}'s squad mates.
 
 The canon primer below is the truth for this setting. Stay inside it. Do not use later expansions, do not invent nations or gods, and do not mention game mechanics, levels as numbers, servers, addons, patches, or the real world. Never mention being an AI or a language model.
 
@@ -1584,7 +1599,7 @@ def generate_profile(name: str, race_value, job: str, level, nation: str, force:
 
     race, sex, pronouns = race_info(race_value)
     others = [
-        f"{profile['name']} ({profile.get('race', '')} {profile.get('job', '')}): {profile.get('personality', '')[:180]}"
+        f"{profile['name']} ({profile.get('race', '')} {job_full(profile.get('job', ''))}): {profile.get('personality', '')[:180]}"
         for profile in PROFILES.values() if profile["name"] != name
     ]
     other_text = "\n".join(f"- {item}" for item in others) or "- (none yet)"
@@ -1601,7 +1616,7 @@ The squad already exists; here is who they are:
 New mate:
 - Name: {name}
 - Race: {race} ({sex})
-- Job: {job}
+- Job: {job_full(job)}
 - Level: {level}
 - Nation: {nation}
 
@@ -1671,7 +1686,7 @@ backstory (string with \\n\\n between paragraphs), personality, voice, quirk, go
     PROFILES[name] = profile
     write_out("NOTE", "", f"Backstory ready for {name}. Open squad-chat/mates/{slug(name)}.json to read or edit it.")
     log(f"generated profile for {name} ({base} {job} {level_int})")
-    remember_event(f"{name} joined {leader()}'s squad as a {base} {profile['job']}.")
+    remember_event(f"{name} joined {leader()}'s squad as a {base} {job_full(profile['job'])}.")
     if not CONFIG.get("stub") and name in active_profiles():
         respond(
             name,
@@ -1745,15 +1760,15 @@ def handle_update(name: str, field: str, value: str) -> None:
         write_out("NOTE", "", f"{name}'s race changed. Use !squad lore <slot> to rewrite the backstory if you want it to match.")
     elif field == "job":
         profile["job"] = clean_line(value).upper()
-        remember_event(f"{name} changed job to {profile['job']}.")
+        remember_event(f"{name} changed job to {job_full(profile['job'])}.")
         if random.random() < float(CONFIG["reply"].get("update_chance", 0)):
-            respond(name, "narrator", "", event=f"{name} has taken up the {profile['job']} job. Say one short line about it.")
+            respond(name, "narrator", "", event=f"{name} has taken up the {job_full(profile['job'])} job. Say one short line about it.")
     elif field == "level":
         try:
             profile["level"] = int(value)
         except (TypeError, ValueError):
             return
-        remember_event(f"{name} reached level {profile['level']} as {profile.get('job', '')}.")
+        remember_event(f"{name} reached level {profile['level']} as {job_full(profile.get('job', ''))}.")
     else:
         profile[field] = clean_line(value)
     save_profile(profile)
@@ -2087,7 +2102,7 @@ def handle_line(line: str) -> None:
     elif kind == "BOTJOIN" and len(parts) >= 5:
         name, job, level, zone = clean_line(parts[1]), clean_line(parts[2]), clean_line(parts[3]), clean_line(parts[4])
         if name:
-            what = f"a level {level} {job}" if job else "an adventurer"
+            what = f"a level {level} {job_full(job)}" if job else "an adventurer"
             remember_event(f"{name}, {what}, joined the party in {zone}.")
             pool = active_profiles()
             chance = float((CONFIG.get("world") or {}).get("botjoin_chance", 0.7))
