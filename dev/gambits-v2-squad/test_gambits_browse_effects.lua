@@ -229,11 +229,11 @@ end
 section('source: pull opener, camp focus, dropped pull, weapon skills, ranged slots')
 do
     local sm = readAll(ADDON_DIR .. '/../servermenu/servermenu.lua') or ''
-    check(sm:find("addon.version = '1.45';", 1, true) and sm:find("payload:match('^pullopen|(%d)$')", 1, true)
+    check(sm:find("addon.version = '1.5", 1, true) and sm:find("payload:match('^pullopen|(%d)$')", 1, true)
         and sm:find("X.caps.pullopener", 1, true) and sm:find("campCommand('camp opener ' .. X.OPENER_WORD[pickO])", 1, true),
         'servermenu 1.45: the Opener combo, its pullopen line and cap')
     local sq = readAll(LUA_DIR .. '/squad.lua') or ''
-    check(sq:find("elseif what == 'opener' then", 1, true) and sq:find(",range7,pullopener')", 1, true)
+    check(sq:find("elseif what == 'opener' then", 1, true) and sq:find(",range7,pullopener", 1, true)
         and sq:find("trust:setLocalVar('SQUAD_PULL_OPENER', player:getCharVar('SQUAD_PULLOPEN_'", 1, true), 'squad.lua: !squad camp opener, cap, per mate')
     check(sq:find("'camp is under attack, coming back to help'", 1, true) and sq:find('c.foesBase = math.min(c.foesBase or n, n)', 1, true),
         'squad.lua: the puller drops its pull when a new monster is on the party at camp')

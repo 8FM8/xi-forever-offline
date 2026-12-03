@@ -782,8 +782,8 @@ do
     end
     local o7 = run('prl 302')
     local pr, pm, endF = prLines(o7)
-    check(o7[1] == 'GSQ|302|pr|0|Testcharone|WHM|30|0|C|1|0', 'prl: you first (who 0), WHM 30, auto, by job Mage (C), live 0: ' .. tostring(o7[1]))
-    check(o7[2] == 'GSQ|302|pr|1|Aldric|WAR|20|0|M|1|0' and o7[3] == 'GSQ|302|pr|2|Lyra|WHM|30|0|C|1|0'
+    check(o7[1] == 'GSQ|302|pr|0|Testcharone|WHM|30|0|CH|1|0', 'prl: you first (who 0), WHM 30, auto, by job Mage + Healer (CH, 2026-12-03), live 0: ' .. tostring(o7[1]))
+    check(o7[2] == 'GSQ|302|pr|1|Aldric|WAR|20|0|M|1|0' and o7[3] == 'GSQ|302|pr|2|Lyra|WHM|30|0|CH|1|0'
           and o7[4] == 'GSQ|302|pr|3|Hild|PLD|30|0|T|0|-', 'prl: your mates in slot order; WAR = M only (not a Tank), PLD = T (one role per job since 2026-12-01), not out = live -: '
           .. tostring(o7[2]) .. ' / ' .. tostring(o7[4]))
     check(pm.Dualpld and pm.Dualpld[5] == 'PLD' and pm.Dualpld[6] == 'p' and pm.Dualpld[7] == 'T'
@@ -802,7 +802,7 @@ do
     check(o9[1] == 'GSQ|305|pr|3|Hild|PLD|30|3|T|0|-' and cv.SQUAD_PROLE_103 == 3, 'prs 3 3: Hild (not out) mage, stored; live - (applies when called)')
     -- you
     local o10 = run('prs 306 0 4')
-    check(o10[1] == 'GSQ|306|pr|0|Testcharone|WHM|30|4|C|1|4' and cv.SQUAD_PROLE_ME == 4 and lv.SQUAD_ROLE == 4, 'prs 0 4: you ranged, stored and live')
+    check(o10[1] == 'GSQ|306|pr|0|Testcharone|WHM|30|4|CH|1|4' and cv.SQUAD_PROLE_ME == 4 and lv.SQUAD_ROLE == 4, 'prs 0 4: you ranged, stored and live')
     -- back to auto, for a mate that is out
     local o11 = run('prs 307 1 0')
     check(o11[1] == 'GSQ|307|pr|1|Aldric|WAR|20|0|M|1|0' and cv.SQUAD_PROLE_101 == nil and aldric:getLocalVar('SQUAD_ROLE') == 0,
@@ -810,7 +810,7 @@ do
     -- bad input: nothing written
     local before = {}
     for k, v in pairs(cv) do before[k] = v end
-    for i, req in ipairs({ 'prs 310 9 1', 'prs 311 1 5', 'prs 312 1 -1', 'prs 313 1 1.5', 'prs 314 1', 'prs 315 x 1', 'prs 316 1 1 extra',
+    for i, req in ipairs({ 'prs 310 9 1', 'prs 311 1 6', 'prs 312 1 -1', 'prs 313 1 1.5', 'prs 314 1', 'prs 315 x 1', 'prs 316 1 1 extra',
                            'prs 317 4 1' }) do
         local ans = run(req)[1] or ''
         local want = (req == 'prs 310 9 1' or req == 'prs 317 4 1') and 'missing' or 'badreq'

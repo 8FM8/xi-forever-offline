@@ -328,8 +328,8 @@ do
     check(unchanged() and said[#said - 1]:find('No squad mate Bob', 1, true), 'an unknown name is refused')
     J.partyRoleCommand(p, sq, 'Test', 'melee', h)
     check(unchanged(), 'a partial name is not a match (exact name only, as the other !squad commands)')
-    J.partyRoleCommand(p, sq, '2', 'healer', h)
-    check(unchanged() and said[#said]:find('<slot|name|me> tank|melee|mage|ranged|auto', 1, true), 'an unknown role is refused with the usage')
+    J.partyRoleCommand(p, sq, '2', 'support', h)
+    check(unchanged() and said[#said]:find('<slot|name|me> tank|melee|mage|ranged|healer|auto', 1, true), 'an unknown role is refused with the usage (healer is a role since 2026-12-03)')
     J.partyRoleCommand(p, sq, 'me', 'ranged', h)
     check(p.cv.SQUAD_PROLE_ME == 4 and p.lv.SQUAD_ROLE == 4 and unchanged(), 'me -> ranged, stored and live; the mates untouched')
     J.partyRoleCommand(p, sq, 'ME', 'auto', h)
@@ -374,7 +374,7 @@ section('party roles: J.setRole (UI and chat), live for your own summoned mate, 
 do
     -- every job's auto targets: the same groups as J.inRole (and the engine, checked against the C++ source below)
     -- (2026-12-01, the owner) one role per job: PLD / RUN tank, BLU mage
-    local want = { [1] = 'M', [2] = 'M', [3] = 'C', [4] = 'C', [5] = 'C', [6] = 'M', [7] = 'T', [8] = 'M', [9] = 'M', [10] = 'C',
+    local want = { [1] = 'M', [2] = 'M', [3] = 'CH', [4] = 'C', [5] = 'C', [6] = 'M', [7] = 'T', [8] = 'M', [9] = 'M', [10] = 'C',
                    [11] = 'R', [12] = 'M', [13] = 'M', [14] = 'M', [15] = 'C', [16] = 'C', [17] = 'R', [18] = 'M', [19] = 'M',
                    [20] = 'C', [21] = 'C', [22] = 'T' }
     local bad, agree = {}, true
@@ -395,7 +395,8 @@ do
           'chat text: "by job (melee)", "by job (tank)", "mage (set)", "tank + mage (set)"')
     check(J.parseRoles({ 'tank', 'mage' }) == 21 and J.parseRoles({ 'tank,mage' }) == 21 and J.parseRoles({ 'mage' }) == 3
           and J.parseRoles({ 'auto' }) == 0 and J.parseRoles({ 'tank', 'x' }) == nil and J.validRole(21) and not J.validRole(16)
-          and not J.validRole(5), 'several roles: "tank mage" = 16 + 1 + 4; one role stays 1-4; auto 0; bad words refused')
+          and not J.validRole(6) and J.validRole(5) and J.parseRoles({ 'healer' }) == 5 and J.parseRoles({ 'mage', 'healer' }) == 36,
+          'several roles: "tank mage" = 16 + 1 + 4; one role stays 1-5 (5 healer, 2026-12-03); mage + healer = 36; auto 0; bad words refused')
     -- the C++ groups (the engine) are the Lua groups
     local src = SERVER_ROOT .. '/src/map/ai/helpers/'
     local gc, gh = readAll(src .. 'gambits_container.cpp'), readAll(src .. 'gambits_container.h')
@@ -414,13 +415,13 @@ do
     for line in string.gmatch(byJob, '[^\n]+') do
         local n = line:match('case (%d+):')
         if n then pending[#pending + 1] = tonumber(n) end
-        local r = line:match('return (%a+);')
+        local r = line:match('return (%a+);') or (line:match('return Mage | Healer;') and 'MageHealer')
         if r then
             for _, id in ipairs(pending) do roleOfCase[id] = r end
             pending = {}
         end
     end
-    local LETTER_OF = { Tank = 'T', Mage = 'C', Ranged = 'R' }
+    local LETTER_OF = { Tank = 'T', Mage = 'C', Ranged = 'R', MageHealer = 'CH' } -- (2026-12-03: a WHM is Mage and Healer)
     local same = next(roleOfCase) ~= nil
     for _, id in pairs(JOBID) do
         same = same and ((LETTER_OF[roleOfCase[id] or ''] or 'M') == want[id])
@@ -455,7 +456,7 @@ do
     st = J.setRole(p, { id = 21, slot = 1, name = 'Aldric', mjob = 1 }, 0)
     check(st and st.set == 0 and st.live == 0 and aldric:getLocalVar('SQUAD_ROLE') == 0, 'back to auto on a summoned mate: stored 0 and live 0 at once')
     local snap = p.cv.SQUAD_PROLE_21
-    for _, v in ipairs({ 5, -1, 1.5, 'tank', nil }) do
+    for _, v in ipairs({ 6, -1, 1.5, 'tank', nil }) do
         local r, why = J.setRole(p, { id = 21 }, v)
         check(r == nil and why ~= nil and p.cv.SQUAD_PROLE_21 == snap, 'setRole refuses ' .. tostring(v) .. ' and writes nothing')
     end
@@ -822,7 +823,7 @@ do
           and M.TARGET_HELP.TRIGGER_SELF_ACTION_TARGET:find('checked on the squad mate itself', 1, true), 'the new target\'s label, short name and help')
     local kinds = table.concat(M.NEW_KINDS, ',')
     -- (0.4.3) pact: Blood Pacts, only with the server's pact1 and for a Summoner mate
-    check(kinds == 'family,spell,ja,ranged,nuke,gaweak,burst,burstcap,pact' and M.CAP_KINDS.gaweak == 'gaweak' and M.KIND_HELP.gaweak and M.LATE_KINDS.burstcap and M.KIND_HELP.burstcap and M.KIND_HELP.burst and M.KIND_HELP.nuke and M.KIND_HELP.ranged
+    check(kinds == 'family,spell,ja,ranged,nuke,gaweak,enweak,burst,burstcap,pact' and M.CAP_KINDS.gaweak == 'gaweak' and M.CAP_KINDS.enweak == 'healer1' and M.KIND_HELP.enweak and M.KIND_HELP.gaweak and M.LATE_KINDS.burstcap and M.KIND_HELP.burstcap and M.KIND_HELP.burst and M.KIND_HELP.nuke and M.KIND_HELP.ranged
           and M.CAP_KINDS.pact == 'pact1' and M.JOB_KINDS.pact == 'SMN' and M.KIND_HELP.pact,
           'new rules may use ranged, nuke, burst and (Summoner) Blood Pacts, each with its explanation')
     check(M.check_draft({ name = 'X', job = 'RNG', rules = { { on = true, target = 'TARGET', cond = 'ALWAYS', kind = 'ranged' } } }, cat) == nil,

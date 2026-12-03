@@ -144,7 +144,7 @@ do
     check(M.role_value(1 + 4) == 21 and M.role_value(2) == 2 and M.role_mask(21) == 5 and M.role_letters(21) == 'TC'
         and M.role_name(21) == 'Tank + Mage' and M.role_name(0) == 'Auto' and M.role_effective(21, 'T') == 'TC'
         and M.role_effective(0, 'C') == 'C', 'the editor reads the same values: 21 = Tank + Mage, letters TC')
-    check(M.role_valid(21) and M.role_valid(3) and not M.role_valid(16) and not M.role_valid(7) and not M.role_valid(32), 'valid stored roles: 0-4, 17-31')
+    check(M.role_valid(21) and M.role_valid(3) and not M.role_valid(16) and not M.role_valid(7) and M.role_valid(5) and M.role_valid(32) and not M.role_valid(48), 'valid stored roles: 0-5, 17-47 (Healer, 2026-12-03)')
     check(M.roles_multi(), 'the checkboxes need the cap prmulti')
     check(has(G.caps(), 'prmulti'), 'hello caps carry prmulti with the map server')
 

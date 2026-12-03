@@ -39,7 +39,7 @@ Settings (button place, last tab): config/addons/servermenu/settings.cfg
 
 addon.name    = 'servermenu';
 addon.author  = 'XI: Forever Offline';
-addon.version = '1.51';   -- (1.51, Discord performance thread) lighter to draw: the Gear table keeps its rows and draws only the ones that can be seen, a cut text is kept and cut by halves, a tooltip's text is made only under the mouse; and the menu does not ask for the squad list or the sheet by itself again while the last answer is still on its way. (1.50, Hasuko) the Spells and abilities window has a "Needs a scroll" section: the spells the mate could cast at its levels now but still needs the scroll for, by job and level, and how many more come later (server lines lockedspell, lockedlater; only with spells from scrolls on). (1.49) the Gear view's Sort Level is highest level first (a given low-level piece came first). (1.48) the Gear view's stat search finds a stat where a word starts ("agi" no longer finds "Magic"), and the game's element symbols show as names (Fire+4, not ?4). (1.47) the Gear view's stats column uses the window's width (it was cut after a few letters) and shows the searched stat first. (1.46) the Gear view's list is a table (Lv, name, stats on one line) in a scrolling box with a Search bar for names and stats and a Sort choice (level, name, the searched stat); the server lists up to 150 pieces per slot (was 40). (1.45) the Camp row has Opener for a mate puller (Auto, Ranged, Spell, Provoke: !squad camp opener, cap pullopener, kept per mate; the server's pullopen line). (1.44) Range has more steps when the server offers them (cap range7): close 6, near 10 and long 18 yalms between melee, mid 15 and far 20 (!squad range). (1.43) a resting squad mate sits down (the /heal pose, set in the client: the game never shows a pose on a squad mate) and stands up when it stops resting or moves; the server says which mates rest and with which pose (cap restpose, !squad restpose, rest|<index>|<pose> lines: 33 /heal, 47 /sit); an "Idle" button in the Setup row (!squad idle, cap idlefun: emotes and /sit while you stand still). (1.42) a mate card names the action switches that are off, and says when its Rule Set makes the server ignore them (at the end of its info line); a "Sheathe: squad fights on / stops" toggle (!squad fighton) in the Fight row. (1.41, UnNamedKiller) Weapon type: a second weapon chosen for Sub that the server will not put on (no Dual Wield, a two-handed Main, Auto-equip off) is marked beside the choice with the reason; the server's answer to a weapon type choice is shown in the Gear view instead of only hidden; (1.40) a Bots tab: the bot players in your party, and for each one while it stays in your party a Gambits Rule Set of its job, a party role (tank, melee, mage, ranged) and a range (melee, mid, far), as a squad mate has them (!bots party panel, !bots gambit, !bots set; server lines botopt, botp, bots, botend); (1.39, UnNamedKiller) the Gear view's Weapon type: Main and Sub combos beside Weapons (!squad weapon, cap weapontype), choosing a kind unlocks that slot; the server's lines about a piece put on, taken off or a look changed from the Gear view are kept out of the chat log, and a line that says something went wrong is shown in the Gear view instead; (1.38) a Randomized world's random squad: a mate's Job and Sub lists hold only the jobs fate gave it, and the Jobs row names them (server line fj); (UnNamedKiller) gear locks: a padlock on each Equipment slot (!squad gearlock, cap gearlock, squadsheet:lock), a locked slot is left alone by Auto-equip, and the server's lock lines are kept out of the chat log after a click; (1.37) a card's Settings has Rest in fights (below an MP %, the mate may sit out a fight and rest: !squad restfight, cap restfight), the Camp row has Pull range (!squad camp range, the server's value: camprange), the compact Camp bar keeps one width at the menu's Size so its buttons stay put, Healer MP's tip names you as a White Mage healer; (1.36) the Squad tab has a Ventures button: it loads the venture add-on (the XIFO app's Ventures screen as a window; the launcher copies it but does not start it with the game), shows its window and shuts it again; (1.35) a card's Settings has Position (Normal, Behind enemy, TA partner: where the mate stands in a fight, !squad position), when the server offers it (cap matepos); it takes effect at once; (1.34) every window's text drawn at its Size (the font pushed at the scaled size, as the Gambits window does: sharper at 120 %), themed scrollbars, the launcher's Gambits half opens AND closes the editor and is lit while it is shown, Options > Show Gambits shortcut, the Camp row's groups wrap whole and the monster kinds wrap under Anything; (1.33) the Camp row shows what the camp is doing (Ready, Pulling, Fighting, Paused), "Next pull at" an enemy HP % and "Healer MP" (squad.lua campst), Move camp here keeps the puller and Start / Pause (cap campmove), and an optional compact Camp bar (state, Start / Pause, Move here, Camp off) that follows the server's changes; (1.32) the menu's opacity reaches the cards and panels too, and no layer is laid over another; a theme picked here or in Gambits is in both windows at their next frame; (1.31) the launcher is as high as the menu's buttons, with one outline around both halves, and has the character's theme from its first frame; Sub stands in the second column, where Mode and WS at stand; (1.30) a card's Settings in two columns under a thin line, "Save size"; the Profile's Stats in groups (Role / Mode / Race, Actions, Attributes, Combat; numbers end in line; "Live stats" only when they are read from the mate that is out); the launcher is one control with a Squads half and a Gambits half, and is there only while the character is in the world; (1.29) Jobs is a button of its own on the card again (Job and Sub; the unlocked-job help is their tooltip), Settings keeps its name with a mark for open / closed, one call status at a time (Away, Calling..., Out) with Call and Dismiss in one place, the Rules line says what is expected while a mate is called, Engage is a plain button, the Gear rows are really drawn as one strip in the game (Ashita's cursor position is two numbers); (1.28) one look with the Gambits window: ImGui's own title bar and close button, the same tabs (a smaller kind for choices inside a view), row states and spacing; the commands in groups (Squad, Fight, Camp, Setup) and a clearer Engage button; compact mate cards with the same first row on every card and the rarely changed settings behind Settings; "rules skipped"; the Profile begins with the mate row, its Gear view has clickable slot rows in three groups; (1.27) themes (Classic, Squad, Crimson; Crimson for a new installation, an existing one keeps its look) shared with Gambits per character, Options row (Theme, Size, Opacity), a top row and cards that fit their content, Apply for one mate, the Profile's Stats and Gear views, tooltips that never read a % as a format; (1.26n) the Rules line: the rules a called mate really runs (Gambits Rule Set or default job rules), the selected set and Apply needed; (1.26m) each job's level in the Job and Sub lists (Dugahst); (1.26l) Spells and abilities window on the profile (Frost); (1.26k) the Auto-equip tip names "Squad gets all gear"; (1.26j) Attack my target / Stop; (1.26i) the menu opens again (opacity helper stood below the menu); (1.26h) a click right after a refresh is no longer dropped by the game; (1.26g) opacity, one gear button
+addon.version = '1.52';   -- (1.52, 2026-12-03 Discord batch) the Camp row says what the puller waits for (campwait: "Waiting for pops: ...", a mate's HP/MP, a knocked out mate, you), an Avoid links choice (cap avoidlinks), a Rest button beside Idle (cap idlerest), the Position With you (cap withyou); the server's cap2 line adds to the cap words. (1.51, Discord performance thread) lighter to draw: the Gear table keeps its rows and draws only the ones that can be seen, a cut text is kept and cut by halves, a tooltip's text is made only under the mouse; and the menu does not ask for the squad list or the sheet by itself again while the last answer is still on its way. (1.50, Hasuko) the Spells and abilities window has a "Needs a scroll" section: the spells the mate could cast at its levels now but still needs the scroll for, by job and level, and how many more come later (server lines lockedspell, lockedlater; only with spells from scrolls on). (1.49) the Gear view's Sort Level is highest level first (a given low-level piece came first). (1.48) the Gear view's stat search finds a stat where a word starts ("agi" no longer finds "Magic"), and the game's element symbols show as names (Fire+4, not ?4). (1.47) the Gear view's stats column uses the window's width (it was cut after a few letters) and shows the searched stat first. (1.46) the Gear view's list is a table (Lv, name, stats on one line) in a scrolling box with a Search bar for names and stats and a Sort choice (level, name, the searched stat); the server lists up to 150 pieces per slot (was 40). (1.45) the Camp row has Opener for a mate puller (Auto, Ranged, Spell, Provoke: !squad camp opener, cap pullopener, kept per mate; the server's pullopen line). (1.44) Range has more steps when the server offers them (cap range7): close 6, near 10 and long 18 yalms between melee, mid 15 and far 20 (!squad range). (1.43) a resting squad mate sits down (the /heal pose, set in the client: the game never shows a pose on a squad mate) and stands up when it stops resting or moves; the server says which mates rest and with which pose (cap restpose, !squad restpose, rest|<index>|<pose> lines: 33 /heal, 47 /sit); an "Idle" button in the Setup row (!squad idle, cap idlefun: emotes and /sit while you stand still). (1.42) a mate card names the action switches that are off, and says when its Rule Set makes the server ignore them (at the end of its info line); a "Sheathe: squad fights on / stops" toggle (!squad fighton) in the Fight row. (1.41, UnNamedKiller) Weapon type: a second weapon chosen for Sub that the server will not put on (no Dual Wield, a two-handed Main, Auto-equip off) is marked beside the choice with the reason; the server's answer to a weapon type choice is shown in the Gear view instead of only hidden; (1.40) a Bots tab: the bot players in your party, and for each one while it stays in your party a Gambits Rule Set of its job, a party role (tank, melee, mage, ranged) and a range (melee, mid, far), as a squad mate has them (!bots party panel, !bots gambit, !bots set; server lines botopt, botp, bots, botend); (1.39, UnNamedKiller) the Gear view's Weapon type: Main and Sub combos beside Weapons (!squad weapon, cap weapontype), choosing a kind unlocks that slot; the server's lines about a piece put on, taken off or a look changed from the Gear view are kept out of the chat log, and a line that says something went wrong is shown in the Gear view instead; (1.38) a Randomized world's random squad: a mate's Job and Sub lists hold only the jobs fate gave it, and the Jobs row names them (server line fj); (UnNamedKiller) gear locks: a padlock on each Equipment slot (!squad gearlock, cap gearlock, squadsheet:lock), a locked slot is left alone by Auto-equip, and the server's lock lines are kept out of the chat log after a click; (1.37) a card's Settings has Rest in fights (below an MP %, the mate may sit out a fight and rest: !squad restfight, cap restfight), the Camp row has Pull range (!squad camp range, the server's value: camprange), the compact Camp bar keeps one width at the menu's Size so its buttons stay put, Healer MP's tip names you as a White Mage healer; (1.36) the Squad tab has a Ventures button: it loads the venture add-on (the XIFO app's Ventures screen as a window; the launcher copies it but does not start it with the game), shows its window and shuts it again; (1.35) a card's Settings has Position (Normal, Behind enemy, TA partner: where the mate stands in a fight, !squad position), when the server offers it (cap matepos); it takes effect at once; (1.34) every window's text drawn at its Size (the font pushed at the scaled size, as the Gambits window does: sharper at 120 %), themed scrollbars, the launcher's Gambits half opens AND closes the editor and is lit while it is shown, Options > Show Gambits shortcut, the Camp row's groups wrap whole and the monster kinds wrap under Anything; (1.33) the Camp row shows what the camp is doing (Ready, Pulling, Fighting, Paused), "Next pull at" an enemy HP % and "Healer MP" (squad.lua campst), Move camp here keeps the puller and Start / Pause (cap campmove), and an optional compact Camp bar (state, Start / Pause, Move here, Camp off) that follows the server's changes; (1.32) the menu's opacity reaches the cards and panels too, and no layer is laid over another; a theme picked here or in Gambits is in both windows at their next frame; (1.31) the launcher is as high as the menu's buttons, with one outline around both halves, and has the character's theme from its first frame; Sub stands in the second column, where Mode and WS at stand; (1.30) a card's Settings in two columns under a thin line, "Save size"; the Profile's Stats in groups (Role / Mode / Race, Actions, Attributes, Combat; numbers end in line; "Live stats" only when they are read from the mate that is out); the launcher is one control with a Squads half and a Gambits half, and is there only while the character is in the world; (1.29) Jobs is a button of its own on the card again (Job and Sub; the unlocked-job help is their tooltip), Settings keeps its name with a mark for open / closed, one call status at a time (Away, Calling..., Out) with Call and Dismiss in one place, the Rules line says what is expected while a mate is called, Engage is a plain button, the Gear rows are really drawn as one strip in the game (Ashita's cursor position is two numbers); (1.28) one look with the Gambits window: ImGui's own title bar and close button, the same tabs (a smaller kind for choices inside a view), row states and spacing; the commands in groups (Squad, Fight, Camp, Setup) and a clearer Engage button; compact mate cards with the same first row on every card and the rarely changed settings behind Settings; "rules skipped"; the Profile begins with the mate row, its Gear view has clickable slot rows in three groups; (1.27) themes (Classic, Squad, Crimson; Crimson for a new installation, an existing one keeps its look) shared with Gambits per character, Options row (Theme, Size, Opacity), a top row and cards that fit their content, Apply for one mate, the Profile's Stats and Gear views, tooltips that never read a % as a format; (1.26n) the Rules line: the rules a called mate really runs (Gambits Rule Set or default job rules), the selected set and Apply needed; (1.26m) each job's level in the Job and Sub lists (Dugahst); (1.26l) Spells and abilities window on the profile (Frost); (1.26k) the Auto-equip tip names "Squad gets all gear"; (1.26j) Attack my target / Stop; (1.26i) the menu opens again (opacity helper stood below the menu); (1.26h) a click right after a refresh is no longer dropped by the game; (1.26g) opacity, one gear button
 addon.desc    = 'The XI: Forever Offline menu: squad mates, and the dualbox character with his gambits.';
 addon.link    = '';
 
@@ -416,6 +416,7 @@ local function ask(delay)
     S.panelAskedAt = now() + (delay or 0);
     S.incoming = nil;
     S.incomingRs = nil;
+    S.incomingCaps = nil;   -- (1.52) cap and cap2 lines add up within one answer
 end
 
 -- (1.26n) the Rules line: what a called mate really runs, from the server's rs| line (squad_rulesets.lua R.panelLine).
@@ -813,9 +814,11 @@ local function onLine(payload)
     end
     -- (1.27) cap|<words>: what this server can do beyond the first menus (squad.lua says reapply1 when "!squad reapply
     -- <slot>" re-calls one mate). The menu uses such a form only after it has read the word in the answer in use.
-    local caps = payload:match('^cap|([%w_,]+)$');
+    -- (1.52) cap2|<words>: more words, on a line of their own (the cap line reached the game's 150-byte chat line);
+    -- both add to the words of this answer (S.incomingCaps is emptied when the answer is taken in)
+    local caps = payload:match('^cap2?|([%w_,]+)$');
     if caps then
-        S.incomingCaps = {};
+        S.incomingCaps = S.incomingCaps or {};
         for word in caps:gmatch('[%w_]+') do S.incomingCaps[word] = true; end
         return;
     end
@@ -854,6 +857,16 @@ local function onLine(payload)
         if S.incoming then S.incomingIdle = idleOn == '1'; else S.idle = idleOn == '1'; end
         return;
     end
+    -- (1.52, 2026-12-03, Discord Frost / TheGreatCacnea) idlerest|<1 on>: mates rest (/heal) out of a fight when you stand
+    -- still (!squad idlerest), its own button beside Idle (emotes and /sit); cap idlerest
+    local idleRest = payload:match('^idlerest|([01])$');
+    if idleRest then X.idleRest = idleRest == '1'; return; end
+    -- (1.52, 2026-12-03, Discord silenthill27) campwait|<what the puller waits for, or ->: shown in the Camp row instead of
+    -- "Ready"; camplinks|<yalms, 0 off>: Avoid links (!squad camp avoidlinks)
+    local cwait = payload:match('^campwait|(.*)$');
+    if cwait then X.campWait = (cwait ~= '-' and cwait ~= '') and cwait or nil; return; end
+    local clinks = payload:match('^camplinks|(%d+)$');
+    if clinks then X.campLinks = tonumber(clinks); return; end
     -- (squad.lua for servermenu 1.11) adv|<follow 0-2>|<camp rest 1/0>|<order digits or -> and delay|<slot>|<seconds>
     local afollow, arest, aorder = payload:match('^adv|(%d)|([01])|([%d-]+)$');
     if afollow then
@@ -1704,6 +1717,13 @@ local function campRow()
         local line = (stateText and (stateText .. ', ') or '') .. (camp.pulls == 1 and '1 pull' or (tostring(camp.pulls or 0) .. ' pulls'));
         X.fitAt(X.textW(line), contentX, 12);
         dimText(line);
+        -- (1.52) what the puller waits for (campwait), on its own line under the row: "waiting for pops: no Exoray ..."
+        if X.campWait and not camp.paused and camp.state ~= 'pulling' and camp.state ~= 'fighting' then
+            X.lineAt(contentX);
+            local waitText = (X.campWait:gsub('^w', 'W'));
+            colorText(C.warn or C.gold, fit(waitText, math.max(px(200), contentWidth() - px(8))));
+            tooltip(X.campWait .. '\n\nThe puller starts again by itself when this changes.');
+        end
     end
     X.campSettings(camp, someonePulls, contentX);
     -- what the mate pulls: any number of kinds of monster around the camp, each one toggles
@@ -1759,6 +1779,18 @@ for _, k in ipairs({ '20', '30', '40', '50', '60', '80' }) do
     X.HEALER_MP_HELP[k] = 'The healers need ' .. k .. '% MP, resting or not: you (or your second character) when your main job is '
         .. 'White Mage, and the mates with the Role Healer, else the White Mage mates. The other mates 30%. No healer: no change';
 end
+
+-- (1.52) Avoid links (squad.lua SQUAD_CAMPX.LINK_AVOID): 0 off, else yalms
+X.LINKS = { '0', '8', '12', '16', '20', '25' };
+X.LINKS_LABEL = { ['0'] = 'Off', ['8'] = '8 yalms', ['12'] = '12 yalms', ['16'] = '16 yalms', ['20'] = '20 yalms', ['25'] = '25 yalms' };
+X.LINKS_HELP = {
+    ['0'] = 'Prefer a monster standing alone; take one with others near it when nothing else is close (the default)',
+    ['8'] = 'Never pull a monster with another one within 8 yalms of it',
+    ['12'] = 'Never pull a monster with another one within 12 yalms of it',
+    ['16'] = 'Never pull a monster with another one within 16 yalms of it',
+    ['20'] = 'Never pull a monster with another one within 20 yalms of it (pulls can come much slower)',
+    ['25'] = 'Never pull a monster with another one within 25 yalms of it (pulls can come much slower)',
+};
 
 -- (1.45) the puller's opener choices (squad.lua SQUAD_CAMPX.OPENERS)
 X.OPENERS = { '0', '1', '2', '3' };
@@ -1848,6 +1880,19 @@ function X.campSettings(camp, someonePulls, contentX)
         if pickR and pickR ~= cur then campCommand('camp range ' .. pickR); camp.range = tonumber(pickR); end
         tooltip('How far from the camp the puller looks for a monster to pull (measured flat from the camp, not counting monsters '
             .. 'far above or below). The squad still fights only what comes within 20 yalms of the camp. 60 is the default.');
+        first = false;
+    end
+    -- (1.52, 2026-12-03, Discord Fishsticks; the owner: a choice, it can slow pulls) Avoid links: never pull a monster with another
+    -- one that close to it (!squad camp avoidlinks; cap avoidlinks)
+    if someonePulls and X.caps and X.caps.avoidlinks and X.campLinks ~= nil then
+        local cur = tostring(X.campLinks);
+        if X.LINKS_LABEL[cur] == nil then X.LINKS_LABEL[cur] = cur .. ' yalms'; end
+        X.fitAt(X.textW('Avoid links') + X.sv(6) + px(96), contentX, 12);
+        dimText('Avoid links'); imgui.SameLine(0, 6);
+        local pickL = combo('camplinks', cur, X.LINKS, 96, X.LINKS_HELP, nil, X.LINKS_LABEL);
+        if pickL and pickL ~= cur then campCommand('camp avoidlinks ' .. (pickL == '0' and 'off' or pickL)); X.campLinks = tonumber(pickL); end
+        tooltip('Off: the puller prefers a monster standing alone, but takes one with others near it when nothing else is close.\n'
+            .. 'A distance: it never pulls a monster with another one that close (they could link). Fewer monsters qualify, so pulls can come slower.');
         first = false;
     end
     local compact = S.cfg.camp_compact == 'true';
@@ -2013,8 +2058,13 @@ end
 -- (1.35) Position: where the mate stands in a fight (!squad position <slot> normal | behind | ta). It takes effect at once,
 -- also for a mate that is out, so it leaves no "Apply" behind. Offered when the server says cap|...,matepos.
 X.POSITIONS = { 'normal', 'behind', 'ta' };
-X.POSITION_LABEL = { normal = 'Normal', behind = 'Behind enemy', ta = 'TA partner' };
+-- (1.52, 2026-12-03, Discord Phenomffxi) With you: next to you in a fight (cap withyou); its stored number is 3
+X.POSITIONS4 = { 'normal', 'behind', 'ta', 'withyou' };
+function X.positionList() return (X.caps and X.caps.withyou) and X.POSITIONS4 or X.POSITIONS; end
+X.POSITION_LABEL = { normal = 'Normal', behind = 'Behind enemy', ta = 'TA partner', withyou = 'With you' };
 X.POSITION_HELP = {
+    withyou = 'Stays next to you in a fight instead of by the monster: out of a breath attack or a spiked area you keep '
+        .. 'away from. A melee mate only swings when the monster is within its reach from there.',
     normal = 'Stands where its job usually stands',
     behind = 'Stands on the monster\'s back side: melee next to it, casters and ranged at their distance. Several mates '
         .. 'with this share the space behind it, each on its own spot. Out of breath and cone attacks, but some monsters '
@@ -2064,11 +2114,11 @@ end
 
 function X.positionRow(mate, opt)
     dimText('Position'); imgui.SameLine(px(X.COL.setLabel), 0);
-    local current = X.POSITIONS[(opt.pos or 0) + 1] or 'normal';
-    local pick = combo('position' .. mate.slot, current, X.POSITIONS, 120, X.POSITION_HELP, nil, X.POSITION_LABEL);
+    local current = X.POSITIONS4[(opt.pos or 0) + 1] or 'normal';
+    local pick = combo('position' .. mate.slot, current, X.positionList(), 120, X.POSITION_HELP, nil, X.POSITION_LABEL);
     if pick then
         enqueue(string.format('/say !squad position %d %s', mate.slot, pick));
-        for i, p in ipairs(X.POSITIONS) do if p == pick then opt.pos = i - 1; end end
+        for i, p in ipairs(X.POSITIONS4) do if p == pick then opt.pos = i - 1; end end
         ask(1.5);
     end
 end
@@ -2626,7 +2676,7 @@ function X.mateCard(mate)
             if opt then
                 bits[#bits + 1] = 'Range ' .. (X.RANGE_NAME[opt.range or 0] or 'auto');
                 if X.caps and X.caps.matepos and (opt.pos or 0) > 0 then   -- (1.35) only when not Normal
-                    bits[#bits + 1] = X.POSITION_LABEL[X.POSITIONS[opt.pos + 1] or 'normal'] or '';
+                    bits[#bits + 1] = X.POSITION_LABEL[X.POSITIONS4[opt.pos + 1] or 'normal'] or '';
                 end
                 bits[#bits + 1] = 'WS ' .. ((opt.tp or 0) > 0 and ('at ' .. opt.tp) or 'chain') .. (opt.ws and (', ' .. tostring(opt.ws):gsub('_', ' ')) or '');
             end
@@ -2820,8 +2870,19 @@ local function squadTab()
             S.idle = not on;
             ask(1.5);
         end
-        tooltip(on and 'Lit: while you stand still out of a fight, your mates do a calm emote now and then, and after half a minute or so most of them sit down. They get up when you move or a fight starts.\nClick to switch it off: they just stand.\nIn a macro:  /say !squad idle on | off'
-            or 'Off: your mates just stand while you wait.\nClick: while you stand still out of a fight they do a calm emote now and then and may sit down.\nIn a macro:  /say !squad idle on | off');
+        tooltip(on and 'Lit: while you stand still out of a fight, your mates do a calm emote now and then, and after half a minute or so most of them sit down. They get up when you move or a fight starts.\nClick to switch it off: they just stand.\nResting to get HP and MP back is the Rest button.\nIn a macro:  /say !squad idle on | off'
+            or 'Off: your mates just stand while you wait.\nClick: while you stand still out of a fight they do a calm emote now and then and may sit down.\nResting to get HP and MP back is the Rest button.\nIn a macro:  /say !squad idle on | off');
+    end
+    if X.idleRest ~= nil and X.caps and X.caps.idlerest then
+        -- (1.52, 2026-12-03, Discord Frost / TheGreatCacnea) !squad idlerest: resting (/heal) when you stand still, apart from Idle
+        setupRow(86);
+        local on = X.idleRest == true;
+        if button(on and 'Rest: on' or 'Rest: off', 'idlerest', 86, 0, on and 'on' or nil) then
+            enqueue('/say !squad idlerest ' .. (on and 'off' or 'on'));
+            X.idleRest = not on;
+        end
+        tooltip(on and 'Lit: out of a fight, once you stand still a few seconds, a mate that is not at full HP or MP sits down (/heal) and rests to full. It gets up when you move.\nThis is apart from Idle (emotes and /sit).\nIn a macro:  /say !squad idlerest on | off'
+            or 'Off: your mates rest only when you rest, or at a camp.\nClick: out of a fight, once you stand still, a mate that is not full rests (/heal).\nIn a macro:  /say !squad idlerest on | off');
     end
     if S.adv then
         setupRow(84);

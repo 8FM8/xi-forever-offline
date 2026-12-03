@@ -275,6 +275,15 @@ do
     check(cat ~= nil and cat.conds.ENEMY_ECOSYSTEM ~= nil and cat.conds.ENEMY_ECOSYSTEM.kind == 'o' and cat.conds.OUT_OF_COMBAT ~= nil,
         'the catalog parses with the ecosystem kind (o)')
 
+    -- (2026-12-03, DEV r52) with the Healer map server the editor asks "jmfsoh": the server lists IMMUNE_TO:i, and the
+    -- editor must read the kind i (it said "an entry of the list was cut or changed (IMMUNE_TO:i)")
+    local oldHealer = rawget(_G, 'SquadHealerEngine')
+    SquadHealerEngine = function() return 1 end
+    local catH, whyH = catalogFor('jmfsoh')
+    check(catH ~= nil and catH.conds.IMMUNE_TO ~= nil and catH.conds.IMMUNE_TO.kind == 'i' and catH.conds.MAGIC_IMMUNE ~= nil,
+        'the Healer catalog parses with the immunity kind (i): ' .. tostring(whyH))
+    SquadHealerEngine = oldHealer
+
     local hpRow = { on = true, target = 'SELF', cond = 'PARTY_COUNT', arg = 'AT_LEAST.3.HPLT40', kind = 'family', name = 'CURAGA' }
     check(M.encode_rule(hpRow) == '1,SELF,PARTY_COUNT,AT_LEAST.3.HPLT40,,,f,CURAGA,', 'the editor writes HPLT as the server reads it')
     check(M.check_draft({ name = 'X', job = 'WHM', rules = { hpRow } }, cat) == nil, 'and its check accepts it')
