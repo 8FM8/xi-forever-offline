@@ -308,9 +308,29 @@ if leaderE and leaderE.party and #leaderE.party.members >= 3 then
     waitFor(function() return oldLeader.party ~= nil end, 3 * 60 * 1000)
     check('after the market the old leader comes back and is invited by the new one', oldLeader.party ~= nil and heir and oldLeader.party.leader == heir
         and count('BotInvite', function(c) return c[3] == heir.id and c[4] == oldLeader.id end) >= 1)
+
+    -- 5. you join the bot party as a guest: nobody leaves you, full bag or not
+    local lead = heir
+    if lead and lead.party then
+        local other
+        for _, m in ipairs(lead.party.members) do if m ~= lead and m ~= oldLeader and m ~= member then other = m end end
+        table.insert(lead.party.members, me); me.party = lead.party; me.zone, me.x, me.z = lead.zone, lead.x + 3, lead.z
+        for _, m in ipairs(lead.party.members) do m.engagedWith = nil end
+        local before = #market.visits
+        lead.free, lead.junk = 0, 5
+        if other then other.free, other.junk = 0, 5 end
+        advance(3 * 60 * 1000)
+        check('you are in the bot party: its leader and members stay with a full bag', #market.visits == before and lead.party ~= nil and lead.party.leader == lead,
+            #market.visits - before)
+        check('... and nobody handed the lead away', count('BotMakeLeader', function(c) return c[3] == lead.id end) == 0)
+        for i, m in ipairs(lead.party.members) do if m == me then table.remove(lead.party.members, i) break end end
+        me.party = nil; me.zone = 230
+        waitFor(function() return visitsOf(lead.id) >= 1 end, 3 * 60 * 1000)
+        check('... you leave: then the full bag sends it (the guard was your being there)', visitsOf(lead.id) == 1, visitsOf(lead.id))
+    end
 end
 
--- 5. no Lua errors from any of it
+-- 6. no Lua errors from any of it
 local errs = 0
 for _, l in ipairs(printed) do if l:find('failed') or l:find('attempt to') then errs = errs + 1; realPrint('  ' .. l) end end
 check('no errors logged', errs == 0, errs)
