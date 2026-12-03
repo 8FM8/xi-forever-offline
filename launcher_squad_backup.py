@@ -28,7 +28,10 @@ SUFFIX = ".xisquad"
 # SQUAD_RS_12_3, SQUAD_LOOK_12, SQUAD_WS_12_5 ... and (2026-12-02, Hasuko: a restored squad on a Randomized character
 # rolled new level 1 jobs) the random squad's rolls, [HC]RSJobs<mate id>, RSFirst, RSLook, RSGrants, RSPrev, the same
 # list a co-op passport carries (launcher_passport.MATE_VAR)
-MATE_VAR = re.compile(r"^(SQUAD_[A-Z]+_|\[HC\]RS(?:Jobs|First|Look|Grants|Prev))(\d+)((?:_\d+)?)$")
+# (2026-12-03) the passport's own pattern, so both carry exactly the same settings (this one used SQUAD_[A-Z]+_, which
+# missed names with an underscore inside)
+MATE_VAR = pp.MATE_VAR
+FATE_VAR = re.compile(r"^\[HC\]RS(?:Jobs|First|Look|Grants|Prev)(\d+)$")
 MATE_VAR_LIKE = "(varname LIKE 'SQUAD%' OR varname LIKE '[HC]RS%')"
 
 
@@ -119,9 +122,28 @@ def describe(data):
     return ", ".join(lines) if lines else "no mates"
 
 
-def restore(conn, kit, charid, data, greeting_user=None):
+def _fate_by_id(cur, charid, ids):
+    """{mate id: [(kind, value)]} of the random squad's rolls ([HC]RS<kind><id>) a character has for these mate ids."""
+    out = {}
+    if not ids:
+        return out
+    for var, value in _rows(cur, "SELECT varname, value FROM char_vars WHERE charid = ? AND varname LIKE '[HC]RS%'", (charid,)):
+        m = FATE_VAR.match(str(var))
+        if m and int(m.group(1)) in ids:
+            kind = str(var)[len("[HC]RS"):-len(m.group(1))]
+            out.setdefault(int(m.group(1)), []).append((kind, int(value)))
+    return out
+
+
+def restore(conn, kit, charid, data, greeting_user=None, report=None):
     """Replaces the character's squad with the backup's. Returns the names restored. The caller makes a backup of the
-    squad as it is first (backup() + save())."""
+    squad as it is first (backup() + save()).
+
+    (2026-12-03, Hasuko: a backup made before v0.4.9 has no random squad rolls in it, so every restored mate rolled new
+    level 1 jobs and new looks) a mate the backup has no rolls for gets them from, in order: the character the backup
+    was made of, if it is still in this world (its rolls for the mate's old number); else the mate of the same name the
+    character has now. report (a dict, optional) gets "fate_from_backup", "fate_from_character", "fate_from_same_name"
+    and "fate_missing": lists of mate names."""
     squad = data["squad"]
     cur = conn.cursor()
     try:
@@ -144,6 +166,22 @@ def restore(conn, kit, charid, data, greeting_user=None):
         except Exception:
             pass
         old_ids = [int(r[0]) for r in _rows(cur, "SELECT id FROM squad_mate WHERE charid = ?", (charid,))]
+        # (2026-12-03) the rolls to fall back on, read before anything is deleted
+        cols = squad["squad_mate"]["cols"]
+        backup_mates = [(int(r[cols.index("id")]), str(r[cols.index("name")])) for r in squad["squad_mate"]["rows"]]
+        with_fate = set()
+        for var, _value in data.get("vars") or []:
+            m = FATE_VAR.match(str(var))
+            if m:
+                with_fate.add(int(m.group(1)))
+        need = {mid for mid, _n in backup_mates if mid not in with_fate}
+        source_fate = {}
+        if need and data.get("character"):
+            src = _rows(cur, "SELECT charid FROM chars WHERE charname = ?", (str(data["character"]),))
+            if src:
+                source_fate = _fate_by_id(cur, int(src[0][0]), need)
+        here_names = {str(r[1]).lower(): int(r[0]) for r in _rows(cur, "SELECT id, name FROM squad_mate WHERE charid = ?", (charid,))}
+        here_fate = _fate_by_id(cur, charid, set(here_names.values())) if need else {}
         for var, in _rows(cur, "SELECT varname FROM char_vars WHERE charid = ? AND " + MATE_VAR_LIKE, (charid,)):
             m = _mate_match(var)
             if m and int(m.group(2)) in old_ids:
@@ -156,6 +194,26 @@ def restore(conn, kit, charid, data, greeting_user=None):
             new = f"{m.group(1)}{mapping[int(m.group(2))]}{m.group(3)}"
             cur.execute("DELETE FROM char_vars WHERE charid = ? AND varname = ?", (charid, new))
             cur.execute("INSERT INTO char_vars (charid, varname, value) VALUES (?, ?, ?)", (charid, new, int(value)))
+        found = {"fate_from_backup": [], "fate_from_character": [], "fate_from_same_name": [], "fate_missing": []}
+        for old_id, name in backup_mates:
+            if old_id not in mapping:
+                continue
+            if old_id in with_fate:
+                found["fate_from_backup"].append(name)
+                continue
+            rolls, where = source_fate.get(old_id), "fate_from_character"
+            if not rolls:
+                rolls, where = here_fate.get(here_names.get(name.lower(), -1)), "fate_from_same_name"
+            if not rolls:
+                found["fate_missing"].append(name)
+                continue
+            for kind, value in rolls:
+                new = "[HC]RS%s%d" % (kind, int(mapping[old_id]))
+                cur.execute("DELETE FROM char_vars WHERE charid = ? AND varname = ?", (charid, new))
+                cur.execute("INSERT INTO char_vars (charid, varname, value) VALUES (?, ?, ?)", (charid, new, int(value)))
+            found[where].append(name)
+        if report is not None:
+            report.update(found)
         conn.commit()
     except Exception:
         try:

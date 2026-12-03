@@ -350,6 +350,18 @@ def run_elevated(args, script="launcher_game.py"):
         raise RuntimeError("Windows' permission prompt was refused.")
 
 
+def sq_random_char(conn, charid):
+    """(2026-12-03) is this a Randomized character ([HC]Mode 4)?"""
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT value FROM char_vars WHERE charid = ? AND varname = '[HC]Mode'", (charid,))
+        row = cur.fetchone()
+        cur.close()
+        return bool(row) and int(row[0]) == 4
+    except Exception:
+        return False
+
+
 class Cancelled(Exception):
     pass
 
@@ -1604,13 +1616,22 @@ class SquadTab(tk.Frame):
             current = sb.backup(self.conn, HERE, charid, self.greeting_user)
             if current["summary"]:
                 sb.save(os.path.join(folder, "before-restore-" + sb.default_name(current["character"])), current)
-            names = sb.restore(self.conn, HERE, charid, data, self.greeting_user)
+            report = {}
+            names = sb.restore(self.conn, HERE, charid, data, self.greeting_user, report=report)
             try:
                 sq.write_greetings_lua(self.greeting_lua, sq.greeting_data(self.greeting_defaults, self.greeting_user))
             except Exception:
                 pass
             self.load_squad()
             self.say(f"Squad restored: {', '.join(names) or 'no mates'}. They come out like this the next time you call them.")
+            # (2026-12-03, Hasuko) say where a Randomized squad's fated jobs and looks came from, and who has none
+            got = report.get("fate_from_character", []) + report.get("fate_from_same_name", [])
+            if got:
+                self.say(f"Fated jobs and looks found for {', '.join(got)} (this backup was made before they were saved in backups).")
+            if report.get("fate_missing") and report.get("fate_from_backup") is not None and sq_random_char(self.conn, charid):
+                messagebox.showinfo("Restore squad", "This backup has no fated jobs or looks for: " + ", ".join(report["fate_missing"]) +
+                                    ".\n\nThey keep every job they have levels on. Their looks are rolled at their next call: "
+                                    "in game, !squad random race <mate> <race> lets you pick each one's race once.", parent=self)
         self.guard(go)
 
     def apply_name(self):
