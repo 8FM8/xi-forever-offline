@@ -425,6 +425,7 @@ end, useful = function() return false end })
 local junky = newBot('Junky')
 junky.vars['[Bot]Style'] = 4; junky.vars['[Bot]Craft'] = 8; junky.vars['[Bot]Thrift'] = 2; junky.gil = 1000
 junky.inv = { [9002] = 1, [9003] = 1, [9004] = 1, [17391] = 3, [17396] = 30, [1126] = 5, [12345] = 1 }
+junky.vars['[Bot]GearAt'] = math.floor(NOW / 1000) - 3601 -- (its last gear look: over an hour ago)
 local del0, gilLog0 = #delLog, #gilLog
 commands.bots.onTrigger(me, 'market', 'Junky'); advance(120 * 1000)
 check('junk goes to a shop: the 30-gil piece, the armor a shop pays 600 for, unknown junk, 2 of its 3 rods',
@@ -440,7 +441,7 @@ check('at most 4 shop sales in one step', maxStep <= 4, maxStep)
 check('a market visit is also a look at gear upgrades', #gearLooks == 1 and gearLooks[1][1] == junky.id, #gearLooks)
 junky.vars['[Bot]GearAt'] = math.floor(NOW / 1000)
 commands.bots.onTrigger(me, 'market', 'Junky'); advance(120 * 1000)
-check('... not more than once in 15 minutes', #gearLooks == 1, #gearLooks)
+check('... not more than once an hour', #gearLooks == 1, #gearLooks)
 
 local fully = newBot('Fully')
 fully.vars['[Bot]Style'] = 4; fully.vars['[Bot]Craft'] = 8; fully.vars['[Bot]Thrift'] = 2; fully.gil = 1000

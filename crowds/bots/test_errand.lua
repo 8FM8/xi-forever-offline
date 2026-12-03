@@ -1,6 +1,7 @@
 -- Stand-in checks for the market errand of a full bag in the middle of a hunt (bots_hunt.lua through bots.lua, 2026-12-03):
 -- alone it comes back to its camp with the time it had left; a party member leaves, comes back and is invited again
 -- (the party's own timer); a leader hands the lead first; once per hunt; never with nothing to sell or in a fight.
+-- The bag is looked at every 5 minutes (a look that falls in a fight waits for the fight's end), so waits are 8 minutes.
 -- The world and the fake C++ API are test_hunt.lua's; the market is a stand-in for bots_craft.lua.
 -- Run: luajit test_errand.lua <folder with bots.lua, bots_life.lua, bots_hunt.lua> [seed]
 local DIR = arg[1] or '.'
@@ -238,21 +239,21 @@ advance(60 * 1000)
 local huntZone = war.zone
 check('(it hunts in a starting area)', huntZone == 100 or huntZone == 101, huntZone)
 war.free, war.junk = 0, 5
-waitFor(function() return visitsOf(war.id) >= 1 end, 3 * 60 * 1000)
+waitFor(function() return visitsOf(war.id) >= 1 end, 8 * 60 * 1000)
 check('alone, a full bag: it goes to the auction house (between two fights)', visitsOf(war.id) == 1, visitsOf(war.id))
 check('... never in the middle of a fight', market.visits[1] and not market.visits[1].engaged)
 local went = said('%[bots%] Soloist has a full bag: off to the auction house, then back to its hunt %(alone, (%d+) min left%)')
-waitFor(function() return #said('%[bots%] Soloist goes back to its hunt') > 0 end, 2 * 60 * 1000)
+waitFor(function() return #said('%[bots%] Soloist goes back to its hunt') > 0 end, 8 * 60 * 1000)
 advance(2000)
 local back = said('%[bots%] Soloist goes back to its hunt %((%d+) min left%)')
 check('after the market it goes back to the same hunting area', war.zone == huntZone and #back == 1, war.zone)
 check('... with the time it had left (the timer waited for it)', went[1] and back[1] and tonumber(back[1][1]) == tonumber(went[1][1]),
     (went[1] and went[1][1] or '?') .. ' -> ' .. (back[1] and back[1][1] or '?'))
 local kills0 = war.kills or 0
-advance(3 * 60 * 1000)
+advance(8 * 60 * 1000)
 check('... and hunts there again', (war.kills or 0) > kills0 and (war.zone == huntZone), war.kills)
 war.free, war.junk = 0, 5
-advance(3 * 60 * 1000)
+advance(8 * 60 * 1000)
 check('once per hunt: a full bag again does not send it back (no back and forth)', visitsOf(war.id) == 1, visitsOf(war.id))
 
 -- 2. nothing to sell: it stays (a trip would be for nothing)
@@ -264,7 +265,7 @@ for _ = 1, 6 do -- (until it really is out hunting: the command may find no free
 end
 advance(30 * 1000)
 stay.free, stay.junk = 0, 0
-advance(2 * 60 * 1000)
+advance(8 * 60 * 1000)
 check('a full bag with nothing to sell: it keeps hunting', visitsOf(stay.id) == 0 and (stay.zone == 100 or stay.zone == 101), stay.zone)
 
 -- 3. a party of level 12 bots
@@ -285,27 +286,27 @@ if leaderE and leaderE.party and #leaderE.party.members >= 3 then
     for _, m in ipairs(leaderE.party.members) do m.engagedWith = nil end
     for _, m in ipairs(zone(partyZone).mobs) do m.hp = 0; m.diedAt = NOW + 10 * 60 * 1000 end -- (a quiet moment: no fights)
     member.free, member.junk = 0, 5
-    waitFor(function() return visitsOf(member.id) >= 1 end, 3 * 60 * 1000)
+    waitFor(function() return visitsOf(member.id) >= 1 end, 8 * 60 * 1000)
     check('a party member with a full bag leaves the party and goes to the auction house', visitsOf(member.id) == 1 and member.party == nil, visitsOf(member.id))
     check('... the party keeps hunting without it (same leader, same area)', leaderE.party and leaderE.zone == partyZone and #leaderE.party.members >= 2)
-    waitFor(function() return member.party ~= nil end, 3 * 60 * 1000)
+    waitFor(function() return member.party ~= nil end, 8 * 60 * 1000)
     left = said('%[bots%] ' .. member.name .. ' goes back to its party %((%d+) min left')
     check('after the market it goes back to its party\'s area', #left == 1 and member.zone == partyZone, member.zone)
     check('... and its leader invites it again: it is back in the party', member.party == leaderE.party and count('BotInvite', function(c) return c[3] == leaderE.id and c[4] == member.id end) >= 1)
     member.free, member.junk = 0, 5
-    advance(2 * 60 * 1000)
+    advance(8 * 60 * 1000)
     check('... once per hunt for it too', visitsOf(member.id) == 1, visitsOf(member.id))
 
     -- 4. the leader's bag is full: it hands the lead to a member (camp and timer stay with the party) and comes back as a member
     local oldLeader = leaderE
     oldLeader.free, oldLeader.junk = 0, 5
-    waitFor(function() return visitsOf(oldLeader.id) >= 1 end, 3 * 60 * 1000)
+    waitFor(function() return visitsOf(oldLeader.id) >= 1 end, 8 * 60 * 1000)
     local heir = oldLeader.party == nil and member.party and member.party.leader or nil
     check('the party leader with a full bag hands the lead to a member first', count('BotMakeLeader', function(c) return c[3] == oldLeader.id end) == 1 and heir and heir ~= oldLeader,
         count('BotMakeLeader', function(c) return c[3] == oldLeader.id end))
     check('... then goes to the auction house', visitsOf(oldLeader.id) == 1)
     check('... the party hunts on under the new leader, in the same area', heir and heir.zone == partyZone and heir.party and #heir.party.members >= 2)
-    waitFor(function() return oldLeader.party ~= nil end, 3 * 60 * 1000)
+    waitFor(function() return oldLeader.party ~= nil end, 8 * 60 * 1000)
     check('after the market the old leader comes back and is invited by the new one', oldLeader.party ~= nil and heir and oldLeader.party.leader == heir
         and count('BotInvite', function(c) return c[3] == heir.id and c[4] == oldLeader.id end) >= 1)
 
@@ -319,13 +320,13 @@ if leaderE and leaderE.party and #leaderE.party.members >= 3 then
         local before = #market.visits
         lead.free, lead.junk = 0, 5
         if other then other.free, other.junk = 0, 5 end
-        advance(3 * 60 * 1000)
+        advance(8 * 60 * 1000)
         check('you are in the bot party: its leader and members stay with a full bag', #market.visits == before and lead.party ~= nil and lead.party.leader == lead,
             #market.visits - before)
         check('... and nobody handed the lead away', count('BotMakeLeader', function(c) return c[3] == lead.id end) == 0)
         for i, m in ipairs(lead.party.members) do if m == me then table.remove(lead.party.members, i) break end end
         me.party = nil; me.zone = 230
-        waitFor(function() return visitsOf(lead.id) >= 1 end, 3 * 60 * 1000)
+        waitFor(function() return visitsOf(lead.id) >= 1 end, 8 * 60 * 1000)
         check('... you leave: then the full bag sends it (the guard was your being there)', visitsOf(lead.id) == 1, visitsOf(lead.id))
     end
 end
