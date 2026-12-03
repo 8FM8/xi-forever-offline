@@ -1,0 +1,162 @@
+{
+ "donor": {
+  "path": "ROM/360/11.DAT",
+  "sha256": "8c321f6886032b5659ddee53aa223673ac2bae2f809451e5df2c1ddb39e9d6d3",
+  "size": 264288
+ },
+ "result": {
+  "sha256": "764d13b6cc1b6c786db7eaa80f0e3641a3f6f82d6552cf4c7cf62823cc9a0090",
+  "size": 125184
+ },
+ "parts": {
+  "sha256": "be8329fddd8080dfd4c5cec6e7f33bac5be9b5f248c7b1f36e0962adb2708d50",
+  "size": 117840
+ },
+ "sections": [
+  {
+   "from": "donor",
+   "name": "moun",
+   "type": 1,
+   "size": 32,
+   "sha256": "c63fd718d8ebc8e86df992c4d55fb49f549113d2b83200d15eb898dec538f600"
+  },
+  {
+   "from": "donor",
+   "name": "coff",
+   "type": 7,
+   "size": 192,
+   "sha256": "f7246f5d5faa6a6771c62c4affe67bffcbc8f5e894b5f65cbe38f4f1ea8ff7d1"
+  },
+  {
+   "from": "donor",
+   "name": "vdam",
+   "type": 7,
+   "size": 288,
+   "sha256": "037a52f0784370a7bfb8361d396b868935ad2a6f8c6f2d8085c1990619613858"
+  },
+  {
+   "from": "donor",
+   "name": "cdam",
+   "type": 7,
+   "size": 208,
+   "sha256": "cad7eb0dc52d3437da5655acd73f1db051f5d7bb9a7fcde56ecd903b9bfc6fb5"
+  },
+  {
+   "from": "ours",
+   "name": "olie",
+   "offset": 0,
+   "size": 160,
+   "sha256": "5afebf47a8028e81b505fcff5cd74855ce7795cbbb773edcc7992cf4dbc4d159"
+  },
+  {
+   "from": "ours",
+   "name": "xfsk",
+   "offset": 160,
+   "size": 32864,
+   "sha256": "bd263dea0a89c56898f0e1a22614eab7e0e6aa3222dda6bfea95aff1c47816fe"
+  },
+  {
+   "from": "donor",
+   "name": "eld2",
+   "type": 41,
+   "size": 6544,
+   "sha256": "eaaa2faa833261ac3f9edbc863ccf50c47e73cccd0a9dcf611d4b6f9b229fb76",
+   "patch": [
+    [
+     110,
+     "02"
+    ],
+    [
+     128,
+     "000080a4a245b6bd5c8f42be"
+    ],
+    [
+     140,
+     "02"
+    ],
+    [
+     158,
+     "00008024a245b6bd5c8f423e"
+    ]
+   ],
+   "patched_sha256": "c6a60fb5e9b849e929d4184bb1a622801cab2c5e3e9678646c8cd873e3c738c4"
+  },
+  {
+   "from": "ours",
+   "name": "hh_b",
+   "offset": 33024,
+   "size": 50320,
+   "sha256": "ed1c7ec74175534ec87660163ebba5db1f12834fa8be1fa812061b1688425343"
+  },
+  {
+   "from": "ours",
+   "name": "dam0",
+   "offset": 83344,
+   "size": 5520,
+   "sha256": "e4543a93e1cf35b5c19482086b13fa3a2c8db75753f516ef9da75e72854715a9"
+  },
+  {
+   "from": "ours",
+   "name": "chi0",
+   "offset": 88864,
+   "size": 5616,
+   "sha256": "66660d357c75463f38b95e9176c2e452ba92bc3dc6737aa7ec1383b99956386d"
+  },
+  {
+   "from": "ours",
+   "name": "mvb0",
+   "offset": 94480,
+   "size": 5888,
+   "sha256": "75fbd5ddc9b8a01881d4bdd15beb8aa8d9aa745cc81225da1a14b3c103b6e424"
+  },
+  {
+   "from": "ours",
+   "name": "run0",
+   "offset": 100368,
+   "size": 6016,
+   "sha256": "a7441f977ac5de216d69708b9445af7ee5bfd40b76f10b0b6a14faa4049fb533"
+  },
+  {
+   "from": "ours",
+   "name": "wlk0",
+   "offset": 106384,
+   "size": 5888,
+   "sha256": "6024277b5d1125e1c6b6e3cdddcb3f282ea8df9caec52e4fdce8be8336740a50"
+  },
+  {
+   "from": "ours",
+   "name": "oll0",
+   "offset": 112272,
+   "size": 5568,
+   "sha256": "1090f289d6b00adbf097af6d260c3d5224002315d562d9fe1feaf3f97c0b0647"
+  },
+  {
+   "from": "donor",
+   "name": "moun",
+   "type": 69,
+   "size": 32,
+   "sha256": "abe8c3009410c80054c6a7f80372d95207b4d5fa192fd195f55f9c6fc1d77a9f",
+   "patch": [
+    [
+     24,
+     "0707070707070707"
+    ]
+   ],
+   "patched_sha256": "63e9283a3ea87d7751c701e1111b60216d25f1a71db52093be3e4b69a29f2131"
+  },
+  {
+   "from": "donor",
+   "name": "info",
+   "type": 69,
+   "size": 32,
+   "sha256": "91c02a6be97cec70cca07fbf66db26cf814ab343b54b3fba33f615022660ad3d"
+  },
+  {
+   "from": "donor",
+   "name": "end",
+   "type": 0,
+   "size": 16,
+   "sha256": "5b0db34a7f3e978258c611ea7cffee7e7a10ad4a4d8b9d8b683bb03f6fe961e2"
+  }
+ ]
+}

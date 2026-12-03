@@ -22,6 +22,9 @@
   8. Mode marks: the four mode shields and XI: Forever's own new-player "?" in the game's icon sheet ("ustats" in
      ROM\\0\\1.DAT and three more copies), the marks the game draws beside a name (client-patches\\mode_marks.json).
 
+  9. Skateboard: the skateboard mount (the game's mount 50): its model in ROM\\508, the file tables, the mount name and
+     help rows and the key item row for 3122, English and Japanese (forever_skateboard.py).
+
 Every step checks first and only writes what is missing, so this runs at the end of first-run setup and again on
 every PLAY of a player install (an update or a reinstalled era pack is caught the next time). A step that cannot be
 done (a folder Windows won't let the launcher write, a file that is not the expected one) is reported and skipped;
@@ -322,6 +325,16 @@ def forever_jeans(kit, game, log=print):
 
 
 # ----- 5d. Forever Gloves (2026-11-27) -----
+def forever_skateboard(kit, game, log=print):
+    """(2026-12-03) The skateboard mount (the game's mount 50, key item 3122): its model in ROM\\508, the file tables,
+    the mount name and help rows and the key item row, English and Japanese; see forever_skateboard.py. At every PLAY
+    because the English key item file is one of the Era-DATs: the era check puts the era file back when it changed
+    between two PLAYs, and this step adds the row again after it (as the Crystal Boy's key items are)."""
+    if not game or not os.path.exists(os.path.join(game, "FTABLE.DAT")):
+        return None
+    return _kit_module(kit, "forever_skateboard").apply(game, log=lambda *_: None)
+
+
 def forever_whistle(kit, game, log=print):
     """(2026-11-29) The Forever Whistle's item entry (23875 in ROM\\286\\73.DAT); see forever_whistle.py."""
     return _kit_module(kit, "forever_whistle").apply(game, log=log)
@@ -817,7 +830,8 @@ def apply_all(kit, game, server, log=print, ashita=None):
              ("Mode titles", lambda: mode_titles(kit, game, log)),
              ("Mode marks", lambda: mode_marks(kit, game, log)),
              ("Forever Crab", lambda: forever_crab(kit, game, log)),
-             ("Wyvern colours", lambda: _kit_module(kit, "wyvern_colours").apply(kit, game, log)))
+             ("Wyvern colours", lambda: _kit_module(kit, "wyvern_colours").apply(kit, game, log)),
+             ("Skateboard", lambda: forever_skateboard(kit, game, log)))
     return messages + run_steps(steps, game, log)
 
 
