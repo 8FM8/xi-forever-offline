@@ -39,7 +39,7 @@ Settings (button place, last tab): config/addons/servermenu/settings.cfg
 
 addon.name    = 'servermenu';
 addon.author  = 'XI: Forever Offline';
-addon.version = '1.52';   -- (1.52, 2026-12-03 Discord batch) the Camp row says what the puller waits for (campwait: "Waiting for pops: ...", a mate's HP/MP, a knocked out mate, you), an Avoid links choice (cap avoidlinks), a Rest button beside Idle (cap idlerest), the Position With you (cap withyou); the server's cap2 line adds to the cap words. (1.51, Discord performance thread) lighter to draw: the Gear table keeps its rows and draws only the ones that can be seen, a cut text is kept and cut by halves, a tooltip's text is made only under the mouse; and the menu does not ask for the squad list or the sheet by itself again while the last answer is still on its way. (1.50, Hasuko) the Spells and abilities window has a "Needs a scroll" section: the spells the mate could cast at its levels now but still needs the scroll for, by job and level, and how many more come later (server lines lockedspell, lockedlater; only with spells from scrolls on). (1.49) the Gear view's Sort Level is highest level first (a given low-level piece came first). (1.48) the Gear view's stat search finds a stat where a word starts ("agi" no longer finds "Magic"), and the game's element symbols show as names (Fire+4, not ?4). (1.47) the Gear view's stats column uses the window's width (it was cut after a few letters) and shows the searched stat first. (1.46) the Gear view's list is a table (Lv, name, stats on one line) in a scrolling box with a Search bar for names and stats and a Sort choice (level, name, the searched stat); the server lists up to 150 pieces per slot (was 40). (1.45) the Camp row has Opener for a mate puller (Auto, Ranged, Spell, Provoke: !squad camp opener, cap pullopener, kept per mate; the server's pullopen line). (1.44) Range has more steps when the server offers them (cap range7): close 6, near 10 and long 18 yalms between melee, mid 15 and far 20 (!squad range). (1.43) a resting squad mate sits down (the /heal pose, set in the client: the game never shows a pose on a squad mate) and stands up when it stops resting or moves; the server says which mates rest and with which pose (cap restpose, !squad restpose, rest|<index>|<pose> lines: 33 /heal, 47 /sit); an "Idle" button in the Setup row (!squad idle, cap idlefun: emotes and /sit while you stand still). (1.42) a mate card names the action switches that are off, and says when its Rule Set makes the server ignore them (at the end of its info line); a "Sheathe: squad fights on / stops" toggle (!squad fighton) in the Fight row. (1.41, UnNamedKiller) Weapon type: a second weapon chosen for Sub that the server will not put on (no Dual Wield, a two-handed Main, Auto-equip off) is marked beside the choice with the reason; the server's answer to a weapon type choice is shown in the Gear view instead of only hidden; (1.40) a Bots tab: the bot players in your party, and for each one while it stays in your party a Gambits Rule Set of its job, a party role (tank, melee, mage, ranged) and a range (melee, mid, far), as a squad mate has them (!bots party panel, !bots gambit, !bots set; server lines botopt, botp, bots, botend); (1.39, UnNamedKiller) the Gear view's Weapon type: Main and Sub combos beside Weapons (!squad weapon, cap weapontype), choosing a kind unlocks that slot; the server's lines about a piece put on, taken off or a look changed from the Gear view are kept out of the chat log, and a line that says something went wrong is shown in the Gear view instead; (1.38) a Randomized world's random squad: a mate's Job and Sub lists hold only the jobs fate gave it, and the Jobs row names them (server line fj); (UnNamedKiller) gear locks: a padlock on each Equipment slot (!squad gearlock, cap gearlock, squadsheet:lock), a locked slot is left alone by Auto-equip, and the server's lock lines are kept out of the chat log after a click; (1.37) a card's Settings has Rest in fights (below an MP %, the mate may sit out a fight and rest: !squad restfight, cap restfight), the Camp row has Pull range (!squad camp range, the server's value: camprange), the compact Camp bar keeps one width at the menu's Size so its buttons stay put, Healer MP's tip names you as a White Mage healer; (1.36) the Squad tab has a Ventures button: it loads the venture add-on (the XIFO app's Ventures screen as a window; the launcher copies it but does not start it with the game), shows its window and shuts it again; (1.35) a card's Settings has Position (Normal, Behind enemy, TA partner: where the mate stands in a fight, !squad position), when the server offers it (cap matepos); it takes effect at once; (1.34) every window's text drawn at its Size (the font pushed at the scaled size, as the Gambits window does: sharper at 120 %), themed scrollbars, the launcher's Gambits half opens AND closes the editor and is lit while it is shown, Options > Show Gambits shortcut, the Camp row's groups wrap whole and the monster kinds wrap under Anything; (1.33) the Camp row shows what the camp is doing (Ready, Pulling, Fighting, Paused), "Next pull at" an enemy HP % and "Healer MP" (squad.lua campst), Move camp here keeps the puller and Start / Pause (cap campmove), and an optional compact Camp bar (state, Start / Pause, Move here, Camp off) that follows the server's changes; (1.32) the menu's opacity reaches the cards and panels too, and no layer is laid over another; a theme picked here or in Gambits is in both windows at their next frame; (1.31) the launcher is as high as the menu's buttons, with one outline around both halves, and has the character's theme from its first frame; Sub stands in the second column, where Mode and WS at stand; (1.30) a card's Settings in two columns under a thin line, "Save size"; the Profile's Stats in groups (Role / Mode / Race, Actions, Attributes, Combat; numbers end in line; "Live stats" only when they are read from the mate that is out); the launcher is one control with a Squads half and a Gambits half, and is there only while the character is in the world; (1.29) Jobs is a button of its own on the card again (Job and Sub; the unlocked-job help is their tooltip), Settings keeps its name with a mark for open / closed, one call status at a time (Away, Calling..., Out) with Call and Dismiss in one place, the Rules line says what is expected while a mate is called, Engage is a plain button, the Gear rows are really drawn as one strip in the game (Ashita's cursor position is two numbers); (1.28) one look with the Gambits window: ImGui's own title bar and close button, the same tabs (a smaller kind for choices inside a view), row states and spacing; the commands in groups (Squad, Fight, Camp, Setup) and a clearer Engage button; compact mate cards with the same first row on every card and the rarely changed settings behind Settings; "rules skipped"; the Profile begins with the mate row, its Gear view has clickable slot rows in three groups; (1.27) themes (Classic, Squad, Crimson; Crimson for a new installation, an existing one keeps its look) shared with Gambits per character, Options row (Theme, Size, Opacity), a top row and cards that fit their content, Apply for one mate, the Profile's Stats and Gear views, tooltips that never read a % as a format; (1.26n) the Rules line: the rules a called mate really runs (Gambits Rule Set or default job rules), the selected set and Apply needed; (1.26m) each job's level in the Job and Sub lists (Dugahst); (1.26l) Spells and abilities window on the profile (Frost); (1.26k) the Auto-equip tip names "Squad gets all gear"; (1.26j) Attack my target / Stop; (1.26i) the menu opens again (opacity helper stood below the menu); (1.26h) a click right after a refresh is no longer dropped by the game; (1.26g) opacity, one gear button
+addon.version = '1.53';   -- (1.53, 2026-12-03) the Profile window has an Automaton view for a Puppetmaster mate (cap puppet: the server's squad_puppet.lua, from Levi Masterson's squad automatons; its squadpup: lines stay out of the chat log): the setup (the preset of her Role, a preset you choose, or her own), frame and head, the capacity per element, the twelve attachment slots, the maneuvers she keeps up, and a list to add an attachment from (what fits, what needs room, what the squad does not have yet). (1.52, 2026-12-03 Discord batch) the Camp row says what the puller waits for (campwait: "Waiting for pops: ...", a mate's HP/MP, a knocked out mate, you), an Avoid links choice (cap avoidlinks), a Rest button beside Idle (cap idlerest), the Position With you (cap withyou); the server's cap2 line adds to the cap words. (1.51, Discord performance thread) lighter to draw: the Gear table keeps its rows and draws only the ones that can be seen, a cut text is kept and cut by halves, a tooltip's text is made only under the mouse; and the menu does not ask for the squad list or the sheet by itself again while the last answer is still on its way. (1.50, Hasuko) the Spells and abilities window has a "Needs a scroll" section: the spells the mate could cast at its levels now but still needs the scroll for, by job and level, and how many more come later (server lines lockedspell, lockedlater; only with spells from scrolls on). (1.49) the Gear view's Sort Level is highest level first (a given low-level piece came first). (1.48) the Gear view's stat search finds a stat where a word starts ("agi" no longer finds "Magic"), and the game's element symbols show as names (Fire+4, not ?4). (1.47) the Gear view's stats column uses the window's width (it was cut after a few letters) and shows the searched stat first. (1.46) the Gear view's list is a table (Lv, name, stats on one line) in a scrolling box with a Search bar for names and stats and a Sort choice (level, name, the searched stat); the server lists up to 150 pieces per slot (was 40). (1.45) the Camp row has Opener for a mate puller (Auto, Ranged, Spell, Provoke: !squad camp opener, cap pullopener, kept per mate; the server's pullopen line). (1.44) Range has more steps when the server offers them (cap range7): close 6, near 10 and long 18 yalms between melee, mid 15 and far 20 (!squad range). (1.43) a resting squad mate sits down (the /heal pose, set in the client: the game never shows a pose on a squad mate) and stands up when it stops resting or moves; the server says which mates rest and with which pose (cap restpose, !squad restpose, rest|<index>|<pose> lines: 33 /heal, 47 /sit); an "Idle" button in the Setup row (!squad idle, cap idlefun: emotes and /sit while you stand still). (1.42) a mate card names the action switches that are off, and says when its Rule Set makes the server ignore them (at the end of its info line); a "Sheathe: squad fights on / stops" toggle (!squad fighton) in the Fight row. (1.41, UnNamedKiller) Weapon type: a second weapon chosen for Sub that the server will not put on (no Dual Wield, a two-handed Main, Auto-equip off) is marked beside the choice with the reason; the server's answer to a weapon type choice is shown in the Gear view instead of only hidden; (1.40) a Bots tab: the bot players in your party, and for each one while it stays in your party a Gambits Rule Set of its job, a party role (tank, melee, mage, ranged) and a range (melee, mid, far), as a squad mate has them (!bots party panel, !bots gambit, !bots set; server lines botopt, botp, bots, botend); (1.39, UnNamedKiller) the Gear view's Weapon type: Main and Sub combos beside Weapons (!squad weapon, cap weapontype), choosing a kind unlocks that slot; the server's lines about a piece put on, taken off or a look changed from the Gear view are kept out of the chat log, and a line that says something went wrong is shown in the Gear view instead; (1.38) a Randomized world's random squad: a mate's Job and Sub lists hold only the jobs fate gave it, and the Jobs row names them (server line fj); (UnNamedKiller) gear locks: a padlock on each Equipment slot (!squad gearlock, cap gearlock, squadsheet:lock), a locked slot is left alone by Auto-equip, and the server's lock lines are kept out of the chat log after a click; (1.37) a card's Settings has Rest in fights (below an MP %, the mate may sit out a fight and rest: !squad restfight, cap restfight), the Camp row has Pull range (!squad camp range, the server's value: camprange), the compact Camp bar keeps one width at the menu's Size so its buttons stay put, Healer MP's tip names you as a White Mage healer; (1.36) the Squad tab has a Ventures button: it loads the venture add-on (the XIFO app's Ventures screen as a window; the launcher copies it but does not start it with the game), shows its window and shuts it again; (1.35) a card's Settings has Position (Normal, Behind enemy, TA partner: where the mate stands in a fight, !squad position), when the server offers it (cap matepos); it takes effect at once; (1.34) every window's text drawn at its Size (the font pushed at the scaled size, as the Gambits window does: sharper at 120 %), themed scrollbars, the launcher's Gambits half opens AND closes the editor and is lit while it is shown, Options > Show Gambits shortcut, the Camp row's groups wrap whole and the monster kinds wrap under Anything; (1.33) the Camp row shows what the camp is doing (Ready, Pulling, Fighting, Paused), "Next pull at" an enemy HP % and "Healer MP" (squad.lua campst), Move camp here keeps the puller and Start / Pause (cap campmove), and an optional compact Camp bar (state, Start / Pause, Move here, Camp off) that follows the server's changes; (1.32) the menu's opacity reaches the cards and panels too, and no layer is laid over another; a theme picked here or in Gambits is in both windows at their next frame; (1.31) the launcher is as high as the menu's buttons, with one outline around both halves, and has the character's theme from its first frame; Sub stands in the second column, where Mode and WS at stand; (1.30) a card's Settings in two columns under a thin line, "Save size"; the Profile's Stats in groups (Role / Mode / Race, Actions, Attributes, Combat; numbers end in line; "Live stats" only when they are read from the mate that is out); the launcher is one control with a Squads half and a Gambits half, and is there only while the character is in the world; (1.29) Jobs is a button of its own on the card again (Job and Sub; the unlocked-job help is their tooltip), Settings keeps its name with a mark for open / closed, one call status at a time (Away, Calling..., Out) with Call and Dismiss in one place, the Rules line says what is expected while a mate is called, Engage is a plain button, the Gear rows are really drawn as one strip in the game (Ashita's cursor position is two numbers); (1.28) one look with the Gambits window: ImGui's own title bar and close button, the same tabs (a smaller kind for choices inside a view), row states and spacing; the commands in groups (Squad, Fight, Camp, Setup) and a clearer Engage button; compact mate cards with the same first row on every card and the rarely changed settings behind Settings; "rules skipped"; the Profile begins with the mate row, its Gear view has clickable slot rows in three groups; (1.27) themes (Classic, Squad, Crimson; Crimson for a new installation, an existing one keeps its look) shared with Gambits per character, Options row (Theme, Size, Opacity), a top row and cards that fit their content, Apply for one mate, the Profile's Stats and Gear views, tooltips that never read a % as a format; (1.26n) the Rules line: the rules a called mate really runs (Gambits Rule Set or default job rules), the selected set and Apply needed; (1.26m) each job's level in the Job and Sub lists (Dugahst); (1.26l) Spells and abilities window on the profile (Frost); (1.26k) the Auto-equip tip names "Squad gets all gear"; (1.26j) Attack my target / Stop; (1.26i) the menu opens again (opacity helper stood below the menu); (1.26h) a click right after a refresh is no longer dropped by the game; (1.26g) opacity, one gear button
 addon.desc    = 'The XI: Forever Offline menu: squad mates, and the dualbox character with his gambits.';
 addon.link    = '';
 
@@ -1014,7 +1014,7 @@ end
 local function openSheet(slot, tab)
     slot = tonumber(slot);
     if slot == nil then return; end
-    if tab == 'stats' or tab == 'gear' then S.sheetTab = tab; end
+    if tab == 'stats' or tab == 'gear' or tab == 'pup' then S.sheetTab = tab; end   -- ('pup', 1.53: a Puppetmaster's Automaton view)
     S.sheetSlot = slot;
     S.sheetOpen[1] = true;
     S.sheetFresh = true;        -- next frame: put the window in the middle of the screen, in front
@@ -5142,6 +5142,550 @@ function X.statsView(d)
     bluePicker(S.sheetSlot, d.hdr);
 end
 
+-- ---------------------------------------------------------------- (1.53) the Automaton view of a Puppetmaster mate
+-- The server's squad_puppet.lua (the cap word "puppet") answers "!squad puppet ui <slot> [change]" on squadpup: lines,
+-- which never reach the chat log (text_in below):
+--   slot|<n>     hdr|name|level|frame|head|custom|preset or -|chosen|role's preset|held|free|later|out|part level|on
+--   cap|<used, 8 numbers>|<capacity, 8 numbers>     man|<preset, own or off>|<elements 1..8, or ->
+--   opt|<f or h>|<name>|<1 = may be chosen>     presets|<names>     att|<n>|<attachment id>
+--   part|<attachment id>|<name>|<element>|<cost>|<the item you trade>|<1 = the squad has it>     note|<ok or bad>|<text>
+--   end
+-- The parts list comes with the plain question only; the answer to a change keeps the list the menu has.
+-- A change: frame <name> | head <name> | preset <name or role> | reset | attach <id> | detach <id or all> |
+-- man <e1> [e2] [e3] | man off | man preset. The server puts the automaton away and calls it again with the new setup
+-- (after the fight, when the mate is fighting), so nothing here waits for "Apply now".
+X.PUP_ELEMENTS = { 'Fire', 'Ice', 'Wind', 'Earth', 'Thunder', 'Water', 'Light', 'Dark' };
+-- an element's colour as text and as a small square, and darker as the fill of its capacity bar
+X.PUP_COLOR = {
+    { 0.95, 0.48, 0.38, 1 }, { 0.58, 0.82, 0.96, 1 }, { 0.52, 0.84, 0.54, 1 }, { 0.84, 0.70, 0.40, 1 },
+    { 0.80, 0.62, 0.96, 1 }, { 0.44, 0.62, 0.98, 1 }, { 0.94, 0.92, 0.72, 1 }, { 0.66, 0.60, 0.80, 1 },
+};
+X.PUP_FILL = {
+    { 0.66, 0.24, 0.18, 1 }, { 0.26, 0.50, 0.66, 1 }, { 0.24, 0.52, 0.28, 1 }, { 0.54, 0.42, 0.18, 1 },
+    { 0.48, 0.32, 0.66, 1 }, { 0.18, 0.34, 0.68, 1 }, { 0.58, 0.55, 0.30, 1 }, { 0.32, 0.27, 0.44, 1 },
+};
+X.PUP_PICK = { '0', '1', '2', '3', '4', '5', '6', '7', '8' };
+X.PUP_MAN_LABEL = { ['0'] = 'None', ['1'] = 'Fire', ['2'] = 'Ice', ['3'] = 'Wind', ['4'] = 'Earth', ['5'] = 'Thunder', ['6'] = 'Water',
+    ['7'] = 'Light', ['8'] = 'Dark' };
+X.PUP_EL_LABEL = { ['0'] = 'All elements', ['1'] = 'Fire', ['2'] = 'Ice', ['3'] = 'Wind', ['4'] = 'Earth', ['5'] = 'Thunder',
+    ['6'] = 'Water', ['7'] = 'Light', ['8'] = 'Dark' };
+X.PUP_SETUP_HELP = {
+    role = 'Follows her Role (Settings on her card): Tank = the Tank preset, Healer = Healer, Support = Mage, Damage and Auto = Melee.\n'
+        .. 'A preset takes in the attachments your squad gets later.',
+    own = 'Her own setup: the frame, head and attachments chosen here. Pick a preset to go back to one.',
+    melee = 'Valoredge frame and head: attack, haste, accuracy. Maneuvers: Fire, Thunder, Wind.',
+    tank = 'Valoredge frame and head: Strobe, armor plates, shock absorber, auto-repair. Maneuvers: Fire, Earth, Light.',
+    ranged = 'Sharpshot frame and head: ranged accuracy and speed. Maneuvers: Wind, Thunder, Fire.',
+    healer = 'Stormwaker frame, Soulsoother head: cures and status removal. Maneuvers: Light, Light, Dark.',
+    nuker = 'Stormwaker frame, Spiritreaver head: elemental magic. Maneuvers: Ice, Ice, Dark.',
+    mage = 'Stormwaker frame and head: enfeebling, cures and some elemental magic. Maneuvers: Ice, Light, Dark.',
+    harlequin = 'Harlequin frame and head: a bit of everything. Maneuvers: Fire, Wind, Light.',
+};
+X.PUP_PART_HELP = {
+    f = { harlequin = 'Harlequin frame: all-round.', valoredge = 'Valoredge frame: melee and defence.',
+          sharpshot = 'Sharpshot frame: ranged attacks.', stormwaker = 'Stormwaker frame: magic.' },
+    h = { harlequin = 'Harlequin head: all-round.', valoredge = 'Valoredge head: melee and defence.',
+          sharpshot = 'Sharpshot head: ranged attacks.', stormwaker = 'Stormwaker head: enfeebling, healing and elemental magic.',
+          soulsoother = 'Soulsoother head: healing and status removal.', spiritreaver = 'Spiritreaver head: elemental and dark magic.' },
+};
+X.PUP_RANK = { on = 1, fits = 2, cap = 3, full = 3, locked = 4 };
+X.PUP_NOTE_SECS = 12;
+X.PUP_RETRY, X.PUP_REFRESH = 10, 20;   -- seconds: asked again without an answer; read again while the view is shown
+X.PUP_LABEL_COL = 82;
+
+-- the Automaton view is offered for this sheet: a Puppetmaster (main job) on a server that says "puppet"
+function X.pupOffered(d)
+    return X.caps ~= nil and X.caps.puppet == true and d ~= nil and d.hdr ~= nil and tostring(d.hdr.job):upper() == 'PUP';
+end
+
+-- a gold caption in front of a row, the controls after it starting at the same place in every row of this view
+-- ("Maneuvers" is wider than the menu's usual label column)
+function X.pupLabel(text)
+    colorText(C.gold, text);
+    imgui.SameLine(px(X.PUP_LABEL_COL), 0);
+end
+
+-- a line for the view (what the server answered to a change, or why a click did nothing)
+function X.pupNote(slot, ok, text)
+    X.pup = X.pup or {};
+    X.pup.note = { ok = ok == true, text = tostring(text or ''), untilAt = now() + X.PUP_NOTE_SECS, slot = slot };
+end
+
+-- ask the server: the whole view (change nil; the parts list comes with it) or one change
+function X.pupAsk(slot, change, delay)
+    X.pup = X.pup or {};
+    local p = X.pup;
+    if p.askedSlot ~= slot then p.note = nil; end
+    enqueue(string.format('/say !squad puppet ui %d%s', slot, change and (' ' .. change) or ''), delay or 0);
+    p.askedSlot, p.lastAsk = slot, now() + (delay or 0);
+    if change ~= nil then p.changing = true; end   -- ("Sending..." until its answer is in)
+end
+
+function X.pupChange(slot, change)
+    X.pup = X.pup or {};
+    X.pup.note = nil;   -- (a new change: an earlier answer no longer applies)
+    X.pupAsk(slot, change);
+end
+
+-- one squadpup: line (without the prefix)
+function X.pupLine(text)
+    X.pup = X.pup or {};
+    local p = X.pup;
+    if text == 'end' then
+        local data = p.incoming;
+        p.incoming = nil;
+        p.changing = false;
+        if data == nil then return; end
+        if data.note then X.pupNote(data.slot, data.note.ok, data.note.text); end
+        if data.hdr == nil then return; end   -- (not a Puppetmaster: only the note)
+        local old = p.data;
+        if data.parts == nil and old ~= nil and old.slot == data.slot then
+            data.parts, data.order = old.parts, old.order;   -- (the answer to a change has no parts list)
+        end
+        data.at = now();
+        p.data = data;
+        return;
+    end
+    local key, rest = text:match('^(%a+)|(.*)$');
+    if not key then return; end
+    if key == 'slot' then
+        p.incoming = { slot = tonumber(rest), att = {}, opt = { f = {}, h = {} }, optOrder = { f = {}, h = {} }, used = {}, max = {} };
+        return;
+    end
+    local data = p.incoming;
+    if data == nil then return; end
+    if key == 'hdr' then
+        local f = {};
+        for field in (rest .. '|'):gmatch('([^|]*)|') do f[#f + 1] = field; end
+        if #f >= 13 then
+            data.hdr = { name = f[1], level = tonumber(f[2]) or 1, frame = f[3], head = f[4], custom = f[5] == '1',
+                preset = (f[6] ~= '-' and f[6] ~= '') and f[6] or nil, chosen = f[7] == '1', rolePreset = f[8], held = f[9] == '1',
+                free = f[10] == '1', later = f[11] == '1', out = f[12] == '1', partLevel = tonumber(f[13]) or 10, on = f[14] ~= '0' };
+        end
+    elseif key == 'cap' then
+        local u, m = rest:match('^([%d,]+)|([%d,]+)$');
+        if u then
+            for n in u:gmatch('%d+') do data.used[#data.used + 1] = tonumber(n); end
+            for n in m:gmatch('%d+') do data.max[#data.max + 1] = tonumber(n); end
+        end
+    elseif key == 'man' then
+        local from, list = rest:match('^(%a+)|(.*)$');
+        if from then
+            data.man = { from = from, list = {} };
+            for n in list:gmatch('%d+') do data.man.list[#data.man.list + 1] = tonumber(n); end
+        end
+    elseif key == 'opt' then
+        local kind, name, ok = rest:match('^([fh])|([%w_]+)|(%d)$');
+        if kind then
+            data.opt[kind][name] = ok == '1';
+            data.optOrder[kind][#data.optOrder[kind] + 1] = name;
+        end
+    elseif key == 'presets' then
+        data.presets = {};
+        for name in rest:gmatch('[%w_]+') do data.presets[#data.presets + 1] = name; end
+    elseif key == 'att' then
+        local n, id = rest:match('^(%d+)|(%d+)$');
+        if n then data.att[tonumber(n)] = tonumber(id); end
+    elseif key == 'part' then
+        local id, name, el, cost, trade, hasIt = rest:match('^(%d+)|([^|]+)|(%d+)|(%d+)|(%d+)|(%d)$');
+        if id then
+            id = tonumber(id);
+            data.parts = data.parts or {};
+            data.order = data.order or {};
+            data.parts[id] = { id = id, name = name, el = tonumber(el), cost = tonumber(cost), trade = tonumber(trade), has = hasIt == '1' };
+            data.order[#data.order + 1] = id;
+        end
+    elseif key == 'note' then
+        local ok, words = rest:match('^(%a+)|(.*)$');
+        if ok then data.note = { ok = ok == 'ok', text = words }; end
+    end
+end
+
+-- how many attachments are on
+function X.pupCount(data)
+    local n = 0;
+    for _ in pairs(data.att or {}) do n = n + 1; end
+    return n;
+end
+
+-- what a part of the list is to this setup: 'on' (attached), 'locked' (the squad does not have it), 'full' (12 on),
+-- 'cap' (not enough capacity of its element left) or 'fits'
+function X.pupState(data, part)
+    for _, id in pairs(data.att or {}) do
+        if id == part.id then return 'on'; end
+    end
+    if not part.has then return 'locked'; end
+    if X.pupCount(data) >= 12 then return 'full'; end
+    local used, max = (data.used or {})[part.el] or 0, (data.max or {})[part.el] or 0;
+    if used + part.cost > max then return 'cap'; end
+    return 'fits';
+end
+
+-- the picker's rows: the parts of one element (0 = all) whose name has the letters; what is on first, then what
+-- fits, what needs room, and last what the squad does not have. nameOf(part) gives the name shown.
+function X.pupRows(data, element, needle, nameOf)
+    local rows = {};
+    for _, id in ipairs(data.order or {}) do
+        local part = data.parts[id];
+        local name = nameOf(part);
+        if (element == 0 or part.el == element) and (needle == '' or name:lower():find(needle, 1, true) ~= nil) then
+            rows[#rows + 1] = { part = part, name = name, state = X.pupState(data, part) };
+        end
+    end
+    table.sort(rows, function (a, b)
+        local ra, rb = X.PUP_RANK[a.state] or 9, X.PUP_RANK[b.state] or 9;
+        if ra ~= rb then return ra < rb; end
+        return a.part.id < b.part.id;
+    end);
+    return rows;
+end
+
+-- the rows, kept while the answer, the element and the search stay the same (not sorted again in every frame)
+function X.pupKeptRows(data, element, needle, nameOf)
+    local p = X.pup;
+    local k = p.rowsKept;
+    if k and k.data == data and k.element == element and k.needle == needle and now() - k.at < 2 then return k.rows; end
+    local rows = X.pupRows(data, element, needle, nameOf);
+    p.rowsKept = { data = data, element = element, needle = needle, at = now(), rows = rows };
+    return rows;
+end
+
+-- a row's state in a few words and its colour name in C
+function X.pupStateText(data, row)
+    local part = row.part;
+    if row.state == 'on' then return 'attached', 'gold'; end
+    if row.state == 'fits' then return 'fits: click to attach', 'good'; end
+    if row.state == 'full' then return 'all 12 slots are used', 'dim'; end
+    if row.state == 'cap' then
+        local left = ((data.max or {})[part.el] or 0) - ((data.used or {})[part.el] or 0);
+        return string.format('needs %d %s, %d free', part.cost, X.PUP_ELEMENTS[part.el] or '?', math.max(0, left)), 'dim';
+    end
+    return 'your squad has none yet', 'faint';
+end
+
+-- the same in a full sentence: a row's tooltip, and the note when a click cannot do anything
+function X.pupWhy(data, row, who)
+    local part = row.part;
+    local el = X.PUP_ELEMENTS[part.el] or '?';
+    if row.state == 'on' then return 'On ' .. who .. '\'s automaton. Click to take it off.'; end
+    if row.state == 'fits' then return 'Click to attach it.'; end
+    if row.state == 'full' then return 'All 12 slots are used: take an attachment off first.'; end
+    if row.state == 'cap' then
+        return string.format('Not enough %s capacity: %d of %d used, %s needs %d. Take a %s attachment off, or choose a frame or head with more %s.',
+            el, (data.used or {})[part.el] or 0, (data.max or {})[part.el] or 0, row.name, part.cost, el, el);
+    end
+    return 'Your squad does not have ' .. row.name .. ' yet. Trade one to a squad mate (or !squad give): every Puppetmaster of the squad can attach it then.';
+end
+
+-- the maneuvers to send after one of the three lists changed: 'man 1 5 3', or 'man off' when none is left
+function X.pupManChange(list, index, element)
+    local want = {};
+    for i = 1, 3 do
+        local e = (i == index) and element or (list[i] or 0);
+        if e and e > 0 then want[#want + 1] = e; end
+    end
+    return #want > 0 and ('man ' .. table.concat(want, ' ')) or 'man off';
+end
+
+-- an attachment's name as the game writes it, and its help text (from the item you trade, which every client has)
+function X.pupName(id, part)
+    return itemDisplayName(part and part.trade or id, part and part.name or ('attachment ' .. tostring(id)));
+end
+function X.pupTip(id, part)
+    local name = X.pupName(id, part);
+    local text = itemStatsText(part and part.trade or id, name) or name;
+    if part then text = text .. string.format('\n%s capacity: %d', X.PUP_ELEMENTS[part.el] or '?', part.cost); end
+    return text;
+end
+
+-- an attachment's icon at the cursor (ICON pixels square), or a square in its element's colour
+function X.pupIcon(id, part, x, y)
+    local icon = nil;
+    if id then icon = itemIcon(part and part.trade or nil) or itemIcon(id); end
+    local drew = false;
+    if icon ~= nil and imgui.Image ~= nil then drew = pcall(imgui.Image, icon.ptr, { ICON, ICON }); end
+    if not drew then
+        local c = part and X.PUP_COLOR[part.el] or nil;
+        fillRect(windowDraw(), x + 2, y + 2, ICON - 4, ICON - 4, c and { c[1], c[2], c[3], 0.50 } or { 1, 1, 1, 0.05 }, 4);
+    end
+end
+
+-- one of the twelve attachment slots, `width` pixels wide: icon, name, and its element and cost at the right. An
+-- attachment is one clickable strip (returns true when clicked); an empty slot is not.
+function X.pupCell(slot, index, id, part, width)
+    local name = id and X.pupName(id, part) or nil;
+    local pos = screenPos();
+    if pos and has('SetCursorScreenPos') and has('Dummy') then
+        local rowH = math.max(ICON, px(20));
+        local clicked = false;
+        if id then
+            local token = U.push(imgui, { { 'ImGuiCol_Button', { 0, 0, 0, 0 } }, { 'ImGuiCol_ButtonHovered', C.hover }, { 'ImGuiCol_ButtonActive', C.rowFill } },
+                                 { { 'ImGuiStyleVar_FrameBorderSize', 0 } });
+            local ok, hit = pcall(imgui.Button, '##pupatt' .. tostring(slot) .. '_' .. index, { width, rowH });
+            U.pop(imgui, token);
+            if not ok then error(hit, 0); end
+            clicked = hit == true;
+            if X.hovered() then tooltip(X.pupTip(id, part) .. '\n\nClick to take it off.'); end
+        else
+            imgui.Dummy({ width, rowH });
+        end
+        local iconY = pos[2] + math.floor((rowH - ICON) / 2);
+        seek(pos[1], iconY);
+        X.pupIcon(id, part, pos[1], iconY);
+        local textY = pos[2] + math.max(0, math.floor((rowH - px(13)) / 2));
+        local x = pos[1] + ICON + 6;
+        seek(x, textY);
+        if id then
+            local costW = part and px(74) or 0;
+            tint(C.text, fit(name, width - ICON - 6 - costW - 6));
+            if part then
+                seek(pos[1] + width - costW, textY);
+                tint(X.PUP_COLOR[part.el] or C.dim, string.format('%s %d', X.PUP_ELEMENTS[part.el] or '?', part.cost));
+            end
+        else
+            tint(C.dim, 'Empty');
+        end
+        seek(pos[1], pos[2]);
+        imgui.Dummy({ width, rowH });
+        return clicked;
+    end
+    -- (the older drawing: a plain button, or the word Empty)
+    if id then
+        local hit = button(fit(name, math.max(60, width - 14)), 'pupatt' .. tostring(slot) .. '_' .. index, 0, 0);
+        tooltip(X.pupTip(id, part) .. '\n\nClick to take it off.');
+        return hit;
+    end
+    dimText('Empty');
+    return false;
+end
+
+-- one element's capacity: a bar `width` pixels wide, "Fire 4/7" on it
+function X.pupBar(e, used, max, width)
+    local label = string.format('%s %d/%d', X.PUP_ELEMENTS[e], used, max);
+    if has('ProgressBar') then
+        local token = U.push(imgui, { { 'ImGuiCol_PlotHistogram', X.PUP_FILL[e] } });
+        local ok, err = pcall(imgui.ProgressBar, max > 0 and math.min(1, used / max) or 0, { width, px(18) }, label);
+        U.pop(imgui, token);
+        if not ok then error(err, 0); end
+    else
+        tint(X.PUP_COLOR[e], label);
+    end
+    if X.hovered() then
+        tooltip(string.format('%s capacity: %d of %d used. The frame and the head give capacity; every attachment takes some of its own element.',
+            X.PUP_ELEMENTS[e], used, max));
+    end
+end
+
+-- the frame or the head: a list of the server's choices; one the mate's level does not allow says so
+function X.pupPartPick(slot, data, kind, word, who)
+    local h = data.hdr;
+    local labels = {};
+    for _, name in ipairs(data.optOrder[kind]) do
+        labels[name] = prettyName(name) .. (data.opt[kind][name] and '' or string.format(' (level %d)', h.partLevel));
+    end
+    local current = kind == 'f' and h.frame or h.head;
+    local pick = combo('pup' .. word .. tostring(slot), current, data.optOrder[kind], 168, X.PUP_PART_HELP[kind], nil, labels);
+    if pick == nil then return; end
+    if data.opt[kind][pick] then
+        X.pupChange(slot, word .. ' ' .. pick);
+    else
+        X.pupNote(slot, false, string.format('%s is level %d: the %s %s is for level %d and up (the Harlequin until then).',
+            who, h.level, prettyName(pick), word, h.partLevel));
+    end
+end
+
+-- the scrolling list an attachment is added from
+function X.pupPicker(slot, data, who)
+    local p = X.pup;
+    p.filter = p.filter or { '' };
+    colorText(C.gold, 'Add an attachment');
+    X.fit(128, 12);
+    local pickEl = combo('pupel' .. tostring(slot), tostring(p.el or 0), X.PUP_PICK, 128, nil, nil, X.PUP_EL_LABEL);
+    if pickEl then p.el = tonumber(pickEl); end
+    if has('InputText') then
+        X.fit(214, 12);
+        dimText('Search'); imgui.SameLine(0, 6);
+        if has('PushItemWidth') then imgui.PushItemWidth(px(150)); end
+        pcall(imgui.InputText, '##sm_pupfilter', p.filter, 32);
+        if has('PopItemWidth') then imgui.PopItemWidth(); end
+    end
+    X.fit(64);
+    if button('Reload', 'pupreload' .. tostring(slot), 64, 0) then X.pupAsk(slot); end
+    tooltip('Ask the server for this view again (after you gave the squad a new attachment).');
+    gap(2);
+    if data.parts == nil then dimText('Looking...'); return; end
+
+    local needle = tostring(p.filter[1] or ''):lower():gsub('^%s+', ''):gsub('%s+$', '');
+    local rows = X.pupKeptRows(data, p.el or 0, needle, function (part) return X.pupName(part.id, part); end);
+    if #rows == 0 then
+        dimText(needle ~= '' and ('No attachment here has "' .. tostring(p.filter[1]) .. '" in its name.') or 'No attachment of this element in this world.');
+        return;
+    end
+    local open, began = beginChild('##sm_puplist' .. tostring(slot), 0, math.min(#rows, 9) * 24 + 8, true);
+    if open then
+        local full = contentWidth();
+        local elX = math.floor(math.max(px(150), math.min(px(210), (full > 0 and full or px(500)) * 0.36)));
+        local stX = elX + px(84);
+        local first, last, step, gapY = X.visibleRows(#rows);
+        if first > 1 then X.rowSpace(first - 1, step, gapY); end
+        for k = first, last do
+            local row = rows[k];
+            local part = row.part;
+            local hit = false;
+            if has('Selectable') then
+                hit = imgui.Selectable('##pupp' .. tostring(slot) .. '_' .. part.id, row.state == 'on') == true;
+                -- (the tooltip belongs to the whole row: asked right after the row itself, before the texts drawn on it)
+                if X.hovered() then tooltip(X.pupTip(part.id, part) .. '\n\n' .. X.pupWhy(data, row, who)); end
+                imgui.SameLine(px(6), 0);
+                colorText(row.state == 'on' and C.gold or ((row.state == 'fits') and (C.text or C.dim) or C.dim), fit(row.name, elX - px(14)));
+                imgui.SameLine(elX, 0);
+                tint(X.PUP_COLOR[part.el] or C.dim, string.format('%s %d', X.PUP_ELEMENTS[part.el] or '?', part.cost));
+                imgui.SameLine(stX, 0);
+                local text, color = X.pupStateText(data, row);
+                colorText(C[color] or C.dim, fit(text, math.max(px(60), contentWidth() - px(8))));
+            else
+                hit = button(row.name, 'pupp' .. tostring(slot) .. '_' .. part.id, 0, 0, row.state == 'on' and 'on' or nil);
+                if X.hovered() then tooltip(X.pupTip(part.id, part) .. '\n\n' .. X.pupWhy(data, row, who)); end
+            end
+            if hit then
+                if row.state == 'on' then X.pupChange(slot, 'detach ' .. part.id);
+                elseif row.state == 'fits' then X.pupChange(slot, 'attach ' .. part.id);
+                else X.pupNote(slot, false, X.pupWhy(data, row, who)); end
+            end
+        end
+        if last < #rows then X.rowSpace(#rows - last, step, gapY); end
+    end
+    endChild(began);
+end
+
+function X.pupView(slot, d)
+    X.pup = X.pup or {};
+    local p = X.pup;
+    local data = p.data;
+    if data ~= nil and data.slot ~= slot then data = nil; end
+    local note = (p.note ~= nil and p.note.slot == slot and now() < p.note.untilAt) and p.note or nil;
+    if data == nil or data.hdr == nil then
+        -- asked when the view is opened for a mate, and again every ten seconds while no answer has come
+        if p.askedSlot ~= slot or (note == nil and now() - (p.lastAsk or -1000) > X.PUP_RETRY) then X.pupAsk(slot); end
+        if note then
+            wrapped(note.text, C.warn);
+        else
+            dimText(now() - (p.lastAsk or -1000) < 6 and 'Asking the server...' or 'No answer from the server yet.');
+        end
+        X.fit(64, 10);
+        if button('Reload', 'pupreload0' .. tostring(slot), 64, 0) then X.pupAsk(slot); end
+        return;
+    end
+
+    -- read again now and then while it is shown: a new attachment traded to a mate, a new Role, a level gained
+    if now() - (p.lastAsk or -1000) > X.PUP_REFRESH and #S.queue == 0 then X.pupAsk(slot); end
+
+    local h = data.hdr;
+    local who = h.name;
+    if not h.on then
+        colorText(C.warn, 'Automatons are switched off for your squad.');
+        X.fit(84, 10);
+        if button('Switch on', 'pupon' .. tostring(slot), 84, 0, 'go') then
+            enqueue('/say !squad puppet on');
+            X.pupAsk(slot, nil, 0.4);
+        end
+        tooltip('Your squad\'s Puppetmasters call their automatons again (!squad puppet on | off).');
+        gap(2);
+    end
+    if note then
+        wrapped(note.text, note.ok and C.good or C.warn);
+        gap(2);
+    end
+
+    -- which setup: the preset of her role, a preset you chose, or her own
+    X.pupLabel('Setup');
+    local items, labels = { 'role' }, { role = 'By role (' .. prettyName(h.rolePreset) .. ')', own = 'Her own setup' };
+    for _, name in ipairs(data.presets or {}) do
+        items[#items + 1] = name;
+        labels[name] = prettyName(name);
+    end
+    local current = h.custom and 'own' or (h.chosen and h.preset or 'role');
+    local pickSetup = combo('pupsetup' .. tostring(slot), current, items, 168, X.PUP_SETUP_HELP, nil, labels);
+    if pickSetup then X.pupChange(slot, 'preset ' .. pickSetup); end
+    if h.custom then
+        X.fit(64, 10);
+        if button('Reset', 'pupreset' .. tostring(slot), 64, 0) then X.pupChange(slot, 'reset'); end
+        tooltip('Back to the preset of her role. Her own setup and her own maneuvers are dropped.');
+    end
+    if p.changing and now() - (p.lastAsk or -1000) < 8 then
+        X.fit(90, 12);
+        dimText('Sending...');
+    end
+
+    X.pupLabel('Frame');
+    X.pupPartPick(slot, data, 'f', 'frame', who);
+    X.pupLabel('Head');
+    X.pupPartPick(slot, data, 'h', 'head', who);
+    if h.held then
+        dimText(string.format('%s is level %d: the other heads and frames are for level %d and up.', who, h.level, h.partLevel));
+    end
+
+    -- the capacity of the frame and head, per element: four bars a row
+    X.group();
+    tint(C.faint, 'Element capacity (used / the frame and head give)');
+    local width = contentWidth();
+    if width <= 0 then width = px(540); end
+    local space = X.sv(6);
+    local barW = math.max(px(60), math.floor((width - 3 * space) / 4));
+    for e = 1, 8 do
+        if e ~= 1 and e ~= 5 then imgui.SameLine(0, space); end
+        X.pupBar(e, data.used[e] or 0, data.max[e] or 0, barW);
+    end
+
+    -- the twelve slots, two a row; a click takes an attachment off
+    X.group();
+    local count = X.pupCount(data);
+    tint(C.faint, string.format('Attachments (%d/12)', count));
+    if count > 0 then
+        X.fit(96, 12);
+        if button('Take all off', 'pupclear' .. tostring(slot), 96, 0) then X.pupChange(slot, 'detach all'); end
+        tooltip('Every attachment off. This makes it her own setup; Reset or a preset fills it again.');
+    end
+    local column = math.floor(width / 2);
+    for i = 1, 12 do
+        if i % 2 == 0 then imgui.SameLine(column, 0); end
+        local id = data.att[i];
+        if X.pupCell(slot, i, id, id and data.parts and data.parts[id] or nil, column - 8) and id then
+            X.pupChange(slot, 'detach ' .. id);
+        end
+    end
+
+    -- the maneuvers she keeps up in a fight
+    X.group();
+    X.pupLabel('Maneuvers');
+    local list = data.man and data.man.list or {};
+    local changed = nil;
+    for i = 1, 3 do
+        if i > 1 then imgui.SameLine(0, space); end
+        local pick = combo('pupman' .. tostring(slot) .. '_' .. i, tostring(list[i] or 0), X.PUP_PICK, 92, nil, nil, X.PUP_MAN_LABEL);
+        if pick then changed = X.pupManChange(list, i, tonumber(pick)); end
+    end
+    if changed then X.pupChange(slot, changed); end
+    if data.man and data.man.from ~= 'preset' then
+        X.fit(112, 10);
+        if button('Preset\'s', 'pupmanpreset' .. tostring(slot), 76, 0) then X.pupChange(slot, 'man preset'); end
+        tooltip('Back to the maneuvers of the preset.');
+    end
+    wrapped('In a fight she keeps these up (the same element twice or three times makes its attachments stronger) and waits while the '
+        .. 'automaton is close to overloading. With her job abilities switched off (Actions) she uses none.', C.faint);
+
+    if has('Separator') then imgui.Separator(); end
+    X.pupPicker(slot, data, who);
+
+    gap(2);
+    wrapped(h.free and '"Squad gets all gear" is on: every attachment of this world is your squad\'s.'
+        or 'Attachments are given to the squad like gear: trade one to a squad mate (or !squad give). Every Puppetmaster of the squad '
+            .. 'can attach it then; what your own character has unlocked counts too.', C.faint);
+    wrapped((h.out and 'The automaton is put away and called again with a new setup, after the fight when she is fighting.'
+        or (who .. ' is not called: the automaton comes out with her.'))
+        .. (h.later and '' or ' Attachments from after this world\'s era are left out.'), C.faint);
+end
+
 local function renderSheet()
     if not imgui or not S.sheetOpen[1] then return; end
     if S.sheetFresh then
@@ -5206,17 +5750,28 @@ local function renderSheet()
         imgui.SameLine(0, 10);
         colorText(C.text, X.jobsOf(d.hdr));
 
-        -- the two views: the main tabs of this window
-        if X.tab('Stats', 'sheettabstats', S.sheetTab ~= 'gear') then S.sheetTab = 'stats'; end
+        -- the views: the main tabs of this window. (1.53) A Puppetmaster has a third, Automaton, on a server that says
+        -- "puppet"; with that view selected, another mate's sheet shows its Stats (the choice itself is kept)
+        local pupTab = X.pupOffered(d);
+        local view = S.sheetTab;
+        if view == 'pup' and not pupTab then view = 'stats'; end
+        if X.tab('Stats', 'sheettabstats', view ~= 'gear' and view ~= 'pup') then S.sheetTab = 'stats'; view = 'stats'; end
         tooltip('Stats, HP/MP/TP, haste, jobs, spells and abilities');
         imgui.SameLine(0, X.sv(4));
-        if X.tab('Gear', 'sheettabgear', S.sheetTab == 'gear') then S.sheetTab = 'gear'; end
+        if X.tab('Gear', 'sheettabgear', view == 'gear') then S.sheetTab = 'gear'; view = 'gear'; end
         tooltip('What the mate wears, changing a piece, and its look (lockstyle)');
+        if pupTab then
+            imgui.SameLine(0, X.sv(4));
+            if X.tab('Automaton', 'sheettabpup', view == 'pup') then S.sheetTab = 'pup'; view = 'pup'; end
+            tooltip('Her automaton: its frame, head, attachments and maneuvers');
+        end
         if has('Separator') then imgui.Separator(); end
         gap(2);
 
-        if S.sheetTab == 'gear' then
+        if view == 'gear' then
             X.gearView(S.sheetSlot, d);
+        elseif view == 'pup' then
+            X.pupView(S.sheetSlot, d);
         else
             X.statsView(d);
         end
@@ -5407,6 +5962,12 @@ ashita.events.register('text_in', 'servermenu_text_in', function (e)
     if sheetAt then
         e.blocked = true;
         onSheetLine(text:sub(sheetAt + 11));
+        return;
+    end
+    local pupAt = text:find('squadpup:', 1, true);   -- (1.53) the Automaton view's answer
+    if pupAt then
+        e.blocked = true;
+        X.pupLine(text:sub(pupAt + 9));
         return;
     end
     if X.muteLock(text) then e.blocked = true; return; end   -- (1.38) gear lock lines after a padlock click

@@ -61,7 +61,7 @@ X = { fitKept = {}, fitKeptCount = 0, FIT_KEEP_MAX = 4000, GEAR_ROWS_KEEP = 2, A
 assert(loadChunk(grab('X.fontSize') .. grab('X.fitMeasure') .. grabFit() .. grab('X.hovered') .. grab('X.keptGearRows')
     .. grab('X.visibleRows') .. grab('X.rowSpace') .. grab('X.answerIn'), '=1.51 helpers'))()
 check(type(fit) == 'function', 'fit is read from the file')
-check(src:find("addon.version = '1.52'", 1, true) ~= nil, 'servermenu says 1.52 (1.51 brought these)')
+check(src:find("addon.version = '1.53'", 1, true) ~= nil, 'servermenu says 1.53 (1.51 brought these)')
 
 -- the old cut, one character at a time (1.50), to compare with
 local function oldFit(text, maxWidth)

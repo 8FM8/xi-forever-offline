@@ -34,7 +34,7 @@ check(not sq:find('{ xi.trust.movementType.MELEE, 15, 20 })[rangeChoice]', 1, tr
 
 section('servermenu 1.44: the Range list')
 local sm = readAll(MENU)
-check(sm:find("addon.version = '1.52';", 1, true), 'version 1.52 (1.44 brought the Range list)')
+check(sm:find("addon.version = '1.53';", 1, true), 'version 1.53 (1.44 brought the Range list)')
 check(sm:find("X.RANGES7     = { 'auto', 'melee', 'close', 'near', 'mid', 'long', 'far' };", 1, true), 'seven steps, by distance')
 check(sm:find('function X.rangeList() return (X.caps and X.caps.range7) and X.RANGES7 or RANGES; end', 1, true),
     'the new steps only with the server\'s cap range7 (an older server knows four)')
