@@ -38,6 +38,10 @@ try:
 except Exception:  # the gear list still works, without pictures
     itemicons = None
 try:
+    import launcher_puppet_gui as puppetgui     # (2026-12-03) the Squad tab's Automaton page: a Puppetmaster's automaton
+except Exception:  # the Squad tab still works, without the Automaton page
+    puppetgui = None
+try:
     import launcher_coop_gui as coopgui
 except Exception:  # the launcher still works, without the Co-op page
     coopgui = None
@@ -1002,6 +1006,15 @@ class SquadTab(tk.Frame):
         self.build_look_page(pages)
         self.build_levels_page(pages)
         self.build_gear_page(pages)
+        # (2026-12-03) a Puppetmaster's automaton, beside Gear: frame, head, attachments, maneuvers (launcher_puppet_gui.py)
+        self.automaton_page = None
+        if puppetgui is not None:
+            try:
+                self.automaton_page = puppetgui.add_page(
+                    pages, self, dict(BG=BG, PANEL=PANEL, PANEL2=PANEL2, FG=FG, DIM=DIM, BORDER=BORDER, GOLD=GOLD, ACCENT=ACCENT,
+                                      UI_FONT=UI_FONT, MONO_FONT=MONO_FONT), lambda: core.load_rates(HERE))
+            except Exception as problem:
+                print("squad tab: no Automaton page:", problem)
         self.build_behavior_page(pages)
         self.build_greetings_page(pages)
         if lp is not None:
@@ -1427,6 +1440,8 @@ class SquadTab(tk.Frame):
                 self.on_select()
             else:
                 self.mate = None
+                if getattr(self, "automaton_page", None) is not None:
+                    self.automaton_page.show()
                 self.say("No squad mates yet. Press New to create one.")
         self.guard(go)
 
@@ -1481,6 +1496,8 @@ class SquadTab(tk.Frame):
             self.level_spins[job].configure(state="disabled" if (locked or self.player) else "normal")
             self.level_vars[("exp", job)].configure(text="locked" if locked else (f"{exp} exp" if exp else ""))
         self.refresh_gear()
+        if getattr(self, "automaton_page", None) is not None:
+            self.automaton_page.show()          # (it never raises: the pages after it are still filled)
         self.show_behavior()
         self.show_greetings()
         self.show_personality()

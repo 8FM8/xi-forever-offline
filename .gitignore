@@ -15,6 +15,9 @@
 !/launcher_gui.pyw
 !/launcher_squad.py
 !/launcher_squad_backup.py
+# (2026-12-03) the Squad tab's Automaton page: a squad Puppetmaster's frame, head, attachments and maneuvers
+!/launcher_puppet.py
+!/launcher_puppet_gui.py
 !/launcher_era_shift.py
 !/launcher_mariadb_fallback.py
 !/launcher_era_paths.py
