@@ -41,6 +41,7 @@ package.preload['modules/custom/lua/bots_craft_data'] = function()
             [4370] = { 400, 4800, 12, 1 }, [4371] = { 600, 7200, 12, 1 }, [4372] = { 30, 360, 12, 1 }, [4373] = { 500, 6000, 12, 1 },
             [4374] = { 2000, 0, 1, 1 }, [4375] = { 20, 240, 12, 1 }, [4376] = { 300, 3600, 12, 1 }, [640] = { 100, 1200, 12, 1 },
             [649] = { 800, 9600, 12, 1 }, [12345] = { 5000, 0, 1, 1 }, [770] = { 1500, 0, 1, 1 },
+            [4098] = { 100, 1000, 12, 1 }, [9001] = { 30, 360, 12, 1 },   -- a crystal no recipe here uses, a cheap stackable
         },
         fishing = { [232] = { { 4401, 1, 1000 }, { 4472, 5, 400 }, { 4480, 60, 100 } } },
         made = { [4370] = true, [4371] = true, [4373] = true, [4374] = true, [4376] = true, [649] = true },
@@ -308,6 +309,72 @@ check('it does not buy your overpriced listing', count('BotAucBuy', function(c) 
 local spentOk = true
 for _, c in ipairs(calls) do if c[1] == 'BotAucBuy' and c[5] > 30000 * 0.3 + 1 then spentOk = false end end
 check('it never spends more than 30% of its gil on one buy', spentOk)
+
+-- 3b. stacks (2026-12-01): crystals kept (sold only at 3 or 4 stacks), its craft's materials kept for crafting, the rest sold
+local C = require('modules/custom/lua/bots_craft')
+local function listed(bot, item)
+    local n, rows = 0, 0
+    for _, r in ipairs(C.sellables(bot)) do if r.id == item then n = n + r.qty; rows = rows + 1 end end
+    return n, rows
+end
+local stacky = newBot('Stacky')
+stacky.vars['[Bot]Style'] = 2; stacky.vars['[Bot]Craft'] = 8; stacky.vars['[Bot]Thrift'] = 2 -- a cook at cooking 0
+stacky.inv = { [4096] = 24, [4098] = 24 }
+check('crystals: 2 stacks are never put up (its own craft\'s or not)', listed(stacky, 4096) == 0 and listed(stacky, 4098) == 0)
+stacky.inv = { [4096] = 48, [4098] = 48 }
+check('crystals: with 4 stacks it may sell whole stacks', listed(stacky, 4096) > 0 and listed(stacky, 4098) > 0)
+stacky.inv = { [4096] = 53 }
+local _, partRows = listed(stacky, 4096)
+check('crystals: never a loose part of a stack', select(1, listed(stacky, 4096)) == 48 and partRows == 4, partRows)
+local keptOk, sold3, sold4 = true, 0, 0
+for i = 1, 40 do
+    local b = newBot('Crys' .. i); b.vars['[Bot]Craft'] = 1 + i % 8
+    for _, cr in ipairs({ 4096, 4097, 4098 }) do
+        b.inv = { [cr] = 36 }
+        if listed(b, cr) > 0 then sold3 = sold3 + 1 end
+        b.inv = { [cr] = 60 }
+        while true do -- it sells one stack at a time while it may
+            local rows = C.sellables(b)
+            local r
+            for _, x in ipairs(rows) do if x.id == cr then r = x end end
+            if not r then break end
+            b.inv[cr] = b.inv[cr] - 12
+        end
+        if b.inv[cr] < 24 or b.inv[cr] > 36 then keptOk = false end
+        if b.inv[cr] == 36 then sold4 = sold4 + 1 end
+    end
+    b.gone = true; bots[b.id] = nil
+end
+check('crystals: it always keeps 2 or 3 stacks of each', keptOk)
+check('crystals: some bots sell at 3 stacks, others wait for 4', sold3 > 10 and sold4 > 10, sold3 .. ' / ' .. sold4)
+stacky.inv = { [4364] = 24 } -- a cooking material: 2 per Mushroom Soup, so it keeps 20 (10 syntheses)
+check('its craft\'s materials: 2 stacks kept when a session needs 20', listed(stacky, 4364) == 0)
+stacky.inv = { [4364] = 40 }
+while listed(stacky, 4364) > 0 do stacky.inv[4364] = stacky.inv[4364] - 12 end -- one stack per market step, as there
+check('its craft\'s materials: the stacks above that go up, 20 or more stay', stacky.inv[4364] == 28, stacky.inv[4364])
+stacky.inv = { [640] = 30 }   -- copper ore: not a cooking material
+check('not its craft\'s: everything may be sold', listed(stacky, 640) == 30, listed(stacky, 640))
+stacky.inv = { [9001] = 30 }  -- 30 gil each: only full stacks
+check('cheap things: only full stacks', listed(stacky, 9001) == 24, listed(stacky, 9001))
+
+-- at the auction house: 4 stacks of fire crystals, one goes up and it keeps the rest
+stacky.inv = { [4096] = 48 }; stacky.gil = 5000
+local ahBefore = #ah
+for _ = 1, 2 do commands.bots.onTrigger(me, 'market', 'Stacky'); advance(90 * 1000) end
+local crysUp = 0
+for i = ahBefore + 1, #ah do if ah[i].seller == stacky.id and ah[i].id == 4096 then crysUp = crysUp + 1; check('a crystal listing is a whole stack', ah[i].stack == true) end end
+check('at the auction house it lists a crystal stack (or two) and keeps 2 or 3', crysUp >= 1 and stacky.inv[4096] >= 24, crysUp .. ' up, ' .. tostring(stacky.inv[4096]) .. ' kept')
+
+-- buying: a cook short of fire crystals buys a stack at the fair price; one with plenty does not
+local shortCook, richCook = newBot('ShortCook'), newBot('RichCook')
+for _, b in ipairs({ shortCook, richCook }) do b.vars['[Bot]Style'] = 2; b.vars['[Bot]Craft'] = 8; b.vars['[Bot]Thrift'] = 3; b.gil = 30000 end
+shortCook.inv = { [4096] = 3 }; richCook.inv = { [4096] = 30 }
+for _, b in ipairs({ shortCook, richCook }) do
+    ah[#ah + 1] = { id = 4096, stack = true, price = 3600, seller = me.id } -- fair 3600: no bargain
+    for _ = 1, 2 do commands.bots.onTrigger(me, 'market', b.name); advance(90 * 1000) end
+end
+check('a cook short of crystals buys a stack at the fair price', count('BotAucBuy', function(c) return c[3] == shortCook.id and c[4] == 4096 end) == 1)
+check('a cook with plenty does not buy more (it would only sell them again)', count('BotAucBuy', function(c) return c[3] == richCook.id and c[4] == 4096 end) == 0)
 
 -- 4. HELM: a level 5 logger goes to East Ronfaure (101)
 for i = 1, 4 do
