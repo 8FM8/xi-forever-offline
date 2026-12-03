@@ -78,5 +78,62 @@ class SquadVentures(unittest.TestCase):
         self.assertEqual(self.lua.eval("gil"), 0)
 
 
+    # ---- (2026-12-03) hooks for whatever else a venture brings home
+    def add_hook(self):
+        self.lua.globals().V_ = self.V
+        self.lua.execute("""
+            calls = {}
+            V_.homeHooks.test = function(p, venture, tell)
+                calls[#calls + 1] = { id = venture.id, camp = venture.camp, hours = venture.hours, mates = venture.mates }
+                tell(p, 'hook says hello')
+            end
+        """)
+
+    def calls(self):
+        t = self.lua.eval("calls")
+        return [dict(t[i]) for i in range(1, len(t) + 1)]
+
+    def look(self):
+        self.V.look(self.lua.eval("player"), self.lua.eval("squad"), self.lua.eval("dismiss"), self.lua.eval("say"))
+
+    def test_hook_gets_the_hours_the_launcher_wrote(self):
+        self.add_hook()
+        self.write("in.txt", "v1|Hurami|0|Qufim Island|1:0,2:0|43200\n")            # two mates already 75: no exp, 12 hours
+        self.look()
+        self.look()
+        calls = self.calls()
+        self.assertEqual(len(calls), 1, "once a venture")
+        self.assertEqual((calls[0]["id"], calls[0]["camp"], calls[0]["mates"]), ("v1", "Qufim Island", 2))
+        self.assertAlmostEqual(calls[0]["hours"], 12.0)
+        self.assertIn("hook says hello", self.said())
+        self.assertEqual(self.lua.eval("levels[11]"), None, "the sixth field is not taken for exp")
+
+    def test_hook_hours_from_the_exp_without_the_sixth_field(self):
+        self.add_hook()
+        self.write("in.txt", "v1|Hurami|120|Qufim Island|1:6000,2:0\n")                # an older launcher or hub: 2 hours by the exp
+        self.look()
+        self.assertAlmostEqual(self.calls()[0]["hours"], 2.0)
+
+    def test_hook_no_time_known_is_zero_hours(self):
+        self.add_hook()
+        self.write("in.txt", "v1|Hurami|0|Qufim Island|1:0\n")
+        self.look()
+        self.assertEqual(self.calls()[0]["hours"], 0)
+
+    def test_a_failing_hook_never_stops_the_hand_in(self):
+        self.lua.globals().V_ = self.V
+        self.lua.execute("V_.homeHooks.broken = function() error('boom') end")
+        self.write("in.txt", "v1|Hurami|120|Qufim Island|1:6000|7200\n")
+        self.look()
+        self.assertEqual(self.lua.eval("gil"), 120)
+        with open(self.kit + "ventures/out.txt") as f:
+            self.assertEqual(f.read(), "v1|ok\n")
+
+    def test_no_hook_for_someone_elses_venture_or_unknown_mates(self):
+        self.add_hook()
+        self.write("in.txt", "v2|Someone|5|X|1:10|3600\nv3|Hurami|5|X|9:10|3600\n")   # another character; a slot that is gone
+        self.look()
+        self.assertEqual(self.calls(), [])
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

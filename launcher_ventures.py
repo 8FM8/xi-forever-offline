@@ -15,7 +15,7 @@ This launcher side:
   * THE RELAY (a thread while the game runs) talks to the game through three files in <kit>/ventures/
     (squad_ventures.lua reads and writes them):
       away.txt   char|slot|end time|camp      mates out now: the game won't call them (and sends home any that are out)
-      in.txt     id|char|gil|camp|slot:exp,...  a venture that is over: the game gives the exp to each mate and the gil
+      in.txt     id|char|gil|camp|slot:exp,...[|seconds out]  a venture that is over: the game gives the exp to each mate and the gil
       out.txt    id|ok                          written by the game once it has done that
     Then the relay puts the items in the character's delivery box (sender "Venture"), and tells whoever planned the
     venture, so nothing is ever handed out twice.
@@ -387,7 +387,10 @@ def write_away(path, away):
 
 def in_line(v):
     mates = ",".join(f"{int(m['slot'])}:{int(m['exp'])}" for m in v["mates"])
-    return f"{v['id']}|{v['char']}|{int(v.get('gil', 0))}|{str(v.get('camp', '')).replace('|', ' ')}|{mates}\n"
+    line = f"{v['id']}|{v['char']}|{int(v.get('gil', 0))}|{str(v.get('camp', '')).replace('|', ' ')}|{mates}"
+    if isinstance(v.get("secs"), (int, float)):          # (2026-12-03) how long they were out, when the planner says
+        line += f"|{int(v['secs'])}"                      # (an older hub does not; the game then goes by the exp)
+    return line + "\n"
 
 
 def read_out(path):

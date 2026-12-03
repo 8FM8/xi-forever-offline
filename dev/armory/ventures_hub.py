@@ -142,6 +142,7 @@ class Ventures:
                     continue
                 res = V.results(plan, v["end"] - v["start"])
                 done.append({"id": v["id"], "char": v["char"], "camp": v["campTitle"],
+                             "secs": max(0, int(v["end"] - v["start"])),      # (2026-12-03) how long they were out
                              "mates": [{"slot": m["slot"], "name": m["name"], "exp": res["exp"][i],
                                         "level": res["levels"][i]} for i, m in enumerate(plan["mates"])],
                              "gil": res["gil"], "items": [[iid, c] for iid, c, _ in res["items"]]})

@@ -22,8 +22,9 @@
   8. Mode marks: the four mode shields and XI: Forever's own new-player "?" in the game's icon sheet ("ustats" in
      ROM\\0\\1.DAT and three more copies), the marks the game draws beside a name (client-patches\\mode_marks.json).
 
-  9. Skateboard: the skateboard mount (the game's mount 50): its model in ROM\\508, the file tables, the mount name and
-     help rows and the key item row for 3122, English and Japanese (forever_skateboard.py).
+  9. Mount files: the skateboard mount (the game's mount 50): its model in ROM\\508, the file tables, the mount name
+     and help rows and the key item row for 3122, English and Japanese (forever_skateboard.py). A surprise for
+     players (found on Ventures, in no patch note): the step is silent when it works.
 
 Every step checks first and only writes what is missing, so this runs at the end of first-run setup and again on
 every PLAY of a player install (an update or a reinstalled era pack is caught the next time). A step that cannot be
@@ -332,7 +333,10 @@ def forever_skateboard(kit, game, log=print):
     between two PLAYs, and this step adds the row again after it (as the Crystal Boy's key items are)."""
     if not game or not os.path.exists(os.path.join(game, "FTABLE.DAT")):
         return None
-    return _kit_module(kit, "forever_skateboard").apply(game, log=lambda *_: None)
+    # A surprise (the user: "we wont mention it in the notes"): nothing is said when it goes in, and the step's name
+    # and the module's own problem lines don't name it either.
+    _kit_module(kit, "forever_skateboard").apply(game, log=lambda *_: None)
+    return None
 
 
 def forever_whistle(kit, game, log=print):
@@ -831,7 +835,7 @@ def apply_all(kit, game, server, log=print, ashita=None):
              ("Mode marks", lambda: mode_marks(kit, game, log)),
              ("Forever Crab", lambda: forever_crab(kit, game, log)),
              ("Wyvern colours", lambda: _kit_module(kit, "wyvern_colours").apply(kit, game, log)),
-             ("Skateboard", lambda: forever_skateboard(kit, game, log)))
+             ("Mount files", lambda: forever_skateboard(kit, game, log)))
     return messages + run_steps(steps, game, log)
 
 

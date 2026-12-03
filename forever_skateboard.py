@@ -18,7 +18,11 @@ What it changes in the FINAL FANTASY XI folder (each original kept once in backu
   * key item text, EN + JP          one row for 3122, placed inside Key Items > Mounts (before its "-Mounts" row)
 'restore' takes exactly these out again and leaves anything else in those files alone.
 
-The launcher runs 'apply' at every PLAY (launcher_client.apply_all, step "Skateboard"): the English key item file is
+A SURPRISE (2026-12-03, the user: "i want it to be a suprise so we wont mention it in the notes"): found on Ventures
+(the server's modules/custom/lua/skateboard.lua), in no patch note. So the launcher's step says nothing when it goes
+in, and what a player can be shown when it cannot (the Problem lines below) does not name it.
+
+The launcher runs 'apply' at every PLAY (launcher_client.apply_all, step "Mount files"): the English key item file is
 one of the Era-DATs, and the era check at PLAY puts the era file back when it finds it changed between two PLAYs, so
 a row added by hand was gone at the next PLAY (2026-12-03). As a step it is written after that check, like the
 Crystal Boy's key items, and stays.
@@ -142,7 +146,7 @@ def load_recipe():
         recipe = json.load(f)
     parts = read(os.path.join(PAY, "parts.bin"))
     if sha(parts) != recipe["parts"]["sha256"]:
-        raise Problem("the kit's skateboard parts are damaged (mounts\\skateboard\\parts.bin)")
+        raise Problem("the kit's mount parts are damaged (parts.bin)")
     return recipe, parts
 
 
@@ -157,8 +161,8 @@ def build_model(donor):
         if row["from"] == "donor":
             blob = have.get((row["name"], row["type"]))
             if blob is None or sha(blob) != row["sha256"]:
-                raise Problem("your Levitus mount file is not the one the skateboard was made from (part '%s'); "
-                              "nothing was written" % row["name"])
+                raise Problem("your Levitus mount file is not the expected one (part '%s'); nothing was written"
+                              % row["name"])
             if row.get("patch"):                         # a few bytes of the player's own part change (see the top)
                 blob = bytearray(blob)
                 for offset, new in row["patch"]:
@@ -166,14 +170,14 @@ def build_model(donor):
                     blob[offset:offset + len(new)] = new
                 blob = bytes(blob)
                 if sha(blob) != row["patched_sha256"]:
-                    raise Problem("the kit's skateboard recipe is damaged (part '%s')" % row["name"])
+                    raise Problem("the kit's mount recipe is damaged (part '%s')" % row["name"])
         else:
             blob = parts[row["offset"]:row["offset"] + row["size"]]
             if sha(blob) != row["sha256"]:
-                raise Problem("the kit's skateboard parts are damaged (part '%s')" % row["name"])
+                raise Problem("the kit's mount parts are damaged (part '%s')" % row["name"])
         out += blob
     if sha(out) != recipe["result"]["sha256"]:
-        raise Problem("the finished skateboard model is not the expected file; nothing was written")
+        raise Problem("the finished mount model is not the expected file; nothing was written")
     return bytes(out)
 
 
@@ -384,7 +388,7 @@ def plan(g, undo=False):
     mapped = struct.unpack_from("<H", ft, 2 * FILE_ID)[0]
     ours_mapped = vt[FILE_ID] == 1 and mapped == PHYSICAL
     if vt[FILE_ID] != 0 and not ours_mapped:
-        raise Problem("mount %d already has a model in the game files (%s); the skateboard was not installed"
+        raise Problem("mount %d already has a model in the game files (%s); nothing was installed"
                       % (MOUNT_ID, resolve(vols, FILE_ID)))
     for fid, layer in enumerate(vt):
         if layer == 1 and fid != FILE_ID and struct.unpack_from("<H", ft, 2 * fid)[0] == PHYSICAL:
