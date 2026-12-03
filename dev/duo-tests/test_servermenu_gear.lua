@@ -29,7 +29,7 @@ local given = X.gearRows({ { id = 1, level = 10, name = 'Ryl.Ftm. Bandana' }, { 
     function(item) return item.name, '' end)
 check(given[1].item.id == 2 and given[2].item.id == 3 and given[3].item.id == 4 and given[4].item.id == 1,
     'a given Lv10 piece the server sent first goes below Lv70 and Lv39; same level: by name')
-check(src:find("addon.version = '1.49';", 1, true) ~= nil, 'servermenu 1.49')
+check(src:find("addon.version = '1.52';", 1, true) ~= nil, 'servermenu 1.52')
 
 section('1.48: a stat where a word starts; element symbols as names')
 check(X.statAt('magic def:35 hp+22', 'agi') == nil, '"agi" is not found inside "Magic"')
@@ -45,7 +45,7 @@ check(X.readableText('plain') == 'plain' and X.readableText(nil) == nil, 'other 
 check(src:find('lines[#lines + 1] = X.readableText(tostring(desc))', 1, true) ~= nil, 'the item text is made readable where it is read')
 
 section('the version and the server limit')
-check(src:find("addon.version = '1.49';", 1, true) ~= nil, 'servermenu 1.49 (was 1.48)')
+check(src:find("addon.version = '1.52';", 1, true) ~= nil, 'servermenu 1.52 (1.49 brought the level sort)')
 -- (1.47) the stats column: the width left after SameLine is used as it is (not minus the column's x again: "DEF:23...")
 check(src:find("dimText(fit(shown ~= '' and shown or '-', math.max(px(60), contentWidth() - px(8))));", 1, true) ~= nil
     and not src:find('contentWidth() - statX', 1, true), 'the stats column gets the whole width left of the row')

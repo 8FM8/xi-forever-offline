@@ -160,5 +160,17 @@ W.run(20)
 check(W.count('!squad restpose') == 0, 'no !squad restpose to a server that does not offer it')
 check(W.count('!squad panel') == 0, 'and no extra panel ask: an answer was already read')
 
+-- (2026-12-03, DEV r52) the cap line reached the game's 150-byte chat line: newer words come on a cap2 line; the menu
+-- adds both lines' words (a word only on cap2 must count, and cap2 must not wipe out the cap line's words)
+section('cap2: words on a second line add to the cap line')
+W = boot()
+W.line(MATE); W.line(OLD_CAPS); W.line('squadpanel:cap2|restpose,withyou'); W.line('squadpanel:end'); W.frame()
+W.run(6)
+check(W.count('!squad restpose on') == 1, 'restpose read from the cap2 line (and the cap line\'s words kept)')
+W = boot()
+W.line(MATE); W.line(OLD_CAPS); W.line('squadpanel:end'); W.frame()
+W.run(6)
+check(W.count('!squad restpose') == 0, 'without it: nothing (no word left over from another answer)')
+
 io.write(string.format('\n%d passed, %d failed\n', passed, failed))
 os.exit(failed == 0 and 0 or 1)

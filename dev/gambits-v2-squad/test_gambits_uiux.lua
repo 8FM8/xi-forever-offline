@@ -1246,8 +1246,8 @@ do
     M.roles_section()
     check(S.rolesOpen == true and prefs.roles_open == true, 'K8 clicking the header opens it and remembers roles_open')
     local gs = readAll(ADDON_DIR .. '/Gambits.lua')
-    check(gs:find('roles_open = true }', 1, true) and gs:find("s.roles_open = s.roles_open == true", 1, true) and gs:find("addon.version = '0.4.12'", 1, true),
-          'K8 Gambits.lua: roles_open whitelisted and cleaned; version 0.4.12')
+    check(gs:find('roles_open = true }', 1, true) and gs:find("s.roles_open = s.roles_open == true", 1, true) and gs:find("addon.version = '0.4.13'", 1, true),
+          'K8 Gambits.lua: roles_open whitelisted and cleaned; version 0.4.13')
     serve()
     -- K9: themes and sizes, open with every dropdown and tooltip, narrow window: balanced, no format calls
     for _, case in ipairs({ { 'classic', 1, { 1000, 560 } }, { 'squad', 0.7, { 700, 400 } }, { 'crimson', 2, { 1060, 580 } } }) do
@@ -1258,8 +1258,8 @@ do
         S.rolesOpen = true
         S.roles = nil
         M.draw(); serve(); M.draw(); M.draw()
-        check(balanced(g) and g.formats == 0 and logHas(g, 'combo ##gsq-role-0 = Auto (Mage)'),
-              string.format('K9 %s at %d %%, %dx%d: the section draws balanced, 0 format calls, your row "Auto (Mage)"', case[1], case[2] * 100, case[3][1], case[3][2]))
+        check(balanced(g) and g.formats == 0 and logHas(g, 'combo ##gsq-role-0 = Auto (Mage, Healer)'),
+              string.format('K9 %s at %d %%, %dx%d: the section draws balanced, 0 format calls, your row "Auto (Mage, Healer)" (a WHM, 2026-12-03)', case[1], case[2] * 100, case[3][1], case[3][2]))
     end
     M.set_theme('classic')
     -- K10: the answers are checked strictly

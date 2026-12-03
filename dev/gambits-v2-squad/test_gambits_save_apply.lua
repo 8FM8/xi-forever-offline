@@ -92,6 +92,19 @@ section('1. the server says what it can do; the mates answer carries what each m
 check(cmd('/gv2') == true, 'the window opens')
 hello(true)
 check(S.server and S.server.version == 12 and Ed.cap('live') and Ed.cap('reapply1'), 'hello: version 12, capabilities live and reapply1')
+-- (2026-12-03, DEV r51) the hello line is full: a word added since (healer1) comes on a caps line BEFORE the hello line;
+-- the editor reads both, through the real wire (with healer1 on the hello line it was 145 bytes and never sent)
+do
+    local oldReady = R.healerReady
+    R.healerReady = function() return true end
+    hello(true)
+    check(S.server and S.server.version == 12 and Ed.cap('healer1') and Ed.cap('live') and Ed.cap('reapply1'),
+        'the caps line + the hello line: healer1 from the first, live and reapply1 from the second')
+    -- (the Healer catalog, catm "jmfsoh" with IMMUNE_TO:i: test_gambits_batch34.lua)
+    R.healerReady = oldReady
+    hello(true)
+    check(S.server and not Ed.cap('healer1') and Ed.cap('live'), 'without the Healer engine: no caps line, no healer1')
+end
 hello(false)
 check(Ed.cap('live') and not Ed.cap('reapply1'), 'a squad.lua without the one-mate Apply: live only (reapply1 is not claimed)')
 hello(true)

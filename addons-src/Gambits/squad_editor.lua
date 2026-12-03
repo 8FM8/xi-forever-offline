@@ -94,7 +94,7 @@ M.say = say
 -- ---------------------------------------------------------------- rule codec (the same as gambits_squad.lua)
 -- (F10, server version 12) burstcap = a magic burst of at most tier <name> (1-6)
 -- (0.4.3, 2026-11-30, server cap pact1) pact = a Blood Pact of a squad Summoner's avatar, the name = the pact
-local KIND_CODE = { family = 'f', ja = 'j', spell = 's', ranged = 'r', nuke = 'n', burst = 'b', burstcap = 'c', gaweak = 'g', pact = 'p' }
+local KIND_CODE = { family = 'f', ja = 'j', spell = 's', ranged = 'r', nuke = 'n', burst = 'b', burstcap = 'c', gaweak = 'g', pact = 'p', enweak = 'e' }
 local CODE_KIND = { f = 'family', j = 'ja', s = 'spell', r = 'ranged', n = 'nuke', b = 'burst', c = 'burstcap', g = 'gaweak', p = 'pact' }
 M.NAMED_KINDS   = { family = true, ja = true, spell = true, burstcap = true, pact = true } -- kinds with a name (ranged, nuke, burst have none)
 M.MIN_SERVER    = 3                                             -- the wire format this editor writes (gambits_squad.lua)
@@ -663,6 +663,8 @@ function M.count_problem(kind, arg)
         return string.match(tostring(arg or ''), '^[A-Z][A-Z0-9_]*$') == nil and 'needs a monster family' or nil
     elseif kind == 'o' then
         return string.match(tostring(arg or ''), '^[A-Z][A-Z0-9_]*$') == nil and 'needs an ecosystem' or nil
+    elseif kind == 'i' then
+        return M.IMMUNITY_LABEL[tostring(arg or '')] == nil and 'needs an immunity' or nil -- (2026-12-03)
     elseif kind == 'p' then
         local cmp, n, status = M.pcount_parse(arg)
         local hp = status and tonumber(string.match(status, '^' .. M.PCOUNT_HP .. '(%d+)$'))
@@ -877,8 +879,8 @@ function M.check_draft(d, cat)
                 if why then
                     return string.format('rule %d: %s %s', i, M.cond_label(pair[1]), why)
                 end
-            elseif c and (c.kind == 'y' or c.kind == 'p' or c.kind == 'q' or c.kind == 'o') then
-                local why = M.count_problem(c.kind, pair[2]) -- (F1/F2, server version 11)
+            elseif c and (c.kind == 'y' or c.kind == 'p' or c.kind == 'q' or c.kind == 'o' or c.kind == 'i') then
+                local why = M.count_problem(c.kind, pair[2]) -- (F1/F2, server version 11; 2026-12-03 i)
                 if why then
                     return string.format('rule %d: %s %s', i, M.cond_label(pair[1]), why)
                 end
@@ -1073,7 +1075,7 @@ local function read_request(words, on_items, on_fail, what)
 
                 return 'done'
             elseif f[3] == 'hello' or f[3] == 'pong' then
-                on_items({ f })
+                on_items({ f }, nil, items) -- (0.4.13) the lines before it, e.g. the server's caps line
                 return 'done'
             end
 
@@ -1159,7 +1161,7 @@ function M.ping_summary(count, why)
 end
 
 function M.refresh()
-    read_request({ 'hello' }, function(items)
+    read_request({ 'hello' }, function(items, _, before)
         local f = items[1]
         local version = tonumber(f[4]) or 1
         if version < M.MIN_SERVER then
@@ -1176,6 +1178,14 @@ function M.refresh()
         local caps = {}
         for word in string.gmatch(tostring(f[8] or ''), '[%w_]+') do
             caps[word] = true
+        end
+        -- (0.4.13) the hello line is full: newer words come on caps lines sent before it (GSQ|id|caps|word,word)
+        for _, b in ipairs(before or {}) do
+            if b[3] == 'caps' then
+                for word in string.gmatch(tostring(b[4] or ''), '[%w_]+') do
+                    caps[word] = true
+                end
+            end
         end
 
         S.server = { version = version, maxRules = tonumber(f[5]) or M.MAX_RULES, maxLine = tonumber(f[6]) or 120,
@@ -1324,7 +1334,7 @@ M.CAT_KINDS  = { 't', 'c', 'f', 'j', 's' }
 M.CATM_KINDS = { 't', 'c', 'f', 'j', 's', 'u' } -- (version 4, one mate's catalog: u = allowed by job and level, not confirmed)
 local CAT_ENTRY = {
     t = '^[A-Z][A-Z_]*$',
-    c = '^[A-Z][A-Z0-9_]*:[nrejmypqo][:%d]*$', -- (o: an ecosystem, catm "jmfso", 2026-11-29;
+    c = '^[A-Z][A-Z0-9_]*:[nrejmypqoi][:%d]*$', -- (o: an ecosystem, catm "jmfso", 2026-11-29; i: an immunity, catm "jmfsoh", 2026-12-03;
                                            --  j: a job ability argument, server version 5 when asked for with catm "j";
                                            --  m: a modifier and a number, MOD_LT, server version 6 with catm "jm";
                                            --  y / p / q: an enemy family, a party count, an enemy count, server version 11
@@ -1460,7 +1470,10 @@ function M.load_catalog_for(m)
     -- (version 12, F20/F21) "jmfs": the long rule form too (ERASABLE, the target ENEMY_ADD)
     local words = { 'catm', tostring(m.slot) }
     -- (2026-11-29) "jmfso": the ecosystem argument too (ENEMY_ECOSYSTEM), with the server's "ecosys" word
-    if (S.server.version or 0) >= M.F22_SERVER and M.cap('ecosys') then
+    -- (2026-12-03) "jmfsoh": the Healer role, the target HEALER and the immunity argument (i) too, with the server's "healer1"
+    if (S.server.version or 0) >= M.F22_SERVER and M.cap('ecosys') and M.cap('healer1') then
+        words[3] = 'jmfsoh'
+    elseif (S.server.version or 0) >= M.F22_SERVER and M.cap('ecosys') then
         words[3] = 'jmfso'
     elseif (S.server.version or 0) >= M.F22_SERVER then
         words[3] = 'jmfs'
@@ -3451,9 +3464,12 @@ M.TARGET_SUMMARY = { PARTY = 'Party member' }
 M.TARGET_LABELS = { SELF = 'Self', PARTY = 'Party member (first match)', PARTY_LOWEST_HPP = 'Party member (lowest HP)', TANK = 'Tank',
                     CASTER = 'Mage', MELEE = 'Melee', RANGED = 'Ranged', TOP_ENMITY = 'Member with aggro',
                     TARGET = 'Enemy (current target)', MASTER = 'Master (you)',
-                    TRIGGER_SELF_ACTION_TARGET = 'Enemy, checked on this mate (old)', ENEMY_ADD = 'Add (another enemy, awake)' }
+                    TRIGGER_SELF_ACTION_TARGET = 'Enemy, checked on this mate (old)', ENEMY_ADD = 'Add (another enemy, awake)',
+                    HEALER = 'Healer' } -- (0.4.13, 2026-12-03: the party role Healer; only offered with the server's healer1)
 -- what each target really means in the engine (gambits_container.cpp), shown as a tooltip
 M.TARGET_HELP = {
+    HEALER = 'A party member whose main job is WHM, or one given the role healer (Party roles below, or !squad partyrole). '
+        .. 'E.g. "Healer: HP below 0% -> Raise", or "Healer: MP below 30% -> Refresh".',
     SELF = 'The squad mate itself.',
     PARTY = 'The first party member, in party order, that matches the conditions.',
     PARTY_LOWEST_HPP = 'The party member with the lowest HP % that matches the conditions (alive, within 15 yalms; '
@@ -3480,7 +3496,7 @@ M.TARGET_HELP = {
 -- means is unchanged (the server's party roles decide).
 M.PARTY_ROLE_NOTE = '\n\nGambits Party Role: decides who this target is. Not the Squad menu\'s Squad Role, which only '
     .. 'filters default job rules (a Rule Set replaces those and is not filtered).'
-for _, key in ipairs({ 'TANK', 'CASTER', 'MELEE', 'RANGED' }) do
+for _, key in ipairs({ 'TANK', 'CASTER', 'MELEE', 'RANGED', 'HEALER' }) do
     M.TARGET_HELP[key] = M.TARGET_HELP[key] .. M.PARTY_ROLE_NOTE
 end
 -- (role clarity) the set panel's "uses: default job rules": the editor does not know a mate's Squad Role, so this
@@ -3489,14 +3505,15 @@ M.DEFAULT_RULES_HELP = 'Default job rules: the job\'s built-in rules, filtered b
     .. 'e.g. Damage cures only below 30% HP). An assigned Rule Set replaces them and is not filtered.'
 M.KIND_LABELS   = { family = 'Best spell of a family', spell = 'Specific spell', ja = 'Job ability', ranged = 'Ranged attack',
                     nuke = 'Best nuke for its weakness', burst = 'Magic burst', burstcap = 'Magic burst (max tier)',
-                    gaweak = 'Best -ga nuke for its weakness', pact = 'Blood Pact' }
+                    gaweak = 'Best -ga nuke for its weakness', pact = 'Blood Pact', enweak = 'Best Enspell for its weakness' }
 -- (job expansion) offered for new rules: ranged (RNG/COR), nuke (the best nuke for the enemy's weakness) and burst (the
 -- best spell for the open magic burst window) too. (F10) burstcap only with the server update (M.f22_ready).
 -- (2026-11-29) gaweak only when the server says "gaweak" (M.cap)
 -- (0.4.3) pact only for a Summoner mate, and only when the server says "pact1"
-M.NEW_KINDS     = { 'family', 'spell', 'ja', 'ranged', 'nuke', 'gaweak', 'burst', 'burstcap', 'pact' }
+-- (0.4.13, 2026-12-03) enweak only when the server says "healer1"
+M.NEW_KINDS     = { 'family', 'spell', 'ja', 'ranged', 'nuke', 'gaweak', 'enweak', 'burst', 'burstcap', 'pact' }
 M.LATE_KINDS    = { burstcap = true } -- offered only when M.f22_ready()
-M.CAP_KINDS     = { gaweak = 'gaweak', pact = 'pact1' } -- offered only when the server has this capability word
+M.CAP_KINDS     = { gaweak = 'gaweak', pact = 'pact1', enweak = 'healer1' } -- offered only when the server has this capability word
 M.JOB_KINDS     = { pact = 'SMN' } -- offered only for a mate of this main job
 M.TIER_NAMES    = { 'I', 'II', 'III', 'IV', 'V', 'VI' }
 M.KIND_HELP     = {
@@ -3513,6 +3530,8 @@ M.KIND_HELP     = {
         .. 'acting. Pacts on the enemy need the target Enemy, Self->Enemy or Add; party buffs a party target. With Blood Pact '
         .. 'rules in its set, the Summoner section\'s pact rules and the automatic Rage / Ward choice are not used (its avatar '
         .. 'settings still are). "Out of combat" works for buffs between fights.',
+    enweak = 'The Enspell (Enfire, Enblizzard ...) of the element the mate\'s enemy is weakest to, cast on the mate itself. '
+        .. 'Use the target Self, e.g. "Self: Enspell missing -> Best Enspell for its weakness".',
     gaweak = 'The strongest -ga nuke (Firaga, Blizzaga ...) of the element the enemy is weakest to; if the mate has no -ga of '
         .. 'that element, its strongest -ga of any element. Nothing when it knows no -ga, so a single nuke rule below can act. '
         .. 'Hits every monster near the target: pair it with "Enemies: count".',
@@ -3581,7 +3600,16 @@ M.SUBJECTS = {
                                                      { 'is not a Tank', 'NOT_IN_ROLE_TANK', late = true },
                                                      { 'is not Melee', 'NOT_IN_ROLE_MELEE', late = true },
                                                      { 'is not a Mage', 'NOT_IN_ROLE_MAGE', late = true },
-                                                     { 'is not Ranged', 'NOT_IN_ROLE_RANGED', late = true } } },
+                                                     { 'is not Ranged', 'NOT_IN_ROLE_RANGED', late = true },
+                                                     -- (0.4.13, 2026-12-03) with the server's capability healer1
+                                                     { 'is a Healer', 'IN_ROLE_HEALER', late = true },
+                                                     { 'is not a Healer', 'NOT_IN_ROLE_HEALER', late = true } } },
+    -- (0.4.13, 2026-12-03, Discord Jaymz / Tetsu) a monster's immunity to an effect (Slow, Blind, Sleep ...), and whether it
+    -- takes physical / magic damage at all. Mostly "Its enemy: is not immune to Slow -> Slow". Capability healer1.
+    { key = 'IMMUNE',  label = 'Immunity', ops = { { 'is immune to', 'IMMUNE_TO' }, { 'is not immune to', 'NOT_IMMUNE_TO' } },
+      default = 'SLOW' },
+    { key = 'DMGIMMUNE', label = 'Damage immunity', ops = { { 'takes no physical damage', 'PHYSICAL_IMMUNE' },
+                                                              { 'takes no magic damage', 'MAGIC_IMMUNE' } } },
     -- (job expansion) the advanced conditions: offered only with "More conditions" ticked (a saved rule with one is
     -- always shown)
     { key = 'SKILLCHAIN', label = 'Skillchain', ops = { { 'a magic burst is possible', 'MB_AVAILABLE' },
@@ -3656,9 +3684,22 @@ M.SUBJECT_HELP = {
         .. 'Dispelable flag that wears off by itself. Mostly about the enemy: Its enemy: Dispellable buff -> Dispel (RDM) or '
         .. 'Magic Finale (BRD). A permanent effect does not count, so the rule never repeats on something it cannot remove.',
     ROLE       = 'The party role of the one the condition is about: the role set with !squad partyrole, else the main job '
-        .. '(Tank: PLD, RUN; Ranged: RNG, COR; Mage and Melee by job). Use it with the subject "Its enemy\'s target": '
+        .. '(Tank: PLD, RUN; Ranged: RNG, COR; Mage and Melee by job; a WHM is Mage and Healer). Use it with the subject "Its enemy\'s target": '
         .. 'Its enemy\'s target is a Mage -> Provoke. A monster has no role.',
+    IMMUNE     = 'Whether a monster can be given this effect at all (its immunities in the game data). Use it with the subject '
+        .. 'Its enemy: "Its enemy: is not immune to Slow -> Slow", so a mate does not keep casting what never lands. A party member '
+        .. 'is never immune here.',
+    DMGIMMUNE  = 'Whether a monster takes no physical (or no magic) damage at all, e.g. a Ghost against weapons. Pair it with '
+        .. '"Its enemy" to switch to magic, or to stop nuking a monster that shrugs off spells.',
 }
+
+-- (0.4.13) the immunities a monster can have (xi.immunity), as the picker shows them
+M.IMMUNITIES = { 'SLOW', 'PARALYZE', 'BLIND', 'SILENCE', 'POISON', 'GRAVITY', 'BIND', 'STUN', 'LIGHT_SLEEP', 'DARK_SLEEP',
+                 'PETRIFY', 'ELEGY', 'REQUIEM', 'ADDLE', 'ASPIR', 'TERROR', 'DISPEL', 'PLAGUE', 'CURSE' }
+M.IMMUNITY_LABEL = { SLOW = 'Slow', PARALYZE = 'Paralyze', BLIND = 'Blind', SILENCE = 'Silence', POISON = 'Poison',
+                     GRAVITY = 'Gravity', BIND = 'Bind', STUN = 'Stun', LIGHT_SLEEP = 'Sleep (light: Sleep, Lullaby)',
+                     DARK_SLEEP = 'Sleep (dark: Sleep II, Repose)', PETRIFY = 'Petrify', ELEGY = 'Elegy', REQUIEM = 'Requiem',
+                     ADDLE = 'Addle', ASPIR = 'Aspir', TERROR = 'Terror', DISPEL = 'Dispel', PLAGUE = 'Plague', CURSE = 'Curse' }
 
 -- Status effects offered first in the picker (any other effect can be typed; the server checks the name)
 M.COMMON_EFFECTS = { 'PROTECT', 'SHELL', 'REGEN', 'HASTE', 'STONESKIN', 'BLINK', 'COPY_IMAGE', 'AQUAVEIL', 'REFRESH', 'RERAISE',
@@ -3727,6 +3768,12 @@ M.COND_LABELS = {
     NOT_IN_ROLE_MAGE   = { 'Party role is not Mage' },
     NOT_IN_ROLE_RANGED = { 'Party role is not Ranged' },
     DISPELLABLE        = { 'Has a dispellable buff' },    -- (0.4.11)
+    IN_ROLE_HEALER     = { 'Party role is Healer' },      -- (0.4.13)
+    NOT_IN_ROLE_HEALER = { 'Party role is not Healer' },
+    IMMUNE_TO          = { 'Immune to', 'immunity' },
+    NOT_IMMUNE_TO      = { 'Not immune to', 'immunity' },
+    PHYSICAL_IMMUNE    = { 'Takes no physical damage' },
+    MAGIC_IMMUNE       = { 'Takes no magic damage' },
 }
 
 local ROMAN = { I = true, II = true, III = true, IV = true, V = true, VI = true }
@@ -3768,7 +3815,7 @@ function M.cond_unit(id, cat)
     local c = cat and cat.conds and cat.conds[id or '']
     return c and (c.kind == 'e' and 'effect' or c.kind == 'j' and 'ja' or c.kind == 'm' and 'mod' or c.kind == 'r' and ''
         or c.kind == 'y' and 'family' or c.kind == 'p' and 'pcount' or c.kind == 'q' and 'ecount' or c.kind == 'o' and 'ecosys'
-        or nil) or nil
+        or c.kind == 'i' and 'immunity' or nil) or nil
 end
 
 -- "UTSUSEMI.2" -> "Utsusemi shadows below 2"
@@ -3795,6 +3842,8 @@ function M.cond_text(id, arg, cat)
         return M.mod_text(arg)
     elseif unit == 'family' or unit == 'pcount' or unit == 'ecount' or unit == 'ecosys' then
         return M.count_text(id, arg) -- (F1/F2; 2026-11-29 ecosystem)
+    elseif unit == 'immunity' then
+        return label .. ' ' .. (M.IMMUNITY_LABEL[tostring(arg or '')] or (arg and M.pretty(arg)) or '?') -- (0.4.13)
     elseif unit == nil then
         return label
     elseif unit == 'effect' and M.tier_song(arg) then
@@ -4631,9 +4680,9 @@ function M.set_condition(r, slot, cond, cat)
         r[ak] = string.format('%d', math.max(spec.lo, math.min(spec.hi, v)))
     elseif spec and spec.kind == 'm' then
         r[ak] = (sn and sn.subj.default) or 'UTSUSEMI.2' -- (job expansion) MOD_LT: "MODIFIER.number"
-    elseif spec and (spec.kind == 'y' or spec.kind == 'p' or spec.kind == 'q' or spec.kind == 'o') then
-        -- (F1/F2) "GOBLIN", "AT_LEAST.2.ASLEEP", "AT_LEAST.3.0.10"
-        r[ak] = (sn and sn.subj.default) or ({ y = 'GOBLIN', p = 'AT_LEAST.2', q = 'AT_LEAST.3.0.10', o = 'UNDEAD' })[spec.kind]
+    elseif spec and (spec.kind == 'y' or spec.kind == 'p' or spec.kind == 'q' or spec.kind == 'o' or spec.kind == 'i') then
+        -- (F1/F2) "GOBLIN", "AT_LEAST.2.ASLEEP", "AT_LEAST.3.0.10"; (0.4.13) "SLOW"
+        r[ak] = (sn and sn.subj.default) or ({ y = 'GOBLIN', p = 'AT_LEAST.2', q = 'AT_LEAST.3.0.10', o = 'UNDEAD', i = 'SLOW' })[spec.kind]
     else
         r[ak] = nil
     end
@@ -5200,6 +5249,16 @@ local function condition_editor(r, slot, cat, labelW)
         r[ak] = combo('##gsq-eco' .. slot, r[ak], names, function(v) return v and M.pretty(v) or '(choose)' end) or r[ak]
         tooltip('The enemy the squad mate fights is of this ecosystem (Undead, Arcana, Aquan ...): e.g. Undead -> Banish, '
             .. 'Aquan -> Barthundra. Works with any target: Self, Party, Enemy ...')
+    elseif spec and spec.kind == 'i' then
+        -- (0.4.13, 2026-12-03, catm "jmfsoh") IMMUNE_TO / NOT_IMMUNE_TO: one immunity
+        local names = {}
+        for _, n in ipairs(M.IMMUNITIES) do names[#names + 1] = n end
+        local immW = math.max(s(150), text_w('Sleep (dark: Sleep II, Repose)') + s(34))
+        same_if_fits(immW, labelW)
+        width(immW)
+        r[ak] = combo('##gsq-imm' .. slot, r[ak], names, function(v) return v and (M.IMMUNITY_LABEL[v] or M.pretty(v)) or '(choose)' end) or r[ak]
+        tooltip('The effect the monster is (or is not) immune to. Use the subject Its enemy: "Its enemy: is not immune to '
+            .. 'Slow -> Slow".')
     elseif spec and (spec.kind == 'p' or spec.kind == 'q') then
         -- (F2, server version 11) PARTY_COUNT / ENEMY_COUNT: comparison, number, and the filter
         local cmp, n, a, b
@@ -8885,29 +8944,36 @@ M.ROLES_AUTO_HELP = 'Auto = by main job. Some jobs count for more than one targe
 -- (0.4.9) with the server's capability prmulti: one role per job, and any number of roles ticked per member
 M.ROLES_AUTO_HELP1 = 'Nothing ticked = by main job, one role each: Tank = PLD, RUN; Mage = WHM BLM RDM BRD SMN BLU SCH GEO; '
     .. 'Ranged = RNG, COR; Melee = every other job. Tick one or more to choose yourself (a RUN as Tank and Mage).'
-M.ROLE_BIT = { 1, 2, 4, 8 } -- (T M C R) the server's SQUAD_ROLE: 1-4 one role, 16 + these bits several
+M.ROLE_BIT = { 1, 2, 4, 8, 16 } -- (T M C R H) the server's SQUAD_ROLE: 1-5 one role, 16 + these bits several
+-- (0.4.13, 2026-12-03, Discord Zariyah) Healer, the fifth role: with the server's capability healer1 (WHM by job)
+M.ROLE_NAMES[5], M.ROLE_LETTER[5], M.LETTER_NAME.H = 'Healer', 'H', 'Healer'
 
 function M.roles_multi()
     return M.cap('prmulti') == true
 end
 
--- a stored role the editor understands: 0 auto, 1-4 one role, 17-31 several (16 + bits)
+-- the role bits the server knows: T M C R, and H with healer1
+function M.role_bits()
+    return M.cap('healer1') == true and M.ROLE_BIT or { 1, 2, 4, 8 }
+end
+
+-- a stored role the editor understands: 0 auto, 1-5 one role, 17-47 several (16 + bits)
 function M.role_valid(v)
     v = tonumber(v)
-    return v ~= nil and v == math.floor(v) and ((v >= 0 and v <= 4) or (v > 16 and v <= 31))
+    return v ~= nil and v == math.floor(v) and ((v >= 0 and v <= 5) or (v > 16 and v <= 47))
 end
 
 -- the role bits of a stored role (0 for auto)
 function M.role_mask(v)
     v = tonumber(v) or 0
-    if v > 16 and v <= 31 then
+    if v > 16 and v <= 47 then
         return v - 16
     end
 
     return M.ROLE_BIT[v] or 0
 end
 
--- the stored value for some bits: one role as 1-4 (what older servers read), several as 16 + bits, none = 0 (auto)
+-- the stored value for some bits: one role as 1-5 (what older servers read), several as 16 + bits, none = 0 (auto)
 function M.role_value(mask)
     for role, bit in ipairs(M.ROLE_BIT) do
         if mask == bit then
@@ -8942,7 +9008,7 @@ function M.role_name(v)
     end
 
     local words = {}
-    for c in string.gmatch(M.role_letters(v), '[TMCR]') do
+    for c in string.gmatch(M.role_letters(v), '[TMCRH]') do
         words[#words + 1] = M.LETTER_NAME[c]
     end
 
@@ -8958,7 +9024,7 @@ end
 -- "Tank, Melee" from "TM" ("none" for no letter)
 function M.role_words(letters)
     local words = {}
-    for c in string.gmatch(letters or '', '[TMCR]') do
+    for c in string.gmatch(letters or '', '[TMCRH]') do
         words[#words + 1] = M.LETTER_NAME[c]
     end
 
@@ -8979,7 +9045,7 @@ function M.parse_roles(items)
             local who, level, set = tonumber(f[4] or ''), tonumber(f[7] or ''), tonumber(f[8] or '')
             local live = f[11] == '-' and nil or tonumber(f[11] or '')
             if #f ~= 11 or who == nil or who < 0 or who ~= math.floor(who) or (f[5] or '') == '' or not string.match(f[6] or '', '^[%u%-]+$')
-                or level == nil or set == nil or not M.role_valid(set) or not string.match(f[9] or '', '^[TMCR]*$')
+                or level == nil or set == nil or not M.role_valid(set) or not string.match(f[9] or '', '^[TMCRH]*$')
                 or (f[10] ~= '0' and f[10] ~= '1') or (f[11] ~= '-' and (live == nil or not M.role_valid(live))) then
                 return nil, 'a party role line was not readable'
             end
@@ -8993,7 +9059,7 @@ function M.parse_roles(items)
             rows[#rows + 1] = row
         elseif f[3] == 'pm' then
             if #f ~= 7 or (f[4] or '') == '' or not string.match(f[5] or '', '^[%u%-]+$') or (f[6] ~= 'p' and f[6] ~= 't')
-                or not string.match(f[7] or '', '^[TMCR]*$') then
+                or not string.match(f[7] or '', '^[TMCRH]*$') then
                 return nil, 'a party member line was not readable'
             end
 
@@ -9119,13 +9185,13 @@ function M.roles_summary(r)
         return 'Party roles: your squad changed since the last update. Open this section to update the list.'
     end
 
-    local names = { T = {}, M = {}, C = {}, R = {} }
+    local names = { T = {}, M = {}, C = {}, R = {}, H = {} }
     local notOut = {}
     for _, row in ipairs(r.rows) do
         local label = row.who == 0 and 'You' or row.name
         if row.out then
             local letters = M.role_effective(row.live ~= nil and row.live or row.set, row.auto)
-            for c in string.gmatch(letters, '[TMCR]') do
+            for c in string.gmatch(letters, '[TMCRH]') do
                 table.insert(names[c], label .. ((row.live or row.set) ~= 0 and ' (set)' or ''))
             end
         else
@@ -9134,14 +9200,17 @@ function M.roles_summary(r)
     end
 
     for _, pm in ipairs(r.party or {}) do
-        for c in string.gmatch(pm.targets, '[TMCR]') do
+        for c in string.gmatch(pm.targets, '[TMCRH]') do
             table.insert(names[c], pm.name)
         end
     end
 
     local parts = {}
-    for _, c in ipairs(M.ROLE_LETTER) do
-        parts[#parts + 1] = M.LETTER_NAME[c] .. ': ' .. (#names[c] > 0 and table.concat(names[c], ', ') or 'nobody')
+    for i, c in ipairs(M.ROLE_LETTER) do
+        -- (0.4.13) Healer only with the server's healer1 (else the server sends no H)
+        if c ~= 'H' or M.cap('healer1') == true or #names[c] > 0 then
+            parts[#parts + 1] = M.LETTER_NAME[c] .. ': ' .. (#names[c] > 0 and table.concat(names[c], ', ') or 'nobody')
+        end
     end
 
     local text = 'In your party at the last update - ' .. table.concat(parts, '; ') .. '.'
@@ -9194,7 +9263,7 @@ local function role_row(row)
         -- (0.4.9, the owner) a box per role: any number ticked; none = by main job (one role per job)
         local mask = M.role_mask(row.set)
         scoped(nil, function() if disable then g.EndDisabled() end end, function()
-            for i, bit in ipairs(M.ROLE_BIT) do
+            for i, bit in ipairs(M.role_bits()) do
                 if i > 1 then
                     same(s(6))
                 end
