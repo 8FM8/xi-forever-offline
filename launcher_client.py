@@ -820,7 +820,9 @@ def apply_all(kit, game, server, log=print, ashita=None):
                 log(note)
         except Exception as problem:
             log(f"Forever items: texture packs not checked ({problem}).")
-    steps = (("Era-DATs in place", lambda: _kit_module(kit, "launcher_era_paths").apply(kit, game, log)),   # (2026-12-03) first:
+    steps = (("Era files for this game version", lambda: _kit_module(kit, "launcher_era_pack").apply(kit, game, log)),   # (2026-12-03, Wolf,
+             # Hexblood) before everything else: the era set made for this game version; the steps below patch those files
+             ("Era-DATs in place", lambda: _kit_module(kit, "launcher_era_paths").apply(kit, game, log)),   # (2026-12-03)
              # an update that moved files to new places leaves the era files unread; the steps below patch the era ones
              ("Home Points", lambda: homepoints(kit, game, server, log)),
              ("Crystal Boy", lambda: crystalboy(kit, game, log)),

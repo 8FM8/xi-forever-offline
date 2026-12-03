@@ -2874,6 +2874,11 @@ class UpdatesTab(tk.Frame):
                  bg=PANEL, fg=DIM, wraplength=880, justify="left", font=(UI_FONT, 9)).pack(anchor="w", padx=12, pady=(2, 4))
         tk.Button(box, text="Change game folder...", command=self.change_game_folder, bg=PANEL2, fg=FG, relief="flat", padx=12, pady=5,
                   activebackground=BORDER, activeforeground=FG).pack(anchor="w", padx=12, pady=(0, 12))
+        try:                                   # (2026-12-03, Syfin) "Check game files...": the game against the up-to-date files, on request
+            import launcher_gamecheck
+            launcher_gamecheck.add_button(box, self.app, HERE, {"bg": PANEL, "panel": PANEL2, "fg": FG, "dim": DIM, "border": BORDER, "font": UI_FONT})
+        except Exception:
+            pass
 
     # (2026-11-22, Sunie: "restart installation") the first-time setup again, on this install: other folders, or
     # whatever is missing filled in. The world is never touched (launcher_setup.run_setup, again=...).

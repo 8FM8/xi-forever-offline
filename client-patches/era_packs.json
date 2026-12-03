@@ -1,0 +1,758 @@
+{
+ "about": "Phoenix's Era-DATs changed 73 files on 2026-11-30 for the November 2026 game update. An install has the set that was current when it was made; launcher_era_pack.py brings these files in line with the game's version at PLAY. size and sha are git's (blob sha1), so a download can be checked against the repository itself.",
+ "repo": "phoenixffxi/Era-DATs",
+ "old": {
+  "commit": "0c7677c0b81e1e08f198bada513dfa608121cea6",
+  "date": "2026-11-03",
+  "game": "October 2026"
+ },
+ "new": {
+  "commit": "6241024e4cd21e51885f1073d8110725f7644ca2",
+  "date": "2026-11-30",
+  "game": "November 2026",
+  "from_build": [
+   2026,
+   10,
+   26
+  ]
+ },
+ "launcher_changes": [
+  "ROM/20/37.DAT",
+  "ROM/20/63.DAT",
+  "ROM/21/40.DAT",
+  "ROM/21/48.DAT",
+  "ROM/21/54.DAT"
+ ],
+ "files": {
+  "ROM/0/6.DAT": {
+   "old": [
+    34078720,
+    "f51ae7c4c3003eda0e0bb3ccca805b2e6b13ad59"
+   ],
+   "new": [
+    34078720,
+    "6bcb867e0d22c15ad24f19271c9d73970b6f936a"
+   ]
+  },
+  "ROM4/0/55.DAT": {
+   "old": [
+    933564,
+    "1f7647727a1f24b622693312fbf45573b872ca4c"
+   ],
+   "new": [
+    933572,
+    "6d2848ef20cf900abb5e4a4afd01f87a588cf423"
+   ]
+  },
+  "ROM4/0/58.DAT": {
+   "old": [
+    229840,
+    "b1457bfd1953be9e18f27f9cf651e01f81203ebf"
+   ],
+   "new": [
+    229848,
+    "1b2e7409b2ad2b5e10284c70c0e49f66f8dac5de"
+   ]
+  },
+  "ROM3/0/90.DAT": {
+   "old": [
+    203500,
+    "27a2d906796bf464f5983207990cb45ceefacd70"
+   ],
+   "new": [
+    203500,
+    "9f14fab6840c8c32d7c6a4c2b75f26b73fcbf33c"
+   ]
+  },
+  "ROM3/0/92.DAT": {
+   "old": [
+    373024,
+    "c9d3af4ea56f39ccbe1c6142889d8887c6eb368c"
+   ],
+   "new": [
+    373032,
+    "e05682f8ee149862ef90946dfc6f866d78e7896a"
+   ]
+  },
+  "ROM3/2/21.DAT": {
+   "old": [
+    896092,
+    "36619d1060e362485d0e12d24c34f18533c6fbb2"
+   ],
+   "new": [
+    896088,
+    "3db984d1349e3ebe5aadf6c7c0bbeb07752116b8"
+   ]
+  },
+  "ROM3/2/34.DAT": {
+   "old": [
+    921484,
+    "528539a8cec0a6816ccc925f5c9df3fa2b9b6434"
+   ],
+   "new": [
+    921480,
+    "a30cd0834daf8427db2b34ac399dae29d21d80cf"
+   ]
+  },
+  "ROM2/13/5.DAT": {
+   "old": [
+    215860,
+    "8092cabfd06450e8e934abb1a6becf3369cc994c"
+   ],
+   "new": [
+    215860,
+    "8b9f924a1acf73713916f4974609c57bb42f508a"
+   ]
+  },
+  "ROM2/13/6.DAT": {
+   "old": [
+    157340,
+    "a210477d7bc428f251a1b4aba2cabe6dda2e349a"
+   ],
+   "new": [
+    157340,
+    "301c478066a6e9760d14e1fc3bd186b84c403775"
+   ]
+  },
+  "ROM2/13/7.DAT": {
+   "old": [
+    227156,
+    "4029b72e9fee8424dbe98c12278421735236192e"
+   ],
+   "new": [
+    227156,
+    "bdbd6d4ad3d87c4473ab5b673580f0a163bb376e"
+   ]
+  },
+  "ROM2/13/9.DAT": {
+   "old": [
+    234780,
+    "cbca6be599ff6aaf84c747b5ea74f1177f5c82ec"
+   ],
+   "new": [
+    234780,
+    "4a2196298770a28005c7b7ad337aceb174aa000a"
+   ]
+  },
+  "ROM2/13/10.DAT": {
+   "old": [
+    158204,
+    "8832e603aa803183e5a051a2e28125983001f4e6"
+   ],
+   "new": [
+    158204,
+    "d120e1b3643296189a79a47d971392fda22dfe42"
+   ]
+  },
+  "ROM2/13/46.DAT": {
+   "old": [
+    327580,
+    "2eedcdd1106cbaf612c9ba255a2d2fb549d332b1"
+   ],
+   "new": [
+    327564,
+    "dcfdb426c265df35fa2fede171329fe2971f3f72"
+   ]
+  },
+  "ROM2/13/47.DAT": {
+   "old": [
+    257928,
+    "40a9bf8d2b269566c806ff1bbc15aa21b4f70831"
+   ],
+   "new": [
+    257936,
+    "58e71c4ee97ea3043a9e8da0a9a8da1574df9b35"
+   ]
+  },
+  "ROM2/13/49.DAT": {
+   "old": [
+    294740,
+    "775b4d3593d35c53fb38f8cdd250895ae2371c3f"
+   ],
+   "new": [
+    294748,
+    "712b2918b0c92d936a1e55e976287357ce814256"
+   ]
+  },
+  "ROM2/13/106.DAT": {
+   "old": [
+    17088,
+    "beaf44172ab2f98191792258d323112e739a5534"
+   ],
+   "new": [
+    17056,
+    "a3c49a28fe7fcab43439bb3ecac42dde95c27d2d"
+   ]
+  },
+  "ROM2/17/46.DAT": {
+   "old": [
+    1043176,
+    "efb5ae582f204497fc41551a74973c8696f7c2b4"
+   ],
+   "new": [
+    1043172,
+    "c9918c3e9e277b3f66ea52d4fa94b1480a96d8f0"
+   ]
+  },
+  "ROM2/17/47.DAT": {
+   "old": [
+    1030852,
+    "0f108769a1d63018c39b7a12cb9c47c3129aaecf"
+   ],
+   "new": [
+    1030848,
+    "9103ab92384beef123c04753c89d3631330d5805"
+   ]
+  },
+  "ROM2/17/54.DAT": {
+   "old": [
+    1103452,
+    "65039c0ad46c2dda2453c35532b8be30b84acc81"
+   ],
+   "new": [
+    1103448,
+    "062c01103861df4726d5c3f368612c7b89a1f4c3"
+   ]
+  },
+  "ROM2/17/56.DAT": {
+   "old": [
+    1088980,
+    "4b0dbd9dd8f1c7cfa2e9c049b479c95cacd3c710"
+   ],
+   "new": [
+    1088976,
+    "2a3c622b72e3c9dbe3e3d4f5b9e9cfd2c2cec387"
+   ]
+  },
+  "ROM2/17/57.DAT": {
+   "old": [
+    1032628,
+    "222ff73cbb7694ff1841acca6e3eb60ad866a8ae"
+   ],
+   "new": [
+    1032624,
+    "44251a97914f74be9aec5b2ad4c6629a51e35364"
+   ]
+  },
+  "ROM/20/17.DAT": {
+   "old": [
+    713764,
+    "4eb6bd860c37038171fb6b154039068b1658d270"
+   ],
+   "new": [
+    713772,
+    "1082c0a0bcf294755edaf29b1b6daa7fca97c002"
+   ]
+  },
+  "ROM/20/24.DAT": {
+   "old": [
+    510112,
+    "a236d3625adfe96b39f6d20363806be9fc182787"
+   ],
+   "new": [
+    510120,
+    "337408f433f3c4d7bdb8a9424694c50d2bad19ae"
+   ]
+  },
+  "ROM/20/31.DAT": {
+   "old": [
+    668988,
+    "d5e6fbcc9ae0e23016e25722e2fc63d5b803d258"
+   ],
+   "new": [
+    668996,
+    "b76596ec1b6175c262f1052d8d2c9b5e293948d5"
+   ]
+  },
+  "ROM/20/37.DAT": {
+   "old": [
+    227288,
+    "5fd9ed983e59bfc0b085374163fe06b3e436281d"
+   ],
+   "new": [
+    227288,
+    "3f85f1f14d0628921e49506bc84ff03fd578ddd4"
+   ]
+  },
+  "ROM/20/40.DAT": {
+   "old": [
+    259228,
+    "18e33e62e93bd7efa1bda7c52ec31209bb588ce0"
+   ],
+   "new": [
+    259228,
+    "f2fdc8eb4d5bbd1061eafd9ef2838bf6bc0c74fa"
+   ]
+  },
+  "ROM/20/41.DAT": {
+   "old": [
+    334596,
+    "3654e00944774f5b947e2f091c4d3a498274ff48"
+   ],
+   "new": [
+    334596,
+    "879df3c79bffb1b55a165a17cb866fa14a6bba67"
+   ]
+  },
+  "ROM/20/43.DAT": {
+   "old": [
+    239944,
+    "a7ee64e11ca6ecb1a0d89ba6e9b52c1816182d46"
+   ],
+   "new": [
+    239944,
+    "1acda258c0547782cafb8a885d25a5a12adb530c"
+   ]
+  },
+  "ROM/20/46.DAT": {
+   "old": [
+    244368,
+    "365a31976ba27d26870237f991f6610c961d52bb"
+   ],
+   "new": [
+    244368,
+    "0f0e4789132194260999a694dd3df6ff81f238da"
+   ]
+  },
+  "ROM/20/48.DAT": {
+   "old": [
+    415404,
+    "1d78a5ad91fb3c04cb4ed6948c530f2e7e777e47"
+   ],
+   "new": [
+    415404,
+    "8b1a154716ea3b9ed89c4347ac4f9a0998e4cb85"
+   ]
+  },
+  "ROM/20/49.DAT": {
+   "old": [
+    278816,
+    "ee3c9ad6b3488f21b976b2edb5b56c769fdafa77"
+   ],
+   "new": [
+    278816,
+    "106fa7fe11db3490f7493b3e9a95308b9acb5fc8"
+   ]
+  },
+  "ROM/20/52.DAT": {
+   "old": [
+    261760,
+    "99abe2e318686c26c3321f8b9cec6b1a47f75f38"
+   ],
+   "new": [
+    261760,
+    "1881260553c817315e2309542481ab88900441c4"
+   ]
+  },
+  "ROM/20/55.DAT": {
+   "old": [
+    255384,
+    "beab4c260fd3ba0f5cd586a6b131f459343e08df"
+   ],
+   "new": [
+    255384,
+    "545b6f97869c58af68aca647aaca499f05a0e5fd"
+   ]
+  },
+  "ROM/20/56.DAT": {
+   "old": [
+    244004,
+    "426056aed404ffb66d7664df8c406a463110878a"
+   ],
+   "new": [
+    244004,
+    "ebed81c7d4f34b9c6da9263f506a8c8c4f2a81a6"
+   ]
+  },
+  "ROM/20/63.DAT": {
+   "old": [
+    477768,
+    "118b11a9b042e5120f5b2570dbdb5ab158eec458"
+   ],
+   "new": [
+    477768,
+    "9fdc9e7882487afb89e8f81dbc37ee5e250a3566"
+   ]
+  },
+  "ROM/21/39.DAT": {
+   "old": [
+    913864,
+    "235cf5da9b36c53154ac64ad37ded58772eb546e"
+   ],
+   "new": [
+    913856,
+    "4aab82f20a5ec293f7b63d6bd07094248395c7da"
+   ]
+  },
+  "ROM/21/40.DAT": {
+   "old": [
+    605224,
+    "e0bcf114f63332d7c16a83857b2c65bfc19d25b7"
+   ],
+   "new": [
+    605292,
+    "aa60a8afee64a648ac994a9c833d593ccfe55b00"
+   ]
+  },
+  "ROM/21/41.DAT": {
+   "old": [
+    321508,
+    "535ab2bd0039241198542d26a1b942691d305ccd"
+   ],
+   "new": [
+    321504,
+    "d9db4dc5f4c0c2bf626fb2eb7dd291ca52a7c8c3"
+   ]
+  },
+  "ROM/21/43.DAT": {
+   "old": [
+    640700,
+    "75a779ecb85d047d2697a953b4c1af22e18aac29"
+   ],
+   "new": [
+    640716,
+    "900c34b4994d4b4c22670886317a3d8075f2cd8a"
+   ]
+  },
+  "ROM/21/44.DAT": {
+   "old": [
+    519788,
+    "3b16b876312b3cfb5ecd412d62d0b59a585beed2"
+   ],
+   "new": [
+    519824,
+    "879213b6c5e557527f19531d085c1963479eddd2"
+   ]
+  },
+  "ROM/21/45.DAT": {
+   "old": [
+    492240,
+    "c8d12dee3adf3d0292e1ba491997e9deed7424f8"
+   ],
+   "new": [
+    492228,
+    "73319410db97ebe18b1e78c16bc4cdd63412c1c5"
+   ]
+  },
+  "ROM/21/46.DAT": {
+   "old": [
+    461460,
+    "eeec76a00da02457a5e0014a7ceb5c04bea58acb"
+   ],
+   "new": [
+    461192,
+    "bbc8f273d3eeb13441b7814a3a1ff2aaa540c1a8"
+   ]
+  },
+  "ROM/21/47.DAT": {
+   "old": [
+    668528,
+    "09d8764be58d80aaa13a1381b5a1586930c6e16d"
+   ],
+   "new": [
+    668528,
+    "6904560dd4340e514698e6e33ed1ff47b01fde54"
+   ]
+  },
+  "ROM/21/48.DAT": {
+   "old": [
+    448176,
+    "16e0dbcbd6af09e036229fca567a36a9297e118e"
+   ],
+   "new": [
+    448176,
+    "2f6a56fe0ce50f009f08d34efc2d83a652f75816"
+   ]
+  },
+  "ROM/21/49.DAT": {
+   "old": [
+    516704,
+    "d68aaa9c0187a8d4e7f03110998b83db74d1db5a"
+   ],
+   "new": [
+    516708,
+    "9f2ac70bf39e67d49ccdde8fc2fd575952534068"
+   ]
+  },
+  "ROM/21/50.DAT": {
+   "old": [
+    665204,
+    "ae5397c391611ec263d078e5b3935456578e4970"
+   ],
+   "new": [
+    665284,
+    "bb6503976fdb2b21a01592e034155eaed12c938f"
+   ]
+  },
+  "ROM/21/52.DAT": {
+   "old": [
+    709964,
+    "ce2c61c34edc64c8b3702b861e303ae6c24c6e92"
+   ],
+   "new": [
+    710680,
+    "3381314f4f59cb52045f48f362a1b44a031c7c7e"
+   ]
+  },
+  "ROM/21/53.DAT": {
+   "old": [
+    682760,
+    "7182d744d002179de1ee92eae69eed6d11828738"
+   ],
+   "new": [
+    682760,
+    "356321b2f22487ca556b5d4354db4ebc34e07045"
+   ]
+  },
+  "ROM/21/54.DAT": {
+   "old": [
+    633352,
+    "dcb975e819c7b4626b339e7b4883bcaa776358a7"
+   ],
+   "new": [
+    633348,
+    "554b437819db7eda30facf1e384060826108467d"
+   ]
+  },
+  "ROM/21/55.DAT": {
+   "old": [
+    371864,
+    "45f1a36f81c0826a3fbdb1892f67bdcfa4c12c64"
+   ],
+   "new": [
+    371864,
+    "6bfbf679e563e5ee51b80d569bc9e612890a57c1"
+   ]
+  },
+  "ROM/21/57.DAT": {
+   "old": [
+    202996,
+    "cd41666d500837a394cd0ea567ee9878f08a8522"
+   ],
+   "new": [
+    203004,
+    "66209e08b58d722035510ffac3537d2792c9ffa3"
+   ]
+  },
+  "ROM/21/58.DAT": {
+   "old": [
+    246540,
+    "115a6ddd0238c6a3732e056c32df45e91ae950c4"
+   ],
+   "new": [
+    246180,
+    "cdd793cb132a13275e7c399d6dcba4eb1dd37e02"
+   ]
+  },
+  "ROM/24/37.DAT": {
+   "old": [
+    1138620,
+    "3f54c800af50b51be0352f65bcaebe617d25604a"
+   ],
+   "new": [
+    1138052,
+    "d7d44ac6358a3bc9d3a91d84144a601df6a0577e"
+   ]
+  },
+  "ROM/24/40.DAT": {
+   "old": [
+    1125064,
+    "4c773da928667081de1003a06f4688bcc985ddbf"
+   ],
+   "new": [
+    1125060,
+    "ce0704aeec576868af81d18f70a5f91cc7da72fa"
+   ]
+  },
+  "ROM/24/41.DAT": {
+   "old": [
+    1202500,
+    "c4db1502d534f246e7b5309b046f879083300060"
+   ],
+   "new": [
+    1202496,
+    "7c549454bd437afff15e9e189613cdb7aeb87419"
+   ]
+  },
+  "ROM/24/43.DAT": {
+   "old": [
+    1135124,
+    "d0ff8705cbabe9cb65431f0e5dd127789c9ac363"
+   ],
+   "new": [
+    1135120,
+    "2381a0e0eecc6f3936960a0c81b493d1042a3bd6"
+   ]
+  },
+  "ROM/24/46.DAT": {
+   "old": [
+    1180076,
+    "f449e88674ac2a246912e26773d21b996cbd7f59"
+   ],
+   "new": [
+    1180072,
+    "e484f7115160c41a77b0455fd8788b41c2dcdb66"
+   ]
+  },
+  "ROM/24/48.DAT": {
+   "old": [
+    1162652,
+    "a7ccef0a0cf57498639e51d966732ad678d6eb0a"
+   ],
+   "new": [
+    1162648,
+    "ba8653bd10e85d51966f09bccab361663b0a5897"
+   ]
+  },
+  "ROM/24/49.DAT": {
+   "old": [
+    1105560,
+    "fe6753ca305bde8d86d98e64a94f8af09eb3f0c5"
+   ],
+   "new": [
+    1105556,
+    "6c34bf621afdf617087628a274f1c732c63877cc"
+   ]
+  },
+  "ROM/24/52.DAT": {
+   "old": [
+    1128388,
+    "b2d438c9c17fd65833171cfcff58ecc21d8a5939"
+   ],
+   "new": [
+    1128384,
+    "58d653903c5aac53f1d112b598402e6b63918d46"
+   ]
+  },
+  "ROM/24/55.DAT": {
+   "old": [
+    1123160,
+    "c7553900450fcc2c906b6ce4be334fe6a94aaf9d"
+   ],
+   "new": [
+    1123156,
+    "2fbda9f012f59ceccefdd20efafb34fdc45294f9"
+   ]
+  },
+  "ROM/24/56.DAT": {
+   "old": [
+    1160920,
+    "5394555a205d0e50c1f0b3f868135cae488bbd16"
+   ],
+   "new": [
+    1160916,
+    "c29727d3142ef2c869e1f70759a2a1c3b3a34744"
+   ]
+  },
+  "ROM/24/63.DAT": {
+   "old": [
+    1177384,
+    "15b966e66e5be5a76f927644d0df005bc57b824d"
+   ],
+   "new": [
+    1176808,
+    "42ad8a274e0a0f7d6bbaee6c37674dd88c6bf729"
+   ]
+  },
+  "ROM/25/39.DAT": {
+   "old": [
+    1797912,
+    "4349a07e6cad117c1dacbcdd29126b5368b3ccc9"
+   ],
+   "new": [
+    1797868,
+    "6f41a8f09b8a2cd52d9f49835e528dee8bcf8233"
+   ]
+  },
+  "ROM/25/40.DAT": {
+   "old": [
+    1902032,
+    "5e949e10adfa0917cb8fcab5f57cf61cde8ca4df"
+   ],
+   "new": [
+    1901572,
+    "921dc1cc96f192b10a868748730cb5bfbc4be850"
+   ]
+  },
+  "ROM/25/43.DAT": {
+   "old": [
+    1712508,
+    "3dc637b5a669d8ad3177d0761d336eb85d7639de"
+   ],
+   "new": [
+    1712572,
+    "1251128441d380b7072bd8a1ce7e9c387e007701"
+   ]
+  },
+  "ROM/25/44.DAT": {
+   "old": [
+    1655972,
+    "7143269535f9325cc0f05c04eb59c169c7644a15"
+   ],
+   "new": [
+    1656164,
+    "f2634e4ec3e145c36763d737b2f63922c7f3e132"
+   ]
+  },
+  "ROM/25/46.DAT": {
+   "old": [
+    1260928,
+    "65fa93ac2cf48f74ea38dc32e21506680e5d95ad"
+   ],
+   "new": [
+    1261084,
+    "76bde4915c2e6147c608181fa4a77a03541933b9"
+   ]
+  },
+  "ROM/25/47.DAT": {
+   "old": [
+    1862488,
+    "63ce325dccc3485f8dd683dde8c3609a084a709a"
+   ],
+   "new": [
+    1862484,
+    "3eee5f0728590fd47aed591e6800875b89d02804"
+   ]
+  },
+  "ROM/25/49.DAT": {
+   "old": [
+    1643044,
+    "f44e93e7cc186d1930bd640c2ab131d260535f7d"
+   ],
+   "new": [
+    1643040,
+    "e5aa312ef6e14de98a6467866c377461cb683f74"
+   ]
+  },
+  "ROM/25/50.DAT": {
+   "old": [
+    1687068,
+    "354b8c64237f5f1e819c2ef6fd71ecb1787f11a7"
+   ],
+   "new": [
+    1687276,
+    "8dff927dc263099da8665cb56205b8dfb3009478"
+   ]
+  },
+  "ROM/118/108.DAT": {
+   "old": [
+    34078720,
+    "f686f599ddf18a5e5968092e6da1a1432b3be904"
+   ],
+   "new": [
+    34078720,
+    "911ee14b5efda14c75c891e05cad1e70838dbec4"
+   ]
+  },
+  "ROM/175/35.DAT": {
+   "old": [
+    2243564,
+    "1c294d6dac63568ad3ca2cec8ae17fb63f2e28a6"
+   ],
+   "new": [
+    2272264,
+    "52efef3eb501cab220eb04cf3c739f54b0b0b4d2"
+   ]
+  }
+ }
+}
