@@ -5,6 +5,8 @@ Nothing here touches the real C:/FFXISOLO/squad-chat files; every path points at
 """
 
 import copy
+import os
+import json
 import importlib.util
 import sys
 import tempfile
@@ -367,6 +369,64 @@ class SquadChatTests(unittest.TestCase):
         sc.save_memory("Kasumi", memory)
         self.assertEqual(memory["summary_upto"], 2)
         self.assertEqual(memory["journal"], ["b", "c", "d"])
+
+
+class PlayersWritingTests(unittest.TestCase):
+    """(2026-12-02, Hasuko: the AI overwrote personalities she had written) squad chat never writes an older copy over a
+    sheet changed on disk, and never writes a new sheet over one the launcher saved after squad chat started."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        sc.BASE, sc.MATES, sc.MEMORY = base, base / "mates", base / "memory"
+        sc.LOG_DIR, sc.ARCHIVE = base / "logs", base / "archive"
+        sc.IN_FILE, sc.OUT_FILE, sc.STATE_FILE = base / "in.txt", base / "out.txt", base / "state.json"
+        for directory in (sc.MATES, sc.MEMORY, sc.LOG_DIR, sc.ARCHIVE):
+            directory.mkdir(parents=True, exist_ok=True)
+        sc.OUT_FILE.write_text("", encoding="utf-8")
+        sc.CONFIG = copy.deepcopy(sc.DEFAULT_CONFIG)
+        sc.CONFIG["stub"] = True
+        sc.CONFIG["reply"]["update_chance"] = 0
+        sc.PROFILES = {}
+        sc.CONTEXT = {"zone": "Bastok Mines", "level": 5, "engaged": 0, "party": [], "updated_at": time.time()}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write_disk(self, sheet, later=5):
+        path = sc.profile_path(sheet["name"])
+        path.write_text(json.dumps(sheet), encoding="utf-8")
+        stamp = time.time() + later
+        os.utime(path, (stamp, stamp))
+        return path
+
+    def test_a_job_change_keeps_the_players_edit(self):
+        held = {"name": "Gregor", "job": "SAM", "level": 10, "backstory": "Old AI text.", "personality": "AI."}
+        sc.save_profile(dict(held), replace=True)
+        sc.PROFILES["Gregor"] = sc.load_profiles()["Gregor"]
+        mine = dict(held, backstory="Four paragraphs Hasuko wrote.", personality="Hers.", written_by="player")
+        self.write_disk(mine)
+        sc.PROFILES["Gregor"]["_mtime"] = 0          # the copy held here is older than the file
+        sc.handle_update("Gregor", "level", "11")
+        got = json.loads(sc.profile_path("Gregor").read_text(encoding="utf-8"))
+        self.assertEqual((got["backstory"], got["personality"], got["written_by"], got["level"]),
+                         ("Four paragraphs Hasuko wrote.", "Hers.", "player", 11))
+
+    def test_an_old_copy_never_overwrites_on_save(self):
+        sc.save_profile({"name": "Mira", "job": "WHM", "level": 3, "voice": "AI voice."}, replace=True)
+        held = sc.load_profiles()["Mira"]
+        self.write_disk(dict(held, voice="My voice.", written_by="player"))
+        held["job"] = "RDM"
+        sc.save_profile(held)
+        got = json.loads(sc.profile_path("Mira").read_text(encoding="utf-8"))
+        self.assertEqual((got["voice"], got["job"]), ("My voice.", "RDM"))
+
+    def test_a_new_mate_uses_a_sheet_saved_after_start(self):
+        self.write_disk({"name": "Wilma", "job": "BLM", "level": 1, "backstory": "Hand written. " * 20, "written_by": "player"})
+        got = sc.generate_profile("Wilma", 6, "BLM", 1, "Windurst")
+        self.assertEqual(got["written_by"], "player")
+        on_disk = json.loads(sc.profile_path("Wilma").read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["backstory"], "Hand written. " * 20)
 
 
 if __name__ == "__main__":

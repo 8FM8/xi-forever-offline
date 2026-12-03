@@ -35,6 +35,28 @@ def sheet_path(kit, name):
     return os.path.join(chat_dir(kit), "mates", slug(name) + ".json")
 
 
+# (2026-12-02, Hasuko: the AI overwrote personalities she had written; the user: "prevent the AI from overwriting it, we
+# want it to be up to the player", and an option to keep what one has written) a sheet the player saves here is marked
+# "written_by": "player", and a copy goes to squad-chat/mates/mine/<name>.json. Squad chat never writes that folder, so
+# "Bring back my version" on the Personality page can always put the player's own writing back.
+def mine_path(kit, name):
+    return os.path.join(chat_dir(kit), "mates", "mine", slug(name) + ".json")
+
+
+def load_mine(kit, name):
+    """The player's own last saved version of the mate's sheet, or None."""
+    try:
+        with open(mine_path(kit, name), encoding="utf-8-sig") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def written_by_player(sheet):
+    return isinstance(sheet, dict) and sheet.get("written_by") == "player"
+
+
 def load_sheet(kit, name):
     """The mate's sheet, or None if squad chat has none for them yet."""
     try:
@@ -97,9 +119,13 @@ def problems(sheet):
     return found
 
 
-def save_sheet(kit, sheet):
-    """Writes the sheet for squad chat, keeping the previous one as <name>.json.bak (as squad chat does)."""
+def save_sheet(kit, sheet, by_player=False):
+    """Writes the sheet for squad chat, keeping the previous one as <name>.json.bak (as squad chat does). by_player:
+    saved by the player on the Personality page: marked as theirs (squad chat then never replaces it unless they ask)
+    and copied to mates/mine/. A sheet already marked as the player's (a squad backup restoring one) is copied too."""
     sheet = dict(sheet)
+    if by_player:
+        sheet["written_by"] = "player"
     for field in TEXT_FIELDS:
         sheet[field] = clean_text(sheet.get(field))
     for field in LIST_FIELDS:
@@ -116,6 +142,14 @@ def save_sheet(kit, sheet):
         json.dump(sheet, handle, indent=2, ensure_ascii=False)
         handle.write("\n")
     os.replace(tmp, path)
+    if written_by_player(sheet):
+        mine = mine_path(kit, sheet["name"])
+        os.makedirs(os.path.dirname(mine), exist_ok=True)
+        tmp = mine + ".tmp"
+        with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(sheet, handle, indent=2, ensure_ascii=False)
+            handle.write("\n")
+        os.replace(tmp, mine)
     return sheet
 
 
@@ -161,16 +195,17 @@ def apply_example(sheet, example):
     return sheet
 
 
-def request_ai_sheet(kit, name, race_id, job, level, nation="San d'Oria"):
-    """Asks squad chat to write (or rewrite) the mate's sheet with the local AI. The request waits in
-    squad-chat/in.txt until squad chat runs (it starts with the servers when AI chat is on). A rewrite keeps the
-    old sheet as <name>.json.bak."""
+def request_ai_sheet(kit, name, race_id, job, level, nation="San d'Oria", rewrite=False):
+    """Asks squad chat to write the mate's sheet with the local AI. The request waits in squad-chat/in.txt until
+    squad chat runs (it starts with the servers when AI chat is on). A sheet that already exists is only rewritten
+    when the player asked for it (rewrite=True: "Let the AI write it"); the old one is kept as <name>.json.bak.
+    (2026-12-02, Hasuko: making a mate whose name already had a sheet made the AI rewrite the sheet she had written.)"""
     folder = chat_dir(kit)
     os.makedirs(folder, exist_ok=True)
 
     def field(value):
         return str(value).replace("\t", " ").replace("\r", " ").replace("\n", " ").strip()
-    if load_sheet(kit, name) is not None:
+    if rewrite and load_sheet(kit, name) is not None:
         line = "LORE\t" + field(name)
     else:
         line = "\t".join(["NEWMATE", field(name), str(int(race_id or 1)), field(job).upper(), str(int(level or 1)), field(nation)])

@@ -1229,6 +1229,8 @@ class SquadTab(tk.Frame):
         bar.pack(anchor="w", padx=10, pady=8)
         tk.Button(bar, text="Save personality", command=self.save_personality, bg=ACCENT, fg="white", relief="flat", padx=14, pady=4).pack(side="left")
         tk.Button(bar, text="Let the AI write it", command=self.ai_personality, bg=PANEL, fg=FG, relief="flat", padx=12, pady=4).pack(side="left", padx=8)
+        # (2026-12-02) the player's own last saved version (squad-chat/mates/mine/), never touched by the AI
+        tk.Button(bar, text="Bring back my version", command=self.mine_personality, bg=PANEL, fg=FG, relief="flat", padx=12, pady=4).pack(side="left")
         self.pers_note = tk.Label(page, text="", bg=BG, fg=DIM, wraplength=470, justify="left")
         self.pers_note.pack(anchor="w", padx=10)
 
@@ -1291,10 +1293,22 @@ class SquadTab(tk.Frame):
             return
 
         def go():
-            lp.save_sheet(HERE, sheet)
+            lp.save_sheet(HERE, sheet, by_player=True)
             self.show_personality()
-            self.pers_note.configure(text=f"Saved. Squad chat uses it the next time {sheet['name']} speaks (the old one is kept as .json.bak).")
+            self.pers_note.configure(text=f"Saved as yours: the AI won't replace it unless you press \"Let the AI write it\". "
+                                     f"Squad chat uses it the next time {sheet['name']} speaks. A copy is kept for \"Bring back my version\".")
         self.guard(go)
+
+    def mine_personality(self):
+        """Fills the page with the player's own last saved version (not saved until they press Save personality)."""
+        if self.mate is None or not hasattr(lp, "load_mine"):
+            return
+        mine = lp.load_mine(HERE, self.mate["name"])
+        if not mine:
+            self.pers_note.configure(text="No saved version of your own yet: one is kept each time you press Save personality.")
+            return
+        self._pers_fill(mine)
+        self.pers_note.configure(text="Your last saved version is filled in. Press Save personality to use it again.")
 
     def ai_personality(self):
         if self.mate is None:
@@ -1302,11 +1316,12 @@ class SquadTab(tk.Frame):
         name, race, job, level = self._pers_facts()
         rewrite = lp.load_sheet(HERE, name) is not None
         if rewrite and not messagebox.askyesno("Personality", f"Let the AI write a new personality for {name}? "
-                                               "The current one is kept as a .json.bak file.", parent=self):
+                                               "The current one is kept as a .json.bak file (and your own saved version "
+                                               "stays under \"Bring back my version\").", parent=self):
             return
 
         def go():
-            lp.request_ai_sheet(HERE, name, race, job, level)
+            lp.request_ai_sheet(HERE, name, race, job, level, rewrite=True)
             self.pers_note.configure(text="Asked squad chat to write it. It needs Living world + AI chat; it is written while "
                                      "the game runs (a minute or so), and you get a [Squad] note in game when it is ready.")
         self.guard(go)

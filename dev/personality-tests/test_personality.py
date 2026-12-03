@@ -44,9 +44,27 @@ class PersonalityTests(unittest.TestCase):
     def test_ai_request_new_then_rewrite(self):
         self.assertEqual(lp.request_ai_sheet(self.kit, "Cid", 1, "pld", 5, "Bastok"), "NEWMATE\tCid\t1\tPLD\t5\tBastok")
         lp.save_sheet(self.kit, dict(lp.new_sheet("Cid", 1, "PLD", 5), personality="x"))
-        self.assertEqual(lp.request_ai_sheet(self.kit, "Cid", 1, "PLD", 5), "LORE\tCid")
+        # (2026-12-02, Hasuko) an existing sheet is only rewritten when the player asks for it
+        self.assertEqual(lp.request_ai_sheet(self.kit, "Cid", 1, "PLD", 5), "NEWMATE\tCid\t1\tPLD\t5\tSan d'Oria")
+        self.assertEqual(lp.request_ai_sheet(self.kit, "Cid", 1, "PLD", 5, rewrite=True), "LORE\tCid")
         with open(os.path.join(self.kit, "squad-chat", "in.txt"), encoding="utf-8") as f:
-            self.assertEqual(len(f.read().splitlines()), 2)
+            self.assertEqual(len(f.read().splitlines()), 3)
+
+    def test_the_players_own_writing_is_marked_and_kept(self):
+        s = dict(lp.new_sheet("Dana", 2, "WHM", 9), personality="Mine, all mine.")
+        lp.save_sheet(self.kit, s)                       # not by the player (a script, an import): no mark, no copy
+        self.assertFalse(lp.written_by_player(lp.load_sheet(self.kit, "Dana")))
+        self.assertIsNone(lp.load_mine(self.kit, "Dana"))
+        lp.save_sheet(self.kit, s, by_player=True)
+        self.assertTrue(lp.written_by_player(lp.load_sheet(self.kit, "Dana")))
+        self.assertEqual(lp.load_mine(self.kit, "Dana")["personality"], "Mine, all mine.")
+        # the AI writes over the sheet itself (as squad chat does): the player's copy is untouched
+        with open(lp.sheet_path(self.kit, "Dana"), "w", encoding="utf-8") as f:
+            json.dump(dict(s, personality="Written by the AI.", written_by="ai"), f)
+        self.assertEqual(lp.load_mine(self.kit, "Dana")["personality"], "Mine, all mine.")
+        # a squad backup restoring a sheet the player wrote keeps it marked as theirs, and copies it
+        lp.save_sheet(self.kit, dict(s, name="Eli", personality="Restored.", written_by="player"))
+        self.assertEqual(lp.load_mine(self.kit, "Eli")["personality"], "Restored.")
 
 
 if __name__ == "__main__":
