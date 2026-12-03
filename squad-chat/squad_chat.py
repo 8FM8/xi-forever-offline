@@ -404,9 +404,32 @@ def load_profiles() -> dict[str, dict]:
     return found
 
 
-def save_profile(profile: dict) -> None:
+# (2026-12-02, Hasuko: personalities she wrote were overwritten) what squad chat itself keeps up to date on a sheet; the
+# rest (backstory, personality, voice ...) is the player's or the AI's writing and is never replaced by an older copy
+FACT_KEYS = ("name", "slug", "race", "race_id", "sex", "pronouns", "job", "level", "nation")
+
+
+def save_profile(profile: dict, replace: bool = False) -> None:
+    """Writes a sheet. Unless replace (a sheet the AI has just written, asked for), a sheet changed on disk since it was
+    read here (the launcher's Personality page, a squad backup restore) keeps what is on disk: only the facts above
+    (job, level, race...) are brought up to date, so an older copy held here never overwrites the player's writing."""
     MATES.mkdir(parents=True, exist_ok=True)
     path = profile_path(profile["name"])
+    if not replace and path.exists():
+        try:
+            if path.stat().st_mtime > float(profile.get("_mtime", 0) or 0):
+                disk = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(disk, dict) and str(disk.get("name", "")).strip() == profile["name"]:
+                    for key in FACT_KEYS:
+                        if key in profile:
+                            disk[key] = profile[key]
+                    for key, value in profile.items():
+                        disk.setdefault(key, value)
+                    profile.clear()
+                    profile.update(disk)
+                    log(f"kept the sheet on disk for {profile['name']} (changed outside squad chat); updated its facts only")
+        except (OSError, ValueError) as exc:
+            log(f"could not compare {path.name} with the copy held here: {exc}")
     if path.exists():
         try:
             path.with_suffix(".json.bak").write_bytes(path.read_bytes())
@@ -1596,6 +1619,17 @@ def generate_profile(name: str, race_value, job: str, level, nation: str, force:
         return None
     if name in PROFILES and not force:
         return PROFILES[name]
+    if not force and profile_path(name).exists():
+        # (2026-12-02) a sheet saved in the launcher after squad chat started: use it, never write over it
+        try:
+            data = json.loads(profile_path(name).read_text(encoding="utf-8"))
+            if isinstance(data, dict) and str(data.get("name", "")).strip() == name:
+                data["_mtime"] = profile_path(name).stat().st_mtime
+                PROFILES[name] = data
+                log(f"found the sheet on disk for {name}; not writing a new one")
+                return data
+        except (OSError, ValueError) as exc:
+            log(f"could not read the sheet on disk for {name}: {exc}")
 
     race, sex, pronouns = race_info(race_value)
     others = [
@@ -1682,7 +1716,8 @@ backstory (string with \\n\\n between paragraphs), personality, voice, quirk, go
     if len(profile["backstory"]) < 120:
         log(f"backstory generation for {name} returned too little text")
         return None
-    save_profile(profile)
+    profile["written_by"] = "ai"
+    save_profile(profile, replace=True)
     PROFILES[name] = profile
     write_out("NOTE", "", f"Backstory ready for {name}. Open squad-chat/mates/{slug(name)}.json to read or edit it.")
     log(f"generated profile for {name} ({base} {job} {level_int})")
@@ -1742,6 +1777,7 @@ def handle_roster(name: str, race_value, job: str, level, nation: str) -> None:
 
 
 def handle_update(name: str, field: str, value: str) -> None:
+    reload_if_changed(name)              # (2026-12-02) the launcher may have edited the sheet since it was read here
     profile = PROFILES.get(name)
     if not profile:
         log(f"update for unknown mate {name}")
@@ -1794,6 +1830,7 @@ def handle_rename(old: str, new: str) -> None:
     new = clean_line(new)
     if not old or not new or old == new:
         return
+    reload_if_changed(old)               # (2026-12-02) take the sheet as it is on disk now
     profile = PROFILES.pop(old, None)
     if profile is None:
         log(f"rename for unknown mate {old}")
