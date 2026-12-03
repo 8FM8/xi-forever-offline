@@ -839,10 +839,17 @@ def install_own_addons(kit, ashita_dir):
             shutil.copytree(src, os.path.join(addons, name), dirs_exist_ok=True,
                             ignore=shutil.ignore_patterns("*.before-*", "*.bak"),
                             copy_function=_copy_changed if name == VENTURE_ADDON else shutil.copy2)
-    src = os.path.join(kit, "crystalboy")
+    # (2026-12-02) Sunie's Crystalboy Lua (a Game Boy in pure Lua, no libretro core) is the Crystal Boy now: it installs
+    # as addons\crystalboy, so the start scripts, the claims files and the server's rewards stay the same. Its games
+    # come from crystalboy-games into addons\crystalboy\roms (it only plays the packaged ones). The libretro addon in
+    # <kit>\crystalboy is the fallback when crystalboy-lua is missing.
+    lua = os.path.join(kit, "crystalboy-lua")
+    src = lua if os.path.isfile(os.path.join(lua, "crystalboy.lua")) else os.path.join(kit, "crystalboy")
     if os.path.isdir(src):
         shutil.copytree(src, os.path.join(addons, "crystalboy"), dirs_exist_ok=True,
-                        ignore=shutil.ignore_patterns("*.before-*", "*.bak"))
+                        ignore=shutil.ignore_patterns("*.before-*", "*.bak", "* (orig).lua", "jitlog.txt"))
+        if src == lua:
+            install_free_games(kit, os.path.join(addons, "crystalboy"))
         cfg = os.path.join(ashita_dir, "config", "addons", "crystalboy")
         for folder in ("roms", "system", "saves", "states", "claims", "snaps"):
             os.makedirs(os.path.join(cfg, folder), exist_ok=True)

@@ -223,7 +223,7 @@ class Item:
 # were selling a lot on the ah, we need to fix that")
 NPC_PRICE_FILE = "ah_npc_prices.json"         # dev/ah/make_npc_prices.py: the lowest NPC shop price per item
 FAMOUS_PRICE_FILE = "ah_famous_prices.json"   # famous era items Horizon's market has no price for (edit freely)
-PRICE_RULES = "npc2"                          # part of the price stamp: a change restocks at the new prices
+PRICE_RULES = "npc2+dyna10k"                  # part of the price stamp: a change restocks at the new prices (dyna10k: the 10,000 pieces, ah_famous_prices.json)
 
 
 def load_id_prices(name, here=HERE):
