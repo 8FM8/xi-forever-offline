@@ -35,6 +35,7 @@ package.preload['modules/custom/lua/bots_craft_data'] = function()
             { 8, 8, 4096, { 4370, 4509 }, 4374, 1, 'Fancy Mushroom' },   -- needs a crafted part
             { 8, 11, 4096, { 4375 }, 4376, 1, 'Hard Bread' },
             { 2, 2, 4096, { 640, 640 }, 649, 1, 'Copper Ingot' },
+            { 2, 3, 4096, { 14242 }, 12832, 1, 'Bronze Subligar' },      -- (a smith refines rusty gear)
         },
         items = {
             [4096] = { 300, 3600, 12, 1 }, [4097] = { 200, 2400, 12, 1 }, [4364] = { 40, 480, 12, 1 }, [4509] = { 10, 120, 12, 1 },
@@ -42,6 +43,7 @@ package.preload['modules/custom/lua/bots_craft_data'] = function()
             [4374] = { 2000, 0, 1, 1 }, [4375] = { 20, 240, 12, 1 }, [4376] = { 300, 3600, 12, 1 }, [640] = { 100, 1200, 12, 1 },
             [649] = { 800, 9600, 12, 1 }, [12345] = { 5000, 0, 1, 1 }, [770] = { 1500, 0, 1, 1 },
             [4098] = { 100, 1000, 12, 1 }, [9001] = { 30, 360, 12, 1 },   -- a crystal no recipe here uses, a cheap stackable
+            [14242] = { 150, 0, 1, 1 }, [12832] = { 300, 0, 1, 1 },
             [9002] = { 30, 0, 1, 1 }, [9003] = { 500, 0, 1, 1 },           -- junk gear (30 gil), armor a shop pays 600 for
             [17391] = { 100, 0, 1, 1 }, [17396] = { 4, 48, 12, 1 },        -- fishing rod, bait
         },
@@ -142,7 +144,7 @@ function BotPlayerOnline() return true end
 function BotIsBot(id) return bots[id] ~= nil end
 function BotIsOnline(id) return bots[id] ~= nil end
 -- (2026-12-03) shop prices (the item table's base price): set ones, else an eighth of the fair price; 9004 has no fair price
-local SHOP = { [9002] = 40, [9003] = 600, [9004] = 25, [17391] = 18, [4096] = 15, [4097] = 15, [4098] = 15, [9001] = 5, [640] = 5, [1126] = 0 }
+local SHOP = { [9002] = 40, [9003] = 600, [9004] = 25, [17391] = 18, [4096] = 15, [4097] = 15, [4098] = 15, [9001] = 5, [640] = 5, [1126] = 0, [14242] = 15, [9200] = 0, [4700] = 20 }
 function GetReadOnlyItem(id)
     local d = require('modules/custom/lua/bots_craft_data').items[id]
     local base = SHOP[id] or (d and math.floor(d[1] / 8)) or 0
@@ -454,6 +456,44 @@ check('... still at most 4 shop sales a step', maxStep <= 4, maxStep)
 local junkListed = false
 for _, l in ipairs(ah) do if l.seller == fully.id then junkListed = true end end
 check('... and none of that junk on the auction house', not junkListed)
+
+-- 3d. what it has no use for, by craft or by job (2026-12-03): rusty gear only a smith keeps (two syntheses' worth),
+-- part stacks wait only while there is room, worthless things go when room is short, scrolls of its own job's spells
+-- are learned (a stand-in for bots_party.lua's P.scrollUse, checked in test_scrolls.lua)
+local function plan(bot)
+    local a, s, _, l = C.sellPlan(bot)
+    local out = { ah = {}, shop = {}, toss = {}, learn = {} }
+    for _, r in ipairs(a) do out.ah[r.id] = (out.ah[r.id] or 0) + r.qty end
+    for _, r in ipairs(s) do local k = r.toss and 'toss' or 'shop'; out[k][r.id] = (out[k][r.id] or 0) + r.qty end
+    for _, r in ipairs(l or {}) do out.learn[r.id] = (out.learn[r.id] or 0) + r.qty end
+    return out
+end
+local smith, cook2 = newBot('Smithy'), newBot('Cooky')
+smith.vars['[Bot]Craft'] = 2; cook2.vars['[Bot]Craft'] = 8
+smith.inv = { [14242] = 5 }; cook2.inv = { [14242] = 5 }
+local ps, pc = plan(smith), plan(cook2)
+check('rusty subligars: a smith (it refines them) keeps two syntheses\' worth, sells the other 3', (ps.ah[14242] or 0) + (ps.shop[14242] or 0) == 3, (ps.ah[14242] or 0) + (ps.shop[14242] or 0))
+check('... a cook has no use for them: all 5 go', (pc.ah[14242] or 0) + (pc.shop[14242] or 0) == 5, (pc.ah[14242] or 0) + (pc.shop[14242] or 0))
+cook2.inv = { [640] = 6, [9001] = 7, [9200] = 1 }
+local pr = plan(cook2)
+check('a roomy bag: part stacks wait to fill up, worthless things are kept', not pr.ah[640] and not pr.shop[640] and not pr.shop[9001] and not pr.toss[9200])
+for _, id in ipairs({ 1126, 1127, 2955, 2956, 2957, 1551, 1552, 1131, 1177, 1130 }) do cook2.inv[id] = 1 end -- (seals and orbs: kept)
+check('(20 free places or fewer)', cook2:getFreeSlotsCount() <= 20, cook2:getFreeSlotsCount())
+pr = plan(cook2)
+check('... then a part stack worth it goes to the auction house as singles, a cheap one to a shop', pr.ah[640] == 6 and pr.shop[9001] == 7, tostring(pr.ah[640]) .. ' / ' .. tostring(pr.shop[9001]))
+check('... and a thing worth nothing anywhere is thrown away', pr.toss[9200] == 1)
+check('... never seals or orbs', not pr.shop[1126] and not pr.toss[1126] and not pr.ah[1126])
+local SCROLL_USE = { [4609] = 'learn', [4610] = 'later' }
+xi.bots.scrollUse = function(_, id) return SCROLL_USE[id] end
+local learnedNow = {}
+xi.bots.learnScroll = function(b, id) if SCROLL_USE[id] == 'learn' and b:delItem(id, 1) then learnedNow[#learnedNow + 1] = id; return true end return false end
+cook2.inv = { [4609] = 1, [4610] = 1, [4700] = 1 }
+pr = plan(cook2)
+check('scrolls: its own job\'s spell is learned, one a few levels ahead kept, another job\'s sold',
+    pr.learn[4609] == 1 and not pr.shop[4610] and not pr.ah[4610] and not pr.learn[4610] and ((pr.shop[4700] or 0) + (pr.ah[4700] or 0)) == 1)
+commands.bots.onTrigger(me, 'market', 'Cooky'); advance(120 * 1000)
+check('at the market it learns the spell (the scroll is used up), keeps the later one', learnedNow[1] == 4609 and (cook2.inv[4609] or 0) == 0 and cook2.inv[4610] == 1)
+xi.bots.scrollUse, xi.bots.learnScroll = nil, nil
 
 -- 4. HELM: a level 5 logger goes to East Ronfaure (101)
 for i = 1, 4 do
