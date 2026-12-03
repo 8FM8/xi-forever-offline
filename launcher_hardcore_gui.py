@@ -301,10 +301,8 @@ class HardcoreMenu(tk.Toplevel):
             return
         w.button(row, "PLAY HARDCORE" if c["mode"] in hc.HARDCORE else "PLAY RANDOMIZED", lambda m=c["mode"]: self.play(m),
                  primary=True, small=True).pack(side="right", padx=8)
-        if c["mode"] == 4:
-            on = bool(c.get("random_squad"))
-            w.button(row, "Random squad: ON" if on else "Random squad: OFF",
-                     lambda cid=c["charid"], n=c["name"], v=not on: self.random_squad(cid, n, v), small=True).pack(side="right")
+        # (2026-12-02, the user: "always on for randomized characters, shouldn't give the randomized character an option")
+        # no Random squad ON / OFF button any more: a Randomized character's squad is always random
         if c["mode"] in hc.HARDCORE:
             lower = "a regular character" if c["mode"] == 1 else "Iron"
             w.button(row, f"Step down to {lower}", lambda cid=c["charid"], n=c["name"], m=c["mode"]: self.step_down(cid, n, m),

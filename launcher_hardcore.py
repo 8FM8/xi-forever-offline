@@ -348,7 +348,7 @@ def characters(conn, bot_base=21000000, now=None):
             out.append({"charid": charid, "name": entry["name"], "mode": mode, "job": JOB_NAMES[mjob - 1] if 1 <= mjob <= len(JOB_NAMES) else "",
                         "level": level, "start": v.get("[HC]Start", 0), "dead": dead, "deaths": v.get("[HC]Deaths", 0),
                         "resets": v.get("[HC]Resets", 0), "milestones": milestones, "online": online,
-                        "random_squad": bool(v.get("[HC]RSquad", 0)),
+                        "random_squad": mode == 4,      # (2026-12-02) always, for a Randomized character
                         "perma": mode == 3 or (mode == 4 and bool(v.get("[HC]Perma", 0))),
                         "left": max(0, LOCK_DAYS * 86400 - (now - dead))
                         if ((mode == 3 or (mode == 4 and v.get("[HC]Perma", 0))) and dead) else None})

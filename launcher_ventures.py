@@ -252,7 +252,12 @@ def build_roster(conn):
                 rs = dict(A._all(cur, "SELECT varname, value FROM char_vars WHERE charid = ? AND varname LIKE ?", (charid, "[HC]RS%")))
             except Exception:
                 rs = {}
-            random_squad = int(rs.get("[HC]RSquad", 0) or 0) == 1
+            # (2026-12-02, the user) every Randomized character has the random squad ([HC]RSquad no longer read)
+            try:
+                mode = A._one(cur, "SELECT value FROM char_vars WHERE charid = ? AND varname = ?", (charid, "[HC]Mode"))
+            except Exception:
+                mode = None
+            random_squad = bool(mode) and int(mode[0] or 0) == 4
             if A._has(cur, "squad_mate"):
                 for mid, slot, mname, race, face, mjob, sjob in A._all(
                         cur, "SELECT id, slot, name, race, face, mjob, sjob FROM squad_mate WHERE charid = ? ORDER BY slot", (charid,)):

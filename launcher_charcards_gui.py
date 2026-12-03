@@ -490,7 +490,9 @@ class CardScreen(tk.Toplevel):
     def step_perma(self):
         def chose(v):
             self.choice["perma"] = v
-            self.go("squad")
+            # (2026-12-02, the user) a Randomized character always has a random squad: no squad question any more
+            self.choice["rsquad"] = True
+            self.go_window()
         self.step("PERMADEATH?", "A Randomized character can fall for good, like Silver: one knock out and it's gone.",
                   PERMA_CHOICES, chose)
 

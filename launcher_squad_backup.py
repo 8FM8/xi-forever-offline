@@ -25,7 +25,11 @@ import launcher_squad as sq
 FORMAT = "xifo-squad-backup"
 VERSION = 1
 SUFFIX = ".xisquad"
-MATE_VAR = re.compile(r"^(SQUAD_[A-Z]+_)(\d+)((?:_\d+)?)$")   # SQUAD_RS_12_3, SQUAD_LOOK_12, SQUAD_WS_12_5 ...
+# SQUAD_RS_12_3, SQUAD_LOOK_12, SQUAD_WS_12_5 ... and (2026-12-02, Hasuko: a restored squad on a Randomized character
+# rolled new level 1 jobs) the random squad's rolls, [HC]RSJobs<mate id>, RSFirst, RSLook, RSGrants, RSPrev, the same
+# list a co-op passport carries (launcher_passport.MATE_VAR)
+MATE_VAR = re.compile(r"^(SQUAD_[A-Z]+_|\[HC\]RS(?:Jobs|First|Look|Grants|Prev))(\d+)((?:_\d+)?)$")
+MATE_VAR_LIKE = "(varname LIKE 'SQUAD%' OR varname LIKE '[HC]RS%')"
 
 
 def _mate_match(var):
@@ -63,7 +67,7 @@ def backup(conn, kit, charid, greeting_user=None):
         ids = {int(r[squad["squad_mate"]["cols"].index("id")]) for r in squad["squad_mate"]["rows"]}
         names = [r[squad["squad_mate"]["cols"].index("name")] for r in squad["squad_mate"]["rows"]]
         variables = []
-        for var, value in _rows(cur, "SELECT varname, value FROM char_vars WHERE charid = ? AND varname LIKE 'SQUAD%'", (charid,)):
+        for var, value in _rows(cur, "SELECT varname, value FROM char_vars WHERE charid = ? AND " + MATE_VAR_LIKE, (charid,)):
             m = _mate_match(var)
             if m and int(m.group(2)) in ids:
                 variables.append([str(var), int(value)])
@@ -140,7 +144,7 @@ def restore(conn, kit, charid, data, greeting_user=None):
         except Exception:
             pass
         old_ids = [int(r[0]) for r in _rows(cur, "SELECT id FROM squad_mate WHERE charid = ?", (charid,))]
-        for var, in _rows(cur, "SELECT varname FROM char_vars WHERE charid = ? AND varname LIKE 'SQUAD%'", (charid,)):
+        for var, in _rows(cur, "SELECT varname FROM char_vars WHERE charid = ? AND " + MATE_VAR_LIKE, (charid,)):
             m = _mate_match(var)
             if m and int(m.group(2)) in old_ids:
                 cur.execute("DELETE FROM char_vars WHERE charid = ? AND varname = ?", (charid, var))

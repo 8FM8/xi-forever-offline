@@ -362,9 +362,10 @@ def random_look(conn, charid, mate_id):
     with the random squad on ([HC]Mode 4, [HC]RSquad 1) calls each mate with the look Fate rolled for it
     ([HC]RSLook<id> = race * 1000 + face * 10 + size, hardcore.lua), not the squad_mate row. Returns (race, face), or
     None when the mate uses its own look (random squad off, or not rolled yet)."""
-    rows = dict(_all(conn, "SELECT varname, value FROM char_vars WHERE charid = ? AND varname IN (?, ?, ?)",
-                     (charid, "[HC]Mode", "[HC]RSquad", f"[HC]RSLook{int(mate_id)}")))
-    if int(rows.get("[HC]Mode", 0) or 0) != 4 or int(rows.get("[HC]RSquad", 0) or 0) != 1:
+    # (2026-12-02, the user) a Randomized character always has the random squad: [HC]RSquad is no longer read
+    rows = dict(_all(conn, "SELECT varname, value FROM char_vars WHERE charid = ? AND varname IN (?, ?)",
+                     (charid, "[HC]Mode", f"[HC]RSLook{int(mate_id)}")))
+    if int(rows.get("[HC]Mode", 0) or 0) != 4:
         return None
     look = int(rows.get(f"[HC]RSLook{int(mate_id)}", 0) or 0)
     race, face = look // 1000, (look // 10) % 100
@@ -377,9 +378,9 @@ def random_jobs(conn, charid, mate_id):
     """(2026-11-28, Hasuko, Billy: hard to tell which jobs a randomized mate got) the jobs Fate rolled for a mate of a
     Randomized character with the random squad on ([HC]RSJobs<id>, a bit per job, hardcore.lua). Returns the job
     numbers (1 = WAR), or None when the random squad is off or the mate has not been rolled yet."""
-    rows = dict(_all(conn, "SELECT varname, value FROM char_vars WHERE charid = ? AND varname IN (?, ?, ?)",
-                     (charid, "[HC]Mode", "[HC]RSquad", f"[HC]RSJobs{int(mate_id)}")))
-    if int(rows.get("[HC]Mode", 0) or 0) != 4 or int(rows.get("[HC]RSquad", 0) or 0) != 1:
+    rows = dict(_all(conn, "SELECT varname, value FROM char_vars WHERE charid = ? AND varname IN (?, ?)",
+                     (charid, "[HC]Mode", f"[HC]RSJobs{int(mate_id)}")))
+    if int(rows.get("[HC]Mode", 0) or 0) != 4:
         return None
     mask = int(rows.get(f"[HC]RSJobs{int(mate_id)}", 0) or 0)
     jobs = [j for j in range(1, len(JOBS) + 1) if mask & (1 << j)]
