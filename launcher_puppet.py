@@ -24,6 +24,7 @@ import re
 import launcher_squad as sq
 
 JOB = 18        # Puppetmaster
+PART_ITEM = 0x2000      # a frame's or head's item id is this plus its id (8224 Harlequin Frame, 8193 Harlequin Head)
 ELEMENTS = ["fire", "ice", "wind", "earth", "thunder", "water", "light", "dark"]
 ELEMENT_LABELS = [e.title() for e in ELEMENTS]
 SLOTS = 12

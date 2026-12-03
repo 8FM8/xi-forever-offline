@@ -8,6 +8,10 @@ fighting; the Squads menu in the game (Profile > Automaton) shows the same setup
     page = launcher_puppet_gui.add_page(pages, squad_tab, theme, rates)     # beside Gear
     page.show()                                                            # when a mate is picked, or changed
 
+The pictures are the Gear page's (launcher_icons: fetched once by item id, then kept in assets\\item-icons): an
+attachment by the item you trade (2238 Strobe ...), a frame or a head by its own id (8224.., 8193..). Until a picture
+is there, or without one, an attachment shows a square in its element's colour.
+
 squad_tab gives: conn, charid(), mate, cfg, say(text), guard(fn), icon_loader, require_unlock, all_gear_var.
 theme: the launcher's colours and fonts (BG, PANEL, PANEL2, FG, DIM, BORDER, GOLD, ACCENT, UI_FONT, MONO_FONT).
 rates: a function that gives the launcher's rates (for "later expansions").
@@ -52,6 +56,12 @@ class AutomatonPage(tk.Frame):
         tk.Label(f, text=label, bg=T["BG"], fg=T["FG"], width=11, anchor="w").pack(side="left")
         return f
 
+    def icon_canvas(self, parent):
+        """A small tile for an item's picture, as on the Gear page."""
+        T = self.T
+        return tk.Canvas(parent, width=ICON, height=ICON, bg=T["PANEL2"], highlightthickness=1,
+                         highlightbackground=T["BORDER"], bd=0)
+
     def button(self, parent, text, command, main=False, padx=8):
         T = self.T
         return tk.Button(parent, text=text, command=command, bg=T["ACCENT"] if main else T["PANEL"],
@@ -78,11 +88,15 @@ class AutomatonPage(tk.Frame):
                        selectcolor=T["PANEL"], activebackground=BG, activeforeground=FG).pack(side="left", padx=(14, 0))
 
         f = self.row(body, "Frame")
-        self.frame_box = ttk.Combobox(f, state="readonly", width=24)
+        self.frame_icon = self.icon_canvas(f)
+        self.frame_icon.pack(side="left", padx=(0, 6))
+        self.frame_box = ttk.Combobox(f, state="readonly", width=22)
         self.frame_box.pack(side="left")
         self.frame_box.bind("<<ComboboxSelected>>", lambda e: self.pick_part("frame"))
         tk.Label(f, text="Head", bg=BG, fg=FG).pack(side="left", padx=(14, 8))
-        self.head_box = ttk.Combobox(f, state="readonly", width=24)
+        self.head_icon = self.icon_canvas(f)
+        self.head_icon.pack(side="left", padx=(0, 6))
+        self.head_box = ttk.Combobox(f, state="readonly", width=22)
         self.head_box.pack(side="left")
         self.head_box.bind("<<ComboboxSelected>>", lambda e: self.pick_part("head"))
 
@@ -108,8 +122,7 @@ class AutomatonPage(tk.Frame):
         for i in range(pp.SLOTS):
             cell = tk.Frame(grid, bg=BG)
             cell.grid(row=i // 2, column=i % 2, sticky="w", padx=(0, 14), pady=0)
-            icon = tk.Canvas(cell, width=ICON, height=ICON, bg=T["PANEL2"], highlightthickness=1,
-                             highlightbackground=T["BORDER"], bd=0)
+            icon = self.icon_canvas(cell)
             icon.pack(side="left", padx=(0, 6))
             name = tk.Label(cell, text="-", bg=BG, fg=DIM, width=20, anchor="w", pady=3)
             name.pack(side="left")
@@ -200,6 +213,8 @@ class AutomatonPage(tk.Frame):
         for box, order, current in ((self.frame_box, pp.FRAME_ORDER, rec["frame"]), (self.head_box, pp.HEAD_ORDER, rec["head"])):
             box.configure(values=[pp.pretty(n) + ("" if pp.part_allowed(n, ctx, R) else f" (level {R['part_level']})") for n in order])
             box.current(order.index(current))
+        self.icon_into(self.frame_icon, pp.PART_ITEM + pp.FRAMES[rec["frame"]][0])
+        self.icon_into(self.head_icon, pp.PART_ITEM + pp.HEADS[rec["head"]][0])
 
         have, room = pp.used(rec["attach"]), pp.capacity(rec["frame"], rec["head"])
         for e, bar in enumerate(self.bars):
@@ -249,34 +264,42 @@ class AutomatonPage(tk.Frame):
         if self.picker is not None:
             self.picker.refresh()
 
-    def _show_icon(self, index):
-        cell = self.cells[index]
-        canvas, item_id = cell["icon"], cell["item"]
+    def icon_into(self, canvas, item_id, element=0):
+        """Draws an item's picture on a tile, now or when it has been fetched. element (1..8): the square shown until
+        then for an attachment. item_id 0 empties the tile."""
+        canvas.wanted = item_id
         try:
             canvas.delete("all")
         except Exception:
             return
-        loader = getattr(self.tab, "icon_loader", None)
         if not item_id:
             return
-        element, _cost = pp.attach_element(item_id)
-        canvas.create_rectangle(5, 5, ICON - 3, ICON - 3, fill=EL_FILL[element - 1], width=0)      # (until the picture is there)
+        if element:
+            canvas.create_rectangle(5, 5, ICON - 3, ICON - 3, fill=EL_FILL[element - 1], width=0)
+        loader = getattr(self.tab, "icon_loader", None)
         if loader is None:
             return
-        trade = pp.ATTACH[item_id][2]           # the icon is the item you trade (the launcher's pictures go by item id)
-        picture = loader.get(trade, lambda p, n=index, i=item_id: self._paint_icon(n, i, p))
-        if picture is not None:
-            self._paint_icon(index, item_id, picture)
 
-    def _paint_icon(self, index, item_id, picture):
+        def paint(picture, tile=canvas, wanted=item_id):
+            if picture is None or getattr(tile, "wanted", None) != wanted:
+                return                              # (no picture, or the tile shows something else by now)
+            try:
+                tile.delete("all")
+                tile.create_image(ICON // 2 + 1, ICON // 2 + 1, image=picture)
+            except Exception:
+                pass
+        picture = loader.get(item_id, paint)
+        if picture is not None:
+            paint(picture)
+
+    def _show_icon(self, index):
         cell = self.cells[index]
-        if cell["item"] != item_id or picture is None:
+        item_id = cell["item"]
+        if not item_id:
+            self.icon_into(cell["icon"], 0)
             return
-        try:
-            cell["icon"].delete("all")
-            cell["icon"].create_image(ICON // 2 + 1, ICON // 2 + 1, image=picture)
-        except Exception:
-            pass
+        element, _cost = pp.attach_element(item_id)
+        self.icon_into(cell["icon"], pp.ATTACH[item_id][2], element)     # (the picture of the item you trade)
 
     # ----- changes -----
     def change(self, verb, value=None):
@@ -379,6 +402,12 @@ class PartPicker(tk.Toplevel):
         tk.Checkbutton(self, text="Show the ones your squad has not been given yet", variable=self.show_locked,
                        command=self.refresh, bg=BG, fg=FG, selectcolor=T["PANEL"], activebackground=BG,
                        activeforeground=FG).pack(anchor="w", padx=10)
+        preview = tk.Frame(self, bg=BG)
+        preview.pack(fill="x", padx=10, pady=(6, 0))
+        self.preview_icon = page.icon_canvas(preview)
+        self.preview_icon.pack(side="left")
+        self.preview_name = tk.Label(preview, text="Pick an attachment to see its picture.", bg=BG, fg=DIM, anchor="w")
+        self.preview_name.pack(side="left", padx=8)
         # (a fixed height: the list below must not move under the mouse when these words change)
         self.info = tk.Label(self, text="", bg=BG, fg=FG, wraplength=520, justify="left", anchor="nw", height=3)
         self.info.pack(fill="x", padx=10, pady=(4, 0))
@@ -432,7 +461,12 @@ class PartPicker(tk.Toplevel):
         if row is None:
             self.info.configure(text=words or "Pick an attachment. A double click attaches it (or takes it off).")
             self.act_btn.configure(text="Attach")
+            self.preview_name.configure(text="Pick an attachment to see its picture.", fg=self.T["DIM"])
+            self.page.icon_into(self.preview_icon, 0)
             return
+        item_id, name, element, cost, _state = row
+        self.preview_name.configure(text=f"{name}   ({pp.ELEMENT_LABELS[element - 1]} {cost})", fg=self.T["FG"])
+        self.page.icon_into(self.preview_icon, pp.ATTACH[item_id][2], element)
         who = self.page.tab.mate["name"] if self.page.tab.mate else "her"
         self.info.configure(text=words or pp.why_text(self.page.rec, row, who))
         self.act_btn.configure(text="Take off" if row[4] == "on" else "Attach")
