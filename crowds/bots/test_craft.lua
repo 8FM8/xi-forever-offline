@@ -42,6 +42,8 @@ package.preload['modules/custom/lua/bots_craft_data'] = function()
             [4374] = { 2000, 0, 1, 1 }, [4375] = { 20, 240, 12, 1 }, [4376] = { 300, 3600, 12, 1 }, [640] = { 100, 1200, 12, 1 },
             [649] = { 800, 9600, 12, 1 }, [12345] = { 5000, 0, 1, 1 }, [770] = { 1500, 0, 1, 1 },
             [4098] = { 100, 1000, 12, 1 }, [9001] = { 30, 360, 12, 1 },   -- a crystal no recipe here uses, a cheap stackable
+            [9002] = { 30, 0, 1, 1 }, [9003] = { 500, 0, 1, 1 },           -- junk gear (30 gil), armor a shop pays 600 for
+            [17391] = { 100, 0, 1, 1 }, [17396] = { 4, 48, 12, 1 },        -- fishing rod, bait
         },
         fishing = { [232] = { { 4401, 1, 1000 }, { 4472, 5, 400 }, { 4480, 60, 100 } } },
         made = { [4370] = true, [4371] = true, [4373] = true, [4374] = true, [4376] = true, [649] = true },
@@ -103,7 +105,8 @@ function E:getCharVar(k) return self.vars[k] or 0 end
 function E:setCharVar(k, v) self.vars[k] = v end
 function E:timer(ms, fn) table.insert(timers, { at = NOW + ms, e = self, fn = fn }) end
 function E:getGil() return self.gil end
-function E:addGil(n) self.gil = self.gil + n end
+local gilLog = {} -- (2026-12-03) every gil a bag gets: { bot id, amount }
+function E:addGil(n) self.gil = self.gil + n; gilLog[#gilLog + 1] = { self.id, n } end
 function E:delGil(n) assert(self.gil >= n, 'gil below 0'); self.gil = self.gil - n end
 function E:addItem(id, n) self.inv[id] = (self.inv[id] or 0) + (n or 1); return true end
 function E:getFreeSlotsCount() local n = 0 for _, q in pairs(self.inv) do if q > 0 then n = n + 1 end end return 30 - n end
@@ -114,7 +117,13 @@ function E:setSkillRank(skill, r) self.ranks[skill] = r end
 function E:getAnimation() return 0 end
 function E:setAnimation(a) self.anim = a end
 function E:setSkillLevel(sk, v) self.skills[sk] = v end
-function E:delItem(id, n) self.inv[id] = math.max(0, (self.inv[id] or 0) - (n or 1)) end
+local delLog = {} -- (2026-12-03) every item taken out of a bag: { bot id, time, item, amount }
+function E:delItem(id, n)
+    assert((self.inv[id] or 0) >= (n or 1), 'delItem: not that many')
+    self.inv[id] = math.max(0, (self.inv[id] or 0) - (n or 1))
+    delLog[#delLog + 1] = { self.id, NOW, id, n or 1 }
+    return true
+end
 function E:setPos(x, y, z, r, zid)
     self.x, self.z = x, z
     if zid and zid ~= self.zone then self.zone = zid; self.zoned = (self.zoned or 0) + 1; self.visits = self.visits or {}; self.visits[zid] = true; if BotIsBot(self.id) then xi.bots.onZoneIn(self) end end
@@ -132,15 +141,28 @@ local function count(name, pred) local n = 0 for _, c in ipairs(calls) do if c[1
 function BotPlayerOnline() return true end
 function BotIsBot(id) return bots[id] ~= nil end
 function BotIsOnline(id) return bots[id] ~= nil end
+-- (2026-12-03) shop prices (the item table's base price): set ones, else an eighth of the fair price; 9004 has no fair price
+local SHOP = { [9002] = 40, [9003] = 600, [9004] = 25, [17391] = 18, [4096] = 15, [4097] = 15, [4098] = 15, [9001] = 5, [640] = 5, [1126] = 0 }
+function GetReadOnlyItem(id)
+    local d = require('modules/custom/lua/bots_craft_data').items[id]
+    local base = SHOP[id] or (d and math.floor(d[1] / 8)) or 0
+    return { getBasePrice = function() return base end }
+end
+for i = 9100, 9127 do SHOP[i] = 10 end -- 28 kinds of junk with no known auction price
 function BotList() local t = {} for id in pairs(bots) do local e = ents[id]; t[id] = { name = e.name, online = true, zone = e.zone } end return t end
 local STACK = 12
+local function stackOf(item) -- (2026-12-03) the item's real stack size (1 for gear, rods...), 12 when the test data does not say
+    local d = require('modules/custom/lua/bots_craft_data').items[item]
+    return d and d[3] or STACK
+end
 function BotInventory(id)
     local e, t, slot = ents[id], {}, 0
     for item, q in pairs(e.inv) do
+        local size = stackOf(item)
         while q > 0 do
             slot = slot + 1
-            local n = math.min(q, STACK)
-            t[#t + 1] = { slot = slot, id = item, qty = n, stack = STACK, ah = true }
+            local n = math.min(q, size)
+            t[#t + 1] = { slot = slot, id = item, qty = n, stack = size, ah = true }
             q = q - n
         end
     end
@@ -310,7 +332,8 @@ local spentOk = true
 for _, c in ipairs(calls) do if c[1] == 'BotAucBuy' and c[5] > 30000 * 0.3 + 1 then spentOk = false end end
 check('it never spends more than 30% of its gil on one buy', spentOk)
 
--- 3b. stacks (2026-12-01): crystals kept (sold only at 3 or 4 stacks), its craft's materials kept for crafting, the rest sold
+-- 3b. stacks (2026-12-01, rules of 2026-12-03): crystals its craft uses: 2 or 3 stacks kept, other crystals: 1 stack;
+-- its craft's materials kept for crafting; the rest sold (whole stacks; a cheap part stack waits to fill up)
 local C = require('modules/custom/lua/bots_craft')
 local function listed(bot, item)
     local n, rows = 0, 0
@@ -319,43 +342,57 @@ local function listed(bot, item)
 end
 local stacky = newBot('Stacky')
 stacky.vars['[Bot]Style'] = 2; stacky.vars['[Bot]Craft'] = 8; stacky.vars['[Bot]Thrift'] = 2 -- a cook at cooking 0
-stacky.inv = { [4096] = 24, [4098] = 24 }
-check('crystals: 2 stacks are never put up (its own craft\'s or not)', listed(stacky, 4096) == 0 and listed(stacky, 4098) == 0)
-stacky.inv = { [4096] = 48, [4098] = 48 }
-check('crystals: with 4 stacks it may sell whole stacks', listed(stacky, 4096) > 0 and listed(stacky, 4098) > 0)
+stacky.inv = { [4096] = 24, [4098] = 12 }
+check('crystals: 2 stacks of its craft\'s crystal and 1 of another are never put up', listed(stacky, 4096) == 0 and listed(stacky, 4098) == 0)
+stacky.inv = { [4096] = 48, [4098] = 24 }
+check('crystals: above that it may sell whole stacks', listed(stacky, 4096) > 0 and listed(stacky, 4098) > 0)
 stacky.inv = { [4096] = 53 }
-local _, partRows = listed(stacky, 4096)
-check('crystals: never a loose part of a stack', select(1, listed(stacky, 4096)) == 48 and partRows == 4, partRows)
-local keptOk, sold3, sold4 = true, 0, 0
+local wholeOnly = true
+for _, r in ipairs(C.sellables(stacky)) do if r.id == 4096 and r.qty ~= 12 then wholeOnly = false end end
+local upCrys = select(1, listed(stacky, 4096))
+check('crystals: only whole stacks, and never into its reserve', wholeOnly and upCrys >= 12 and 53 - upCrys >= 24, upCrys)
+local keptOk, sold3, sold4, keptOther = true, 0, 0, true
+local usedBy = { [4096] = { [2] = true, [8] = true }, [4097] = { [8] = true }, [4098] = {} } -- (the test's recipes)
 for i = 1, 40 do
     local b = newBot('Crys' .. i); b.vars['[Bot]Craft'] = 1 + i % 8
     for _, cr in ipairs({ 4096, 4097, 4098 }) do
+        local own = usedBy[cr][b.vars['[Bot]Craft']]
         b.inv = { [cr] = 36 }
-        if listed(b, cr) > 0 then sold3 = sold3 + 1 end
+        if own and listed(b, cr) > 0 then sold3 = sold3 + 1 end
         b.inv = { [cr] = 60 }
         while true do -- it sells one stack at a time while it may
-            local rows = C.sellables(b)
             local r
-            for _, x in ipairs(rows) do if x.id == cr then r = x end end
+            for _, x in ipairs(C.sellables(b)) do if x.id == cr then r = x end end
             if not r then break end
             b.inv[cr] = b.inv[cr] - 12
         end
-        if b.inv[cr] < 24 or b.inv[cr] > 36 then keptOk = false end
-        if b.inv[cr] == 36 then sold4 = sold4 + 1 end
+        if own then
+            if b.inv[cr] < 24 or b.inv[cr] > 36 then keptOk = false end
+            if b.inv[cr] == 36 then sold4 = sold4 + 1 end
+        elseif b.inv[cr] ~= 12 then
+            keptOther = false
+        end
     end
     b.gone = true; bots[b.id] = nil
 end
-check('crystals: it always keeps 2 or 3 stacks of each', keptOk)
-check('crystals: some bots sell at 3 stacks, others wait for 4', sold3 > 10 and sold4 > 10, sold3 .. ' / ' .. sold4)
+check('crystals: of those its craft uses it always keeps 2 or 3 stacks', keptOk)
+check('crystals: some bots sell at 3 stacks, others wait for 4', sold3 > 3 and sold4 > 3, sold3 .. ' / ' .. sold4)
+check('crystals: of the others it keeps 1 stack', keptOther)
 stacky.inv = { [4364] = 24 } -- a cooking material: 2 per Mushroom Soup, so it keeps 20 (10 syntheses)
 check('its craft\'s materials: 2 stacks kept when a session needs 20', listed(stacky, 4364) == 0)
 stacky.inv = { [4364] = 40 }
 while listed(stacky, 4364) > 0 do stacky.inv[4364] = stacky.inv[4364] - 12 end -- one stack per market step, as there
 check('its craft\'s materials: the stacks above that go up, 20 or more stay', stacky.inv[4364] == 28, stacky.inv[4364])
 stacky.inv = { [640] = 30 }   -- copper ore: not a cooking material
-check('not its craft\'s: everything may be sold', listed(stacky, 640) == 30, listed(stacky, 640))
+check('not its craft\'s: whole stacks go up, the part stack waits to fill up', listed(stacky, 640) == 24, listed(stacky, 640))
 stacky.inv = { [9001] = 30 }  -- 30 gil each: only full stacks
 check('cheap things: only full stacks', listed(stacky, 9001) == 24, listed(stacky, 9001))
+stacky.inv = { [9002] = 1, [9003] = 1, [9004] = 1, [17391] = 3 }
+check('never on the auction house: a 30-gil piece, armor a shop pays more for, unknown junk, its fishing rods',
+    listed(stacky, 9002) == 0 and listed(stacky, 9003) == 0 and listed(stacky, 9004) == 0 and listed(stacky, 17391) == 0)
+local okNoCheap = true
+for _, l in ipairs(ah) do if l.seller ~= me.id and l.price < 100 then okNoCheap = false end end
+check('no bot listing so far asks under 100 gil', okNoCheap)
 
 -- at the auction house: 4 stacks of fire crystals, one goes up and it keeps the rest
 stacky.inv = { [4096] = 48 }; stacky.gil = 5000
@@ -375,6 +412,48 @@ for _, b in ipairs({ shortCook, richCook }) do
 end
 check('a cook short of crystals buys a stack at the fair price', count('BotAucBuy', function(c) return c[3] == shortCook.id and c[4] == 4096 end) == 1)
 check('a cook with plenty does not buy more (it would only sell them again)', count('BotAucBuy', function(c) return c[3] == richCook.id and c[4] == 4096 end) == 0)
+
+-- 3c. at the market (2026-12-03): junk to a shop (at most 4 a step), good things to the auction house, a full bag gets room
+local gearLooks = {}
+C.setGear({ check = function(b, force) -- (as bots_gear.lua: it notes when it last looked)
+    b.vars['[Bot]GearAt'] = math.floor(NOW / 1000)
+    if b.name == 'Junky' then gearLooks[#gearLooks + 1] = { b.id, force, NOW } end
+end, useful = function() return false end })
+local junky = newBot('Junky')
+junky.vars['[Bot]Style'] = 4; junky.vars['[Bot]Craft'] = 8; junky.vars['[Bot]Thrift'] = 2; junky.gil = 1000
+junky.inv = { [9002] = 1, [9003] = 1, [9004] = 1, [17391] = 3, [17396] = 30, [1126] = 5, [12345] = 1 }
+local del0, gilLog0 = #delLog, #gilLog
+commands.bots.onTrigger(me, 'market', 'Junky'); advance(120 * 1000)
+check('junk goes to a shop: the 30-gil piece, the armor a shop pays 600 for, unknown junk, 2 of its 3 rods',
+    (junky.inv[9002] or 0) == 0 and (junky.inv[9003] or 0) == 0 and (junky.inv[9004] or 0) == 0 and junky.inv[17391] == 1)
+local shopGil = 0
+for i = gilLog0 + 1, #gilLog do if gilLog[i][1] == junky.id then shopGil = shopGil + gilLog[i][2] end end
+check('it gets the shop\'s price for them', shopGil == 40 + 600 + 25 + 36, shopGil)
+check('never sold: its bait, its seals', junky.inv[17396] == 30 and junky.inv[1126] == 5)
+local perStep, maxStep = {}, 0
+for i = del0 + 1, #delLog do local d = delLog[i]; if d[1] == junky.id then perStep[d[2]] = (perStep[d[2]] or 0) + 1 end end
+for _, n in pairs(perStep) do maxStep = math.max(maxStep, n) end
+check('at most 4 shop sales in one step', maxStep <= 4, maxStep)
+check('a market visit is also a look at gear upgrades', #gearLooks == 1 and gearLooks[1][1] == junky.id, #gearLooks)
+junky.vars['[Bot]GearAt'] = math.floor(NOW / 1000)
+commands.bots.onTrigger(me, 'market', 'Junky'); advance(120 * 1000)
+check('... not more than once in 15 minutes', #gearLooks == 1, #gearLooks)
+
+local fully = newBot('Fully')
+fully.vars['[Bot]Style'] = 4; fully.vars['[Bot]Craft'] = 8; fully.vars['[Bot]Thrift'] = 2; fully.gil = 1000
+fully.inv = {}
+for i = 9100, 9127 do fully.inv[i] = 1 end -- 28 kinds of junk: 2 free places
+check('(a bag with 2 free places)', fully:getFreeSlotsCount() == 2, fully:getFreeSlotsCount())
+del0 = #delLog
+commands.bots.onTrigger(me, 'market', 'Fully'); advance(240 * 1000)
+check('a nearly full bag: it stays until it has room again (8 or more free)', fully:getFreeSlotsCount() >= 8, fully:getFreeSlotsCount())
+perStep, maxStep = {}, 0
+for i = del0 + 1, #delLog do local d = delLog[i]; if d[1] == fully.id then perStep[d[2]] = (perStep[d[2]] or 0) + 1 end end
+for _, n in pairs(perStep) do maxStep = math.max(maxStep, n) end
+check('... still at most 4 shop sales a step', maxStep <= 4, maxStep)
+local junkListed = false
+for _, l in ipairs(ah) do if l.seller == fully.id then junkListed = true end end
+check('... and none of that junk on the auction house', not junkListed)
 
 -- 4. HELM: a level 5 logger goes to East Ronfaure (101)
 for i = 1, 4 do
