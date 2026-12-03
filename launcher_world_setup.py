@@ -255,8 +255,8 @@ def setup_world(kit, given, log=print, fetch=None, run=subprocess.run, popen=sub
                   "era_dats_dir": "", "db_name": setup.DB_NAME, "db_user": setup.DB_USER, "db_pass": keys["xi"],
                   "db_port": keys["port"], "game_user": "", "game_pass": "", "mariadb_dir": mdb, "mariadb_service": "",
                   "world": answers["world"], "world_only": True}
-    log(setup.init_mariadb(mdb, keys["root"], keys["port"], run=run))
-    proc = setup.start_mariadb(mdb, keys["port"], popen=popen)
+    import launcher_mariadb_fallback          # (2026-12-02, Dawn Charis) a brand-new 11.4 that freezes: MariaDB 10.11 instead
+    proc = launcher_mariadb_fallback.init_and_start(setup, mdb, keys, kit, fetch, log=log, run=run, popen=popen)
     try:
         if not setup.IS_WINDOWS:
             setup.set_root_password(mdb, keys["port"], keys["root"], run=run)

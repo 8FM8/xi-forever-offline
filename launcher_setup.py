@@ -104,10 +104,10 @@ def mariadb_package_wanted(name, linux=None):
     return name.endswith("-winx64.zip")
 
 
-def resolve_mariadb(fetch, linux=None):
+def resolve_mariadb(fetch, linux=None, series=None):
     """The newest MariaDB package for this system in the long-term support series: {"version", "url", "name",
-    "sha256"}. Windows: the zip. Linux: the binary tarball."""
-    data = json.loads(fetch(MARIADB_API.format(series=MARIADB_SERIES)))
+    "sha256"}. Windows: the zip. Linux: the binary tarball. `series`: another one (launcher_mariadb_fallback: 10.11)."""
+    data = json.loads(fetch(MARIADB_API.format(series=series or MARIADB_SERIES)))
     releases = data.get("releases") or {}
     for version in sorted(releases, key=lambda v: [int(x) for x in re.findall(r"\d+", v)], reverse=True):
         for item in releases[version].get("files", []):
@@ -1159,8 +1159,8 @@ def run_setup(kit, choices, tp, log=print, fetch=None, run=subprocess.run, popen
         keys = {"root": new_password(), "xi": new_password(), "port": free_port()}
         with open(secrets_file, "w", encoding="utf-8") as handle:
             json.dump(keys, handle)
-    log(init_mariadb(mdb, keys["root"], keys["port"], run=run))
-    proc = start_mariadb(mdb, keys["port"], popen=popen)
+    import launcher_mariadb_fallback          # (2026-12-02, Dawn Charis) a brand-new 11.4 that freezes: MariaDB 10.11 instead
+    proc = launcher_mariadb_fallback.init_and_start(sys.modules[__name__], mdb, keys, kit, fetch, log=log, run=run, popen=popen)
     try:
         if not IS_WINDOWS:
             set_root_password(mdb, keys["port"], keys["root"], run=run)
