@@ -44,7 +44,8 @@ package.preload['modules/custom/lua/bots_craft_data'] = function()
             [649] = { 800, 9600, 12, 1 }, [12345] = { 5000, 0, 1, 1 }, [770] = { 1500, 0, 1, 1 },
             [4098] = { 100, 1000, 12, 1 }, [9001] = { 30, 360, 12, 1 },   -- a crystal no recipe here uses, a cheap stackable
             [14242] = { 150, 0, 1, 1 }, [12832] = { 300, 0, 1, 1 },
-            [9201] = { 150, 1800, 12, 1 },                                  -- like a goblin mask: no shop price, a market price
+            [9201] = { 150, 1800, 12, 1 },
+            [9300] = { 1000, 0, 1, 1 },                                     -- worth 1,000, but a shop sells it for 900                                  -- like a goblin mask: no shop price, a market price
             [9002] = { 30, 0, 1, 1 }, [9003] = { 500, 0, 1, 1 },           -- junk gear (30 gil), armor a shop pays 600 for
             [17391] = { 100, 0, 1, 1 }, [17396] = { 4, 48, 12, 1 },        -- fishing rod, bait
         },
@@ -58,6 +59,8 @@ package.preload['modules/custom/lua/crowds_data'] = function()
 end
 xi.crowds = { zoneSpots = function(z) local d = require('modules/custom/lua/crowds_data'); return (d.zones[z] or {}).spots or {} end }
 package.preload['modules/custom/lua/bots_config'] = function() return { enabled = true, roster = 0, online = 0 } end
+-- (2026-12-03) the lowest NPC shop price of an item (bots_npc_prices.lua): 9300 is sold by a shop for 900
+package.preload['modules/custom/lua/bots_npc_prices'] = function() return { [9300] = 900 } end
 for _, f in ipairs({ 'bots_life', 'bots_hunt', 'bots_craft' }) do
     package.preload['modules/custom/lua/' .. f] = function() return dofile(DIR .. '/' .. f .. '.lua') end
 end
@@ -497,6 +500,19 @@ check('scrolls: its own job\'s spell is learned, one a few levels ahead kept, an
 commands.bots.onTrigger(me, 'market', 'Cooky'); advance(120 * 1000)
 check('at the market it learns the spell (the scroll is used up), keeps the later one', learnedNow[1] == 4609 and (cook2.inv[4609] or 0) == 0 and cook2.inv[4610] == 1)
 xi.bots.scrollUse, xi.bots.learnScroll = nil, nil
+
+-- 3e. (2026-12-03) the price mood never lifts a listing over what an NPC shop sells the item for (no one buys that)
+local capper = newBot('Capper')
+capper.vars['[Bot]Style'] = 4; capper.vars['[Bot]Craft'] = 8; capper.vars['[Bot]Thrift'] = 3; capper.gil = 1000 -- (a hard bargainer: asks the most)
+capper.inv = { [9300] = 6 }
+local capAh0 = #ah
+for _ = 1, 4 do commands.bots.onTrigger(me, 'market', 'Capper'); advance(120 * 1000) end
+local capped, over, highest = 0, 0, 0
+for i = capAh0 + 1, #ah do
+    local l = ah[i]
+    if l.seller == capper.id and l.id == 9300 then capped = capped + 1; highest = math.max(highest, l.price); if l.price > 900 then over = over + 1 end end
+end
+check('a greedy bot lists a 1,000-gil item a shop sells for 900: never above 900', capped >= 2 and over == 0, capped .. ' listed, highest ' .. highest)
 
 -- 4. HELM: a level 5 logger goes to East Ronfaure (101)
 for i = 1, 4 do
