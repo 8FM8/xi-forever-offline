@@ -88,14 +88,19 @@ def model_files(kit, game):
 
 def apply(kit, game, log=print):
     patch = _patch(kit)
-    src = os.path.join(game, *SOURCE)
+    # (2026-12-03: every player on the November 2026 game got "not laid out as expected", the dev PC's October game
+    # did not) the wyvern is model 24 wherever the game's file tables put it now; ROM/97/74.DAT is only the fallback
+    parts = file_path(game, model_file_id(24)) or SOURCE
+    src = os.path.join(game, *parts)
     if not os.path.exists(src):
         return "Wyvern colours: the game's wyvern file is missing; wyverns keep their blue."
     with open(src, "rb") as handle:
         source = handle.read()
     found = _texture(source)
     if found is None or [found[1], found[2]] != list(patch["size"]):
-        return "Wyvern colours: the game's wyvern file is not laid out as expected; wyverns keep their blue."
+        why = ("no wyvern texture in %s" % "/".join(parts)) if found is None else \
+            ("its texture is %dx%d, not %dx%d" % (found[1], found[2], patch["size"][0], patch["size"][1]))
+        return "Wyvern colours: the game's wyvern file is not laid out as expected (%s); wyverns keep their blue." % why
     start, n = found[0], found[1] * found[2]
     written, problems = [], []
     for element, model in SLOTS.items():

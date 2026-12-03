@@ -1,5 +1,5 @@
 {
-"about": "Famous era items that HorizonXI's market file has no price for, at rough 75-era prices. ah_sim.py uses these instead of its estimate from the vendor price (which put a Kraken Club at 10,000 to 55,000 gil). The three Dynamis 10,000 pieces (Rimilala Stripeshell 1451, Ranperre Goldpiece 1454, 10,000 Byne Bill 1457; Yoshi, 2026-12-02: they listed at about 900 gil) are 100 x their 100 piece's market price, since one changes into a hundred of those. Add or change any line; an item an NPC shop sells is still never priced above the shop.",
+"about": "Famous era items that HorizonXI's market file has no price for, at rough 75-era prices. ah_sim.py uses these instead of its estimate from the vendor price (which put a Kraken Club at 10,000 to 55,000 gil). The three Dynamis 10,000 pieces (Rimilala Stripeshell 1451, Ranperre Goldpiece 1454, 10,000 Byne Bill 1457; Yoshi, 2026-12-02: they listed at about 900 gil) are 100 x their 100 piece's market price, since one changes into a hundred of those. Add or change any line; an item an NPC shop sells is still never priced above the shop. (2026-12-03, Josh, Fishsticks: Dusk Gloves +1 sold for about 25,000) Famous HQ gear with no HorizonXI sales of its own got only twice its NQ: the Dusk, Hydra, Unicorn and Rasetsu pieces are set by hand, in line with the +1s Horizon does sell (Dusk Ledelsens +1 11M, Dusk Trousers +1 4M, Hauberk +1 1.8M), with an NQ price where Horizon has none.",
 "items": {
 "12486": 1500000,
 "16555": 3000000,
@@ -8,6 +8,32 @@
 "18020": 3000000,
 "1451": 85000000,
 "1454": 80000000,
-"1457": 57000000
+"1457": 57000000,
+"14825": 6000000,
+"12573": 600000,
+"14391": 4000000,
+"12445": 300000,
+"13938": 3000000,
+"14537": 1500000,
+"14538": 4500000,
+"16073": 700000,
+"16074": 2000000,
+"14950": 2000000,
+"15615": 800000,
+"15616": 2500000,
+"15703": 700000,
+"15704": 2000000,
+"14449": 1500000,
+"15346": 2500000,
+"15209": 400000,
+"15210": 1500000,
+"14055": 400000,
+"14056": 1500000,
+"15406": 400000,
+"15407": 1500000,
+"14299": 25000,
+"14300": 500000,
+"13925": 25000,
+"13926": 450000
 }
 }
