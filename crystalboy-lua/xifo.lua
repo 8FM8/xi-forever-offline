@@ -178,6 +178,26 @@ local function flush(now)
     print(('[crystalboy] *** %s COMPLETE! *** Recorded for %s.'):format(rule.name or key, name));
 end
 
+--- "Legend of Jueno 4: 6h 12m played (finished at 7h)" for the running game, or nil. (Sunie's SCOPE M8: show the
+--- play time on cartridge load and on close, so players know where they stand.)
+local function played_line()
+    local name = char_name();
+    if not S.title or not name then return nil; end
+    local key, rule = rule_for(S.title);
+    key = key or S.title;
+    local play = load_table(cfg_dir() .. 'claims\\' .. clean(name) .. '\\playtime.lua') or {};
+    local sec = math.floor(tonumber(play[key]) or 0);
+    local text = ('%s: %dh %02dm played'):format((rule and rule.name) or key, math.floor(sec / 3600), math.floor(sec % 3600 / 60));
+    local claims = load_table(cfg_dir() .. 'claims\\' .. clean(name) .. '\\claims.lua') or {};
+    local hours = rule and tonumber(rule.playtime_hours);
+    if claims[key] then
+        text = text .. ' (finished)';
+    elseif hours and hours > 0 then
+        text = text .. (' (counts as finished at %dh)'):format(hours);
+    end
+    return text;
+end
+
 --- A game was loaded: raw header title and ROM file name.
 function M.started(raw_title, rom_file)
     local now = os.time();
@@ -186,11 +206,17 @@ function M.started(raw_title, rom_file)
     if S.title == '' then S.title = nil; end
     S.rom = rom_file;
     S.last_tick, S.last_flush = now, now;
+    local ok, line = pcall(played_line);
+    if ok and line then print('[crystalboy] ' .. line); end
 end
 
 --- The game was closed or the addon unloads.
 function M.stopped()
-    if S.title then flush(os.time()); end
+    if S.title then
+        flush(os.time());
+        local ok, line = pcall(played_line);
+        if ok and line then print('[crystalboy] ' .. line); end
+    end
     S.title, S.rom, S.last_tick = nil, nil, nil;
 end
 

@@ -1,7 +1,7 @@
 
 addon.name     = 'crystalboy';   -- (XI: Forever Offline, 2026-12-02) installed as the kit's Crystal Boy: same /addon load line, same config folder
 addon.author   = 'Sunie (XI Forever Offline)';
-addon.version  = '0.6.2-m4-save-state';
+addon.version  = '0.9.1-xifo';   -- (Sunie's v0.9.1 per SCOPE.md, with the XI: Forever Offline glue in xifo.lua)
 
 addon.desc     = 'Crystalboy handheld: packaged-homebrew Game Boy for FFXI rewards.';
 addon.link     = 'https://github.com/zeta0134/LuaGB';
