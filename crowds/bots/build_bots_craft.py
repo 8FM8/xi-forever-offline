@@ -130,6 +130,11 @@ def main():
     except (OSError, ValueError, IndexError) as exc:
         print("fishing data skipped:", exc)
 
+    # (2026-12-03, DelicateCode) every item the market data prices that can go on the auction house: bots price their
+    # loot from this table, and loot no recipe uses (goblin masks at ~1,650 gil, yagudo bead necklaces...) was missing:
+    # with no price it could never be sold
+    used.update(i for i in market if i in items and items[i]["ah"])
+
     recipes.sort(key=lambda x: (x[0], x[1]))
     out_path = args.out or os.path.join(server, "modules", "custom", "lua", "bots_craft_data.lua")
     lines = [

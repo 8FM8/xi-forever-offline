@@ -15,7 +15,7 @@ os.time = function() return NOW end
 -- a small world: job 1 WAR, 3 WHM, 13 NIN
 local fixture = {
     WAR = {
-        [0] = { { 101, 1, 30, 500, 0 }, { 102, 5, 50, 1500, 1 }, { 103, 10, 70, 9000, 1 }, { 104, 10, 60, 2000, 0 } },
+        [0] = { { 101, 1, 30, 500, 0 }, { 102, 5, 50, 1500, 1 }, { 103, 10, 70, 9000, 1 }, { 104, 10, 60, 2000, 0 }, { 105, 25, 90, 20000, 0 } },
         [1] = { { 201, 1, 3, 300, 0 }, { 202, 9, 6, 1000, 0 } },
         [5] = { { 301, 1, 2, 200, 0 }, { 302, 7, 5, 800, 0 }, { 303, 7, 5.5, 50000, 0 } },
         [13] = { { 401, 1, 1, 50, 0 }, { 402, 10, 4, 600, 0 } },
@@ -137,6 +137,18 @@ else
     local poor = newBot(1, 1, 1500)
     G.check(poor)
     check('a fresh level 1 Warrior with 1500 gil can afford something', next(poor.eq) ~= nil)
+end
+
+if not DATA then
+    -- (2026-12-03) gear it keeps for later: its own job's pieces up to 15 levels ahead that beat what it wears
+    local young = newBot(1, 1, 0)
+    young.inv[101] = 1; young.eq[0] = 101
+    check('a level 1 Warrior keeps a level 10 axe that beats its own (5 levels ahead used to be the limit)', G.useful(young, 103) == true)
+    check('... but not a level 25 one yet (more than 15 levels ahead)', G.useful(young, 105) == false)
+    young.lvl = 10
+    check('... at level 10 it keeps the level 25 one (15 levels ahead)', G.useful(young, 105) == true)
+    check('... never a weapon only another job uses', G.useful(young, 602) == false)
+    check('... never one that is not better than what it wears', G.useful(young, 101) == false)
 end
 
 print(string.format('\n%d passed, %d failed', passes, failures))

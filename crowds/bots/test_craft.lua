@@ -44,6 +44,7 @@ package.preload['modules/custom/lua/bots_craft_data'] = function()
             [649] = { 800, 9600, 12, 1 }, [12345] = { 5000, 0, 1, 1 }, [770] = { 1500, 0, 1, 1 },
             [4098] = { 100, 1000, 12, 1 }, [9001] = { 30, 360, 12, 1 },   -- a crystal no recipe here uses, a cheap stackable
             [14242] = { 150, 0, 1, 1 }, [12832] = { 300, 0, 1, 1 },
+            [9201] = { 150, 1800, 12, 1 },                                  -- like a goblin mask: no shop price, a market price
             [9002] = { 30, 0, 1, 1 }, [9003] = { 500, 0, 1, 1 },           -- junk gear (30 gil), armor a shop pays 600 for
             [17391] = { 100, 0, 1, 1 }, [17396] = { 4, 48, 12, 1 },        -- fishing rod, bait
         },
@@ -144,7 +145,7 @@ function BotPlayerOnline() return true end
 function BotIsBot(id) return bots[id] ~= nil end
 function BotIsOnline(id) return bots[id] ~= nil end
 -- (2026-12-03) shop prices (the item table's base price): set ones, else an eighth of the fair price; 9004 has no fair price
-local SHOP = { [9002] = 40, [9003] = 600, [9004] = 25, [17391] = 18, [4096] = 15, [4097] = 15, [4098] = 15, [9001] = 5, [640] = 5, [1126] = 0, [14242] = 15, [9200] = 0, [4700] = 20 }
+local SHOP = { [9002] = 40, [9003] = 600, [9004] = 25, [17391] = 18, [4096] = 15, [4097] = 15, [4098] = 15, [9001] = 5, [640] = 5, [1126] = 0, [14242] = 15, [9200] = 0, [9201] = 0, [4700] = 20 }
 function GetReadOnlyItem(id)
     local d = require('modules/custom/lua/bots_craft_data').items[id]
     local base = SHOP[id] or (d and math.floor(d[1] / 8)) or 0
@@ -458,13 +459,13 @@ for _, l in ipairs(ah) do if l.seller == fully.id then junkListed = true end end
 check('... and none of that junk on the auction house', not junkListed)
 
 -- 3d. what it has no use for, by craft or by job (2026-12-03): rusty gear only a smith keeps (two syntheses' worth),
--- part stacks wait only while there is room, worthless things go when room is short, scrolls of its own job's spells
+-- part stacks wait only while there is room, nothing is ever thrown away, scrolls of its own job's spells
 -- are learned (a stand-in for bots_party.lua's P.scrollUse, checked in test_scrolls.lua)
 local function plan(bot)
     local a, s, _, l = C.sellPlan(bot)
-    local out = { ah = {}, shop = {}, toss = {}, learn = {} }
+    local out = { ah = {}, shop = {}, learn = {} }
     for _, r in ipairs(a) do out.ah[r.id] = (out.ah[r.id] or 0) + r.qty end
-    for _, r in ipairs(s) do local k = r.toss and 'toss' or 'shop'; out[k][r.id] = (out[k][r.id] or 0) + r.qty end
+    for _, r in ipairs(s) do out.shop[r.id] = (out.shop[r.id] or 0) + r.qty end
     for _, r in ipairs(l or {}) do out.learn[r.id] = (out.learn[r.id] or 0) + r.qty end
     return out
 end
@@ -474,15 +475,16 @@ smith.inv = { [14242] = 5 }; cook2.inv = { [14242] = 5 }
 local ps, pc = plan(smith), plan(cook2)
 check('rusty subligars: a smith (it refines them) keeps two syntheses\' worth, sells the other 3', (ps.ah[14242] or 0) + (ps.shop[14242] or 0) == 3, (ps.ah[14242] or 0) + (ps.shop[14242] or 0))
 check('... a cook has no use for them: all 5 go', (pc.ah[14242] or 0) + (pc.shop[14242] or 0) == 5, (pc.ah[14242] or 0) + (pc.shop[14242] or 0))
-cook2.inv = { [640] = 6, [9001] = 7, [9200] = 1 }
+cook2.inv = { [640] = 6, [9001] = 7, [9200] = 1, [9201] = 3 }
 local pr = plan(cook2)
-check('a roomy bag: part stacks wait to fill up, worthless things are kept', not pr.ah[640] and not pr.shop[640] and not pr.shop[9001] and not pr.toss[9200])
+check('a roomy bag: part stacks wait to fill up', not pr.ah[640] and not pr.shop[640] and not pr.shop[9001])
 for _, id in ipairs({ 1126, 1127, 2955, 2956, 2957, 1551, 1552, 1131, 1177, 1130 }) do cook2.inv[id] = 1 end -- (seals and orbs: kept)
 check('(20 free places or fewer)', cook2:getFreeSlotsCount() <= 20, cook2:getFreeSlotsCount())
 pr = plan(cook2)
 check('... then a part stack worth it goes to the auction house as singles, a cheap one to a shop', pr.ah[640] == 6 and pr.shop[9001] == 7, tostring(pr.ah[640]) .. ' / ' .. tostring(pr.shop[9001]))
-check('... and a thing worth nothing anywhere is thrown away', pr.toss[9200] == 1)
-check('... never seals or orbs', not pr.shop[1126] and not pr.toss[1126] and not pr.ah[1126])
+check('... a thing no shop pays for and the auction house prices under 100 is kept, never thrown away', (cook2.inv[9200] or 0) == 1 and not pr.shop[9200] and not pr.ah[9200])
+check('... loot no recipe uses but the market prices (goblin masks): a part stack goes up as singles', pr.ah[9201] == 3, pr.ah[9201])
+check('... never seals or orbs', not pr.shop[1126] and not pr.ah[1126])
 local SCROLL_USE = { [4609] = 'learn', [4610] = 'later' }
 xi.bots.scrollUse = function(_, id) return SCROLL_USE[id] end
 local learnedNow = {}
