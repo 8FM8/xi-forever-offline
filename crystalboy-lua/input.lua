@@ -314,6 +314,15 @@ function Input.init(binds, deadzone)
     rebuild_gamepad_ids();
 end
 
+-- (XI: Forever Offline) the controls window (keys.lua): rebuild after a change, and see presses while a "Set" waits.
+-- Input.on_press(kind, code) returns true when it took the press ('keyboard' scan code / 'gamepad' button id).
+Input.on_press = nil;
+
+function Input.rebuild()
+    rebuild_bound_keys();
+    rebuild_gamepad_ids();
+end
+
 function Input.set_active(value)
     local new = value and true or false;
     active = new;
@@ -383,7 +392,16 @@ ashita.events.register('key_data', 'cb_key_data', function(e)
     local key = tonumber(e.key);
     if not key then return end;
 
+    local was = key_down[key];
     key_down[key] = e.down and true or false;
+
+    if e.down and not was and Input.on_press then
+        local ok, took = pcall(Input.on_press, 'keyboard', key);
+        if ok and took then
+            e.blocked = true;
+            return;
+        end
+    end
 
     if active and bound_keys[key] then
         e.blocked = true;
@@ -449,7 +467,16 @@ ashita.events.register('xinput_button', 'cb_xinput_button', function(e)
             down = e.down and true or false;
         end
 
+        local was = xbtn_down[button];
         xbtn_down[button] = down;
+
+        if down and not was and Input.on_press then
+            local ok, took = pcall(Input.on_press, 'gamepad', button);
+            if ok and took then
+                e.blocked = true;
+                return;
+            end
+        end
     end
 
     if active then

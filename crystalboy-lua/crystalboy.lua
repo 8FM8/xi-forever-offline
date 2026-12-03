@@ -17,7 +17,8 @@ local Adapter = require('core_adapter');
 local Input   = require('input');
 local Cartridges = require('cartridges');
 local Audio = require('audio');
-local XIFO = require('xifo');      -- (XI: Forever Offline) rewards, old saves (xifo.lua)
+local XIFO = require('xifo');
+local Keys = require('keys');      -- (XI: Forever Offline) /cb keys: the controls window (keys.lua)      -- (XI: Forever Offline) rewards, old saves (xifo.lua)
 --=====================================================================
 -- Diagnostics: one report per context per session.
 --=====================================================================
@@ -260,6 +261,20 @@ local function xifo_import_old_save(alias, rom_file)
     end
 end
 
+
+-- (XI: Forever Offline) what the controls window (keys.lua) works on: the saved binds, the defaults, and how to apply
+-- a change (input rebuilt, settings saved at once)
+local function xifo_keys_ctx()
+    return {
+        binds = cfg.keybinds,
+        defaults = defaults.keybinds,
+        apply = function()
+            gp = cfg.keybinds.gamepad;
+            Input.rebuild();
+            settings.save();
+        end,
+    };
+end
 
 ---------------------------------------------------------------------
 -- Shared close path: used by /cb close and by the X in the window header.
@@ -713,6 +728,11 @@ ashita.events.register('d3d_present', 'cb_d3d_present', function()
     -- TEMPORARY M3 SANITY GUARD END
 
 
+    -- (XI: Forever Offline) the controls window, open or not the game is
+    if cfg ~= nil then
+        pcall(Keys.draw, xifo_keys_ctx());
+    end
+
     if not show then return; end
 
 
@@ -1055,10 +1075,12 @@ ashita.events.register('command', 'cb_command', function(e)
         cfg.audio_volume = v;
         settings.save();
         print(('[crystalboy] audio volume %d%%'):format(math.floor(v * 100 + 0.5)));
+    elseif sub == 'keys' or sub == 'controls' then
+        Keys.open();
     elseif sub == 'close' then
          close_window();
     else
-        print('[crystalboy] usage: /cb [audio|close|scale <1-4>]');
+        print('[crystalboy] usage: /cb [keys|audio|close|scale <1-4>]');
     end
 
 end);
@@ -1113,8 +1135,22 @@ ashita.events.register('load', 'cb_load', function()
         start  = 4,
     };
 
-    for control, id in pairs(forced_gp) do
-        cfg.keybinds.gamepad[control] = id;
+    -- (XI: Forever Offline) the observed button ids are put in once (they replace older saved values); after that
+    -- the player's own choices from /cb keys stay
+    if cfg.keybinds.gamepad_ids ~= 2 then
+        for control, id in pairs(forced_gp) do
+            cfg.keybinds.gamepad[control] = id;
+        end
+        cfg.keybinds.gamepad_ids = 2;
+    end
+    if type(cfg.keybinds.keyboard) ~= 'table' then
+        cfg.keybinds.keyboard = T{};
+    end
+    for control, code in pairs(defaults.keybinds.keyboard) do
+        if cfg.keybinds.keyboard[control] == nil then cfg.keybinds.keyboard[control] = code; end
+    end
+    Input.on_press = function(kind, code)
+        return Keys.waiting() and Keys.press(kind, code, xifo_keys_ctx());
     end
 
     gp = cfg.keybinds.gamepad;

@@ -28,6 +28,7 @@ An existing Ashita addon named **Crystalboy** (libretro core) already uses the s
 
 | Command | Description |
 |---|---|
+| `/cb keys` | Change the keyboard keys and gamepad buttons (Esc cancels; a key already in use is swapped) |
 | `/cb scale <1-4>` | Set magnification |
 | `/cb close` | Unloads the current cartridge and saves state  |
 | `/cb audio` | cycles between volume muted, 25%, 50%, 75% and 100%. Starts at 75% |
