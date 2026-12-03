@@ -37,14 +37,19 @@ TOAU_WEAPON_IDS = frozenset({
     18848, 18849,  # Brass Jadagna, +1
 })
 
-# (2026-12-03, Hurami: automaton parts out of era) attachments whose item numbers sit under other_max_id but that came
-# after the era. Left out while the launcher's "Out of era items" switch is off. The later ones (9032 and up) are
-# already above other_max_id.
+# (2026-12-03, Hurami: automaton parts out of era, "can we remove them from the auction all together") attachments that
+# came after the era. While the launcher's "Out of era items" switch is off they are never stocked and are taken out of
+# the auction house menus; switching it on puts them back.
 LATER_AUTOMATON_IDS = frozenset({
     2413, 2414,  # Coiler, Steam Jacket (Ob, June 2008)
     2415, 2416,  # Turbo Charger II, Vivi-Valve II (2014)
     3307, 3308, 3309, 3311,  # Heat Capacitor, Power Cooler, Barrage Turbine, Galvanizer (May 2011)
     3310, 3312, 3313, 3314,  # Barrier Module II, Percolator, Vivi-Valve, Disruptor (July 2011)
+    *range(9032, 9046),      # Strobe II ... Mana Tank III (Abyssea era)
+    *range(9065, 9075),      # Inhibitor II ... Regulator
+    *range(9131, 9145),      # Tension Spring IV ... Mana Tank IV
+    9229, 9230, 9233, 9234,  # Speedloader, Speedloader II, Mana Channeler II, Optic Fiber II
+    *range(9880, 9890),      # Tension Spring V ... Truesights
 })
 
 DEFAULTS = {
@@ -687,6 +692,10 @@ def items_to_hide(conn, settings):
         if int(level or 0) > era["equipment_max_level"] or int(ilevel or 0) > 0 or int(su_level or 0) > 0:
             out.append((itemid, int(ah)))
     out += [(itemid, ah) for itemid, ah in out_of_era_scrolls(conn, era).items() if ah > 0]    # newer or above-75 spell scrolls
+    if not era.get("stock_all_visible", True):                                                   # later automaton attachments
+        listed = {i for i, _ in out}
+        out += [(int(i), int(ah)) for i, ah in query(conn, "SELECT itemid, aH FROM item_basic WHERE aH > 0")
+                if int(i) in LATER_AUTOMATON_IDS and int(i) not in listed]
     if era["deny_ids"]:                                                                          # items you named in era.deny_ids
         denied = set(int(i) for i in era["deny_ids"])
         listed = {i for i, _ in out}
@@ -719,10 +728,26 @@ def remove_ineligible_listings(conn, items):
     return len(gone)
 
 
+def show_later_automaton(conn):
+    """With "Out of era items" on, the later automaton attachments hidden while it was off go back into the menus."""
+    rows = [(int(i), int(ah)) for i, ah in query(conn, "SELECT itemid, ah FROM ah_sim_hidden") if int(i) in LATER_AUTOMATON_IDS]
+    if not rows:
+        return 0
+    cur = conn.cursor()
+    for itemid, ah in rows:
+        cur.execute("UPDATE item_basic SET aH = ? WHERE itemid = ? AND aH = 0", (ah, itemid))
+        cur.execute("DELETE FROM ah_sim_hidden WHERE itemid = ?", (itemid,))
+    conn.commit()
+    cur.close()
+    return len(rows)
+
+
 def hide_above_level(conn, settings):
     if not settings["browse"]["hide_above_level"]:
         return 0
     ensure_hidden_table(conn)
+    if settings["era"].get("stock_all_visible", True):
+        show_later_automaton(conn)
     rows = items_to_hide(conn, settings)
     if not rows:
         return 0
@@ -881,7 +906,7 @@ def main():
         print(f"Repaired {fixed} older listings so the game can see them.", flush=True)
     hidden = hide_above_level(conn, settings)
     if hidden:
-        print(f"Hid {hidden} items (gear above level {settings['era']['equipment_max_level']}, newer spell scrolls) from the auction house menus.", flush=True)
+        print(f"Hid {hidden} items (gear above level {settings['era']['equipment_max_level']}, newer spell scrolls, later automaton attachments) from the auction house menus.", flush=True)
     removed = remove_ineligible_listings(conn, items)
     if removed:
         print(f"Took down the simulator's listings of {removed} items that are not from the era.", flush=True)
