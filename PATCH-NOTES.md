@@ -2,6 +2,49 @@
 
 Newest first. The launcher shows this file on SYSTEM > Patch notes; the same notes go to #patch-notes on Discord.
 
+## v0.4.9 · 2 December 2026
+
+### New
+• A brand-new Crystal Boy by Sunie: a Game Boy written in pure Lua, with no emulator core to crash. Your battery saves and play time from the old Crystal Boy come with you, finished games still count for Bluffnix and the Dragonland rewards, and the game is saved by itself when you switch cartridges or log out. Commands: /cb scale, /cb audio, /cb close. It plays the games that come with XI: Forever Offline.
+• Squad mates ride along on chocobos while you ride, at your pace, and get off when you do or when a fight starts. Thanks Dallan.
+• Squads menu 1.50: a mate's Spells and abilities window ends with "Needs a scroll": the spells it could cast now but still needs the scroll for, and how many more come later. Thanks Hasuko.
+• Randomized characters always have the random squad, and !squad random repair gives mates back the jobs they had leveled.
+• Personalities are yours: the AI never rewrites a personality you wrote unless you ask, and "Bring back my version" restores your text.
+
+### Fixes
+• Your own mounts (raptor, crab...) ride straight through zone lines into any area that allows riding, and you're no longer invisible after arriving. Into towns, Rules > Travel > Auto-dismount at zone lines gets you off, or the zone line says why it turned you back. Thanks Hasuko, Yurial and peachy_lili.
+• Land kings: only one king of each pair comes back (Fafnir or Nidhogg, Adamantoise or Aspidochelone, Behemoth or King Behemoth). Thanks Phenomffxi and Meli.
+• The ??? that gives the Tremorstone for Open Sesame appears again. Thanks Magnum and Meli.
+• Lower Jeuno and Northern San d'Oria: menus and Home Points belong to the right NPC again (the launcher no longer undoes the November game update's numbering). Thanks Syfin and Wolf.
+• Setup: on a PC where MariaDB 11.4 freezes, the setup switches to MariaDB 10.11 by itself. Thanks Dawn Charis for an amazing report.
+• The auction house no longer sells the Dynamis 10,000 pieces for about 900 gil. Thanks Yoshi.
+• !squad spells locked fits the chat, leaves out expansions that are off and counts nothing above level 75. Thanks Hasuko.
+• Squad chat names jobs in full, so a Summoner no longer says it took up the Samurai arts.
+• Restoring a squad backup keeps a Randomized squad's jobs. Thanks Hasuko and Ricc.
+• The Squads Look tab shows a Randomized mate's real look.
+• The wyvern colours list shows every colour. Thanks Harley.
+• Linux / Steam Deck: a larger sound buffer against crackling sound. Thanks Alis.
+• Phone fishing: the launcher log says how much fishing skill the game took and what your guild rank's cap held back. Thanks Frost, Kluze and Bleekers.
+• A removed monster or NPC no longer crashes the map server. Thanks wildthing.
+
+Huge thanks to Sunie for the new Crystal Boy, to Dallan for the riding squad, and to wildthing! And thank you to our donors, and to Dawn Charis, Syfin, Wolf, Hasuko, Ricc, Phenomffxi, Meli, Magnum, Harley, Yurial, peachy_lili, Yoshi, Alis, Frost, Kluze, Bleekers and everyone who reported a bug!
+
+## v0.4.8 · 1 December 2026
+
+### New
+• VanaSync 0.7.1: radio station promos by J-NULL & NOX between songs (on or off, and how often, in VanaSync's settings).
+• Permadeath Randomized characters have their own shield (with a skull) on the character cards and beside their name, and their own rates.
+• Character cards: drag a card onto the bin to delete the character and its squad; right-click a card to rename it.
+• Bot players use Signet (World page switch) and sort their bags every few minutes. Thanks DelicateCode.
+
+### Fixes
+• Crystal Boy 1.8e guards against a crash in the emulator core.
+• VanaSync plays in one window only, and the battle theme starts when you draw your weapon instead of at your first hit.
+• Gear you pick for a squad mate in the launcher stays when Auto-equip is on.
+• The launcher and installer exes carry publisher and version details, which antivirus programs trust more.
+
+Thanks J-NULL & NOX for the promos and DelicateCode for the bots' Signet and bags!
+
 ## v0.4.7 · 1 December 2026
 
 ### New
