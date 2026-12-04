@@ -238,7 +238,7 @@ class Item:
 # were selling a lot on the ah, we need to fix that")
 NPC_PRICE_FILE = "ah_npc_prices.json"         # dev/ah/make_npc_prices.py: the lowest NPC shop price per item
 FAMOUS_PRICE_FILE = "ah_famous_prices.json"   # famous era items Horizon's market has no price for (edit freely)
-PRICE_RULES = "npc2+dyna10k+hqera"                  # part of the price stamp: a change restocks at the new prices (dyna10k: the 10,000 pieces, ah_famous_prices.json)
+PRICE_RULES = "npc2+dyna10k+hqera+cursed"           # part of the price stamp: a change restocks at the new prices (dyna10k: the 10,000 pieces, ah_famous_prices.json; cursed: hq_floor)
 
 
 def load_id_prices(name, here=HERE):
@@ -489,6 +489,14 @@ def eligible_items(conn, settings, price_data=None):
 # are cheaper than their NQ (the NQ is a crafting ingredient).
 HQ_STEP = 2.0
 _HQ_NAME = re.compile(r"^(.*)_\+([1-3])$")
+# (2026-12-03, ArrynRoyce: "bots selling cursed breastplate -1 for 900 gil"; Phenomffxi: "some of the NQ cursed gear is more
+# expensive than HQ") The Dynamis and relic armour's "Cursed ... -1" is the HQ of its "Cursed ...", named with -1, so the
+# rule above never saw it. Half of them have no HorizonXI sales and fell back to the vendor estimate (a few hundred gil).
+# One with no price of its own is now at least CURSED_STEP x its plain version and never under CURSED_MIN (the -1s that
+# do sell on HorizonXI go for about 1 to 60 million).
+CURSED_STEP = 5.0
+CURSED_MIN = 2000000
+_CURSED_HQ = re.compile(r"^(cursed_.*)_-1$")
 
 
 def hq_floor(items):
@@ -506,6 +514,14 @@ def hq_floor(items):
                 it.fair, it.source = floor, "hq"
                 if it.stack_fair and below.stack_fair:
                     it.stack_fair = max(it.stack_fair, int(below.stack_fair * HQ_STEP))
+    for it in items.values():
+        m = _CURSED_HQ.match(it.name or "")
+        if not m or it.source in ("horizon", "famous", "npc"):
+            continue
+        below = by_name.get(m.group(1))
+        floor = max(CURSED_MIN, int(below.fair * CURSED_STEP) if below is not None else 0)
+        if floor > it.fair:
+            it.fair, it.source = floor, "hq"
 
 
 def target_depth(item, stock):
