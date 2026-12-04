@@ -57,6 +57,7 @@ package.preload['modules/custom/lua/crowds_data'] = function()
     return { zones = { [230] = { spots = { { kind = 'rest', x = 0, y = 0, z = 0 }, { kind = 'ah', x = 20, y = 0, z = 0 }, { kind = 'idle', x = 40, y = 0, z = 0 } } },
                        [231] = { spots = { { kind = 'idle', x = 0, y = 0, z = 0 } } }, [232] = { spots = { { kind = 'idle', x = 7, y = 0, z = 7 } } } }, spells = {}, ws = {} }
 end
+xi.inv = xi.inv or { INVENTORY = 0 }
 xi.crowds = { zoneSpots = function(z) local d = require('modules/custom/lua/crowds_data'); return (d.zones[z] or {}).spots or {} end }
 package.preload['modules/custom/lua/bots_config'] = function() return { enabled = true, roster = 0, online = 0 } end
 -- (2026-12-03) the lowest NPC shop price of an item (bots_npc_prices.lua): 9300 is sold by a shop for 900
@@ -116,7 +117,17 @@ function E:addGil(n) self.gil = self.gil + n; gilLog[#gilLog + 1] = { self.id, n
 function E:delGil(n) assert(self.gil >= n, 'gil below 0'); self.gil = self.gil - n end
 function E:addItem(id, n) self.inv[id] = (self.inv[id] or 0) + (n or 1); return true end
 function E:getFreeSlotsCount() local n = 0 for _, q in pairs(self.inv) do if q > 0 then n = n + 1 end end return 30 - n end
-function E:getEquipID(slot) return slot == 0 and (self.weapon or 0) or 0 end
+function E:getEquipID(slot) return slot == 0 and (self.weapon or 0) or (self.worn and self.worn[slot]) or 0 end
+-- (2026-12-03) the gear it wears, as the server keeps it: an equip slot points at one bag place (self.worn[equip slot]
+-- = item id; the weapon is equip slot 0). The first bag place holding that item is the worn one
+function E:getStorageItem(_, _, equipSlot)
+    local id = (equipSlot == 0 and self.weapon) or (self.worn and self.worn[equipSlot])
+    if not id or id == 0 then return nil end
+    for _, r in ipairs(BotInventory(self.id)) do
+        if r.id == id then return { getLocationID = function() return 0 end, getSlotID = function() return r.slot end } end
+    end
+    return nil
+end
 function E:getCharSkillLevel(skill) return self.skills[skill] or 0 end
 function E:getSkillRank(skill) return self.ranks[skill] or 0 end
 function E:setSkillRank(skill, r) self.ranks[skill] = r end
@@ -443,6 +454,15 @@ for _, n in pairs(perStep) do maxStep = math.max(maxStep, n) end
 check('at most 4 shop sales in one step', maxStep <= 4, maxStep)
 check('a market visit is also a look at gear upgrades', #gearLooks == 1 and gearLooks[1][1] == junky.id, #gearLooks)
 junky.vars['[Bot]GearAt'] = math.floor(NOW / 1000)
+
+-- (2026-12-03) a bot with a rod in its hand and 13 more in its bag (Dorard, in game): the spares are not worn
+local rodder = newBot('Rodder')
+rodder.vars['[Bot]Style'] = 4; rodder.vars['[Bot]Craft'] = 8; rodder.gil = 1000
+rodder.vars['[Bot]GearAt'] = math.floor(NOW / 1000)
+rodder.inv = { [17391] = 14 }; rodder.worn = { [2] = 17391 }
+for _ = 1, 2 do commands.bots.onTrigger(me, 'market', 'Rodder'); advance(120 * 1000) end -- (4 shop sales a step: a short visit
+-- can leave a few for the next one)
+check('a rod in its hand, 13 in its bag: the 13 spares go to a shop (in 1-2 visits), the one it holds stays', rodder.inv[17391] == 1, rodder.inv[17391])
 commands.bots.onTrigger(me, 'market', 'Junky'); advance(120 * 1000)
 check('... not more than once an hour', #gearLooks == 1, #gearLooks)
 
