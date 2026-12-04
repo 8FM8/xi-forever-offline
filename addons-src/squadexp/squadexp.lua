@@ -1,5 +1,5 @@
 --[[
-squadexp 1.06
+squadexp 1.08
 A small on-screen box for XI: Forever Offline: every squad mate's name, main / support job and an EXP bar
 toward the next level (2,500/5,000). Drag it anywhere to move it, resize it by its side or corner; its place and size
 are kept. Its height follows the number of squad mates by itself.
@@ -13,7 +13,7 @@ are kept. Its height follows the number of squad mates by itself.
   /sqexp theme <name>     the background look: xiui (the same as XIUI's party list, the default), window1 - window8,
                          plain or none. The pictures are read from your addons/XIUI folder; without XIUI: none.
   Right-click the box     its settings: Text size, Background, Text and bars (sliders), Background look, Hide box
-  Drag the box anywhere to move it (it has no title bar, like XIUI's windows).
+  Drag the box anywhere to move it (it has no title bar, like XIUI's windows), off the screen's edge too.
   /sqexp reset           put the box back in its first place and size
 
 How it works: it asks the squad server with the same chat commands you could type yourself:
@@ -28,7 +28,7 @@ Settings: config/addons/squadexp/settings.cfg
 
 addon.name    = 'squadexp';
 addon.author  = 'UnNamedKiller (XI: Forever Offline)';
-addon.version = '1.06';   -- (1.06) XIUI's window background (its party list's theme, the pictures from addons/XIUI), no title bar, /sqexp theme; (1.05) the height follows the number of mates (width still by hand); (1.04) text size 75% by default; (1.03) right-click the box: Text size, Background and Text and bars sliders, /sqexp alpha; (1.02) the box is shown at every load; (1.01) text size by PushFont: Ashita's ImGui has no SetWindowFontScale
+addon.version = '1.08';   -- (1.08) the XIUI background no longer fills the screen when the box is dragged partly off it; (1.07) never docks: dragged to a screen edge it no longer fills the screen, it can go off the edge; (1.06) XIUI's window background (its party list's theme, the pictures from addons/XIUI), no title bar, /sqexp theme; (1.05) the height follows the number of mates (width still by hand); (1.04) text size 75% by default; (1.03) right-click the box: Text size, Background and Text and bars sliders, /sqexp alpha; (1.02) the box is shown at every load; (1.01) text size by PushFont: Ashita's ImGui has no SetWindowFontScale
 addon.desc    = 'Squad mates\' names, jobs and EXP bars in a small movable, resizable box.';
 addon.link    = '';
 
@@ -416,7 +416,25 @@ local function drawBackground(th, x, y, w, h)
     if dl == nil then return; end
     local bgTint = imgui.GetColorU32({ 1, 1, 1, opacity() });
     local edgeTint = imgui.GetColorU32({ 1, 1, 1, 1 });
-    pcall(function () dl:PushClipRect({ x - 2, y - 2 }, { x + w + 2, y + h + 2 }, false); end);
+    -- (1.08) the clip rectangle is kept inside the screen. Ashita's D3D8 renderer cannot clip to a rectangle that
+    -- goes past the screen's edge: the pictures were then stretched over the whole screen when the box was dragged
+    -- partly off it. ImGui keeps its own clip rectangles on screen; this one has to be cut to the screen by hand.
+    local sw, sh = nil, nil;
+    pcall(function () sw, sh = two(imgui.GetIO().DisplaySize); end);
+    if not (sw and sh and sw > 0 and sh > 0) and imgui.GetMainViewport then
+        pcall(function () sw, sh = two(imgui.GetMainViewport().Size); end);
+    end
+    local pushed;
+    if sw and sh and sw > 0 and sh > 0 then
+        local cx1, cy1 = math.max(0, x - 2), math.max(0, y - 2);
+        local cx2, cy2 = math.min(sw, x + w + 2), math.min(sh, y + h + 2);
+        if cx2 <= cx1 or cy2 <= cy1 then return; end   -- (the box is wholly off the screen)
+        pushed = pcall(function () dl:PushClipRect({ cx1, cy1 }, { cx2, cy2 }, false); end);
+    else
+        -- (the screen's size is not known: cut to the window's own clip rectangle, which ImGui keeps on screen)
+        pushed = pcall(function () dl:PushClipRect({ x - 2, y - 2 }, { x + w + 2, y + h + 2 }, true); end);
+    end
+    if not pushed then return; end   -- (no picture rather than one stretched over the screen)
     local function img(name, p1, p2, uv1, uv2, tint)
         local t = texture(th .. '-' .. name);
         if t then dl:AddImage(t.ptr, p1, p2, uv1, uv2, tint); end
@@ -527,8 +545,13 @@ local function render()
     local th = themeNow();
     if imgui.SetNextWindowBgAlpha then imgui.SetNextWindowBgAlpha(th == 'None' and opacity() or 0); end
     local open = { true };
+    -- (1.07) never docked: Ashita's ImGui has docking on, and a window dragged to a screen edge snapped into the
+    -- screen's dock space and filled the whole screen. With NoDocking it just moves, off the edge too (ImGui keeps
+    -- a small corner on screen so it can be grabbed again). A box docked by an older version is undocked here.
+    if imgui.SetNextWindowDockID then pcall(imgui.SetNextWindowDockID, 0, ImGuiCond_Always); end
     local flags = ImGuiWindowFlags_NoCollapse + ImGuiWindowFlags_NoFocusOnAppearing + (ImGuiWindowFlags_NoTitleBar or 0)
-        + (ImGuiWindowFlags_NoScrollbar or 0) + (ImGuiWindowFlags_NoScrollWithMouse or 0);
+        + (ImGuiWindowFlags_NoScrollbar or 0) + (ImGuiWindowFlags_NoScrollWithMouse or 0)
+        + (ImGuiWindowFlags_NoDocking or 0);
     local vars = 0;
     if imgui.PushStyleVar then
         if pcall(imgui.PushStyleVar, ImGuiStyleVar_WindowPadding, { 10, 9 }) then vars = vars + 1; end
@@ -551,7 +574,14 @@ local function render()
         -- the place and size, kept for the next load
         local wx, wy = two(imgui.GetWindowPos());
         local ww, wh = two(imgui.GetWindowSize());
-        for key, v in pairs({ x = wx, y = wy, w = ww }) do   -- (1.05: not the height, which follows the rows)
+        -- (1.07) a docked box's place and size are the dock's, not the player's: not kept
+        local docked = false;
+        if imgui.IsWindowDocked then
+            local okD, d = pcall(imgui.IsWindowDocked);
+            docked = okD and d == true;
+        end
+        if ww and ww > 2000 then ww = nil; end   -- (a width from a dock: not kept)
+        for key, v in pairs(docked and {} or { x = wx, y = wy, w = ww }) do   -- (1.05: not the height, which follows the rows)
             if v and math.abs(v - (tonumber(S.cfg[key]) or -100000)) >= 1 then setCfg(key, math.floor(v + 0.5)); end
         end
         -- (1.06) the XIUI background, under everything that follows

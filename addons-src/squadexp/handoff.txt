@@ -1,0 +1,169 @@
+squadexp add-on: handoff
+========================
+Version 1.08 · Dec 4, 2026 · Billy
+Author line in the add-on: UnNamedKiller (XI: Forever Offline)
+
+
+SUMMARY
+-------
+squadexp is a standalone Ashita v4 add-on for XI: Forever Offline: a small on-screen
+box with each squad mate's name, main and support job (WAR 34/NIN 17) and an EXP bar
+toward the next level (2,500/5,000).
+
+  File:    addons/squadexp/squadexp.lua (one file, no dependencies; it uses XIUI's
+           background pictures when XIUI is installed)
+  Status:  runs in game. On Dec 4 it ran with four squad mates (names, jobs and EXP
+           bars shown) and the 1.08 off-screen fix was confirmed. It was written
+           without a Lua interpreter, so it has not been syntax-checked outside the game.
+  Origin:  first built inside servermenu 1.40 as its EXP box, then split out so
+           servermenu could stay unchanged.
+
+
+HOW TO USE IT
+-------------
+Install
+  1. Put the file at Ashita/addons/squadexp/squadexp.lua
+  2. In game: /addon load squadexp
+  3. To load it every session, add that line to the Ashita startup script.
+  The box shows at every load once the character is in the world.
+
+Mouse
+  Drag anywhere on the box     move it (partly off screen too; a few pixels stay on
+                               screen so it can be grabbed again)
+  Drag a side or corner        change the width (the height is automatic)
+  Right-click the box          settings: Text size, Background, Text and bars sliders,
+                               Background look list, Reset, Done, Hide box
+
+Commands
+  /sqexp                       show or hide (show, hide also work)
+  /sqexp refresh               ask the server again now
+  /sqexp scale <0.75-3>        text size (default 0.75)
+  /sqexp opacity <10-100>      background opacity (default 100)
+  /sqexp alpha <20-100>        whole box, text and bars too (default 100)
+  /sqexp theme <name>          xiui (default), window1-window8, plain, none
+  /sqexp reset                 first place and size
+  /sqexp help                  list the commands
+
+Rows
+  Name gold when the mate is out, dimmed when away. Job/sub prefers the sheet's
+  values over the mate list's; "(locked)" for a support job not unlocked. The bar
+  shows cur/needed or "Max level"; hover it for the EXP left to the next level.
+
+Settings file
+  config/addons/squadexp/settings.cfg (key=value): visible, x, y, w, scale, opacity,
+  alpha, theme. "h" is still written but unused since 1.05.
+
+
+HOW IT WORKS
+------------
+It types the same squad commands a player could and reads the server's answers.
+
+  Mate list   /say !squad panel every 30 s. Answer lines start "squadpanel:";
+              mate lines are slot|name|main|level|sub|sublevel|role|mode|out[|mask],
+              committed on "end".
+  EXP         /say !squad sheet <slot>, at most one every 6 s. A mate who is out is
+              refreshed every 20 s, an away mate every 5 min, most overdue first.
+              Answer lines start "squadsheet:"; it reads slot|n,
+              hdr|name|job|level|sub|sublevel|... and exp|job|level|cur|needed.
+  Spacing     chat lines go out 2.2 s apart, also 2.2 s after any /say from another
+              add-on or the player (the game drops lines sent too close), and never
+              while the chat input is open.
+  Chat log    squadpanel: and squadsheet: lines are always hidden; the !squad echo
+              and the generic "A command error occurred." line are hidden for 6 s
+              after its own sends.
+  servermenu  both can run together. squadexp reads answer lines even when
+              servermenu has blocked them, so servermenu's asks keep the box fresh.
+  Character   mate list and EXP are cleared when the logged-in character changes.
+
+UI details
+  Height      each frame measures the content height and pins the next frame's
+              height with SetNextWindowSizeConstraints. Width is the player's.
+  Text size   font pushed at the scaled size (PushFont(GetFont(), size), ImGui 1.92);
+              SetWindowFontScale only as a fallback (Ashita's ImGui lacks it).
+  XIUI look   theme "xiui" reads the party list's backgroundName from
+              config/addons/xiui/profiles/<profile>.lua (profile from
+              config/addons/xiui/<name>_<id>/settings.lua; Default otherwise;
+              Window1 if none found). Loads <theme>-bg/-tl/-tr/-bl/-br.png from
+              addons/XIUI/assets/backgrounds/ with D3DXCreateTextureFromFileA and
+              draws them on the window draw list: 21 px corners 1 px outside, arms
+              stretched (21/491 of the pictures). No XIUI code or pictures are copied
+              (XIUI is GPL-3.0).
+  Off screen  the pictures are drawn inside a clip rectangle cut to the screen
+              (GetIO().DisplaySize, else GetMainViewport().Size, else intersected
+              with the window's clip rectangle). See the 1.08 bug fix.
+  Title bar   none, like XIUI. With a picture theme the ImGui background is
+              transparent and the border size 0. If drawing fails once, it falls
+              back to the plain background for the session.
+
+
+VERSION HISTORY
+---------------
+1.08  Bug fix: the box no longer fills the screen when dragged partly off it.
+      Confirmed in game.
+1.07  Never docks (ImGuiWindowFlags_NoDocking, undocked with SetNextWindowDockID(0));
+      place and size not saved while docked. Did not fix the full-screen problem.
+1.06  XIUI window background (follows the party list theme), no title bar,
+      /sqexp theme, Hide box button, background default 100%.
+1.05  Height follows the number of mates; width still by hand.
+1.04  Text size 75% by default.
+1.03  Right-click settings: Text size, Background, Text and bars sliders;
+      /sqexp alpha.
+1.02  Box shown at every load.
+1.01  Bug fix: text size by PushFont; fixed the SetWindowFontScale (nil) error.
+1.0   Split out of servermenu 1.40: names, job/sub, EXP bar cur/needed,
+      resizable, place and size saved.
+
+
+BUG FIXES
+---------
+1.08  Box filled the screen when dragged off an edge
+  Symptom   with a XIUI picture theme, dragging the box partly off the screen
+            stretched its background picture over the whole screen (border lines
+            along the top and bottom of the screen). Text and bars stayed in place.
+            With /sqexp theme none it did not happen, which pinned it on the picture.
+  First try docking was suspected (1.07, NoDocking). Wrong cause; the flag is kept
+            because it does no harm.
+  Cause     drawBackground pushed its own clip rectangle, 2 px larger than the
+            window and not intersected with anything, so it ran past the screen's
+            edge. Ashita's D3D8 renderer cannot clip to such a rectangle and drew the
+            pictures stretched over the screen. ImGui's own clip rectangles always
+            stay on screen, so the text was fine.
+  Fix       the clip rectangle is cut to the screen before PushClipRect. If the
+            screen size cannot be read, it intersects with the window's clip
+            rectangle; if the push fails, no picture is drawn. A box wholly off
+            screen draws no picture.
+  Rule      any custom draw-list clip rectangle must stay inside the screen.
+
+1.01  SetWindowFontScale (nil) error
+  Symptom   error on load: SetWindowFontScale is nil.
+  Cause     Ashita's ImGui (1.92) has no SetWindowFontScale.
+  Fix       text size by PushFont(GetFont(), size); SetWindowFontScale only if
+            PushFont fails and the function exists.
+
+
+OPEN ITEMS
+----------
+  [x] Loads and shows mates, jobs and EXP bars (seen in game, Dec 4).
+  [x] Dragging partly off screen: keeps its size, does not fill the screen.
+  [ ] No [squadexp] error lines in the chat log after a longer session.
+  [ ] XIUI corners line up with the background edges (1 px offset copied from
+      XIUI's layout); the theme matches XIUI's party list.
+  [ ] Auto height: no clipped last row and no gap at the bottom, with the settings
+      strip open and closed.
+  [ ] Dragging from the background moves the box; dragging a slider or bar does not.
+  [ ] Right-click opens and closes the strip; Text size applies on release.
+  [ ] EXP bars fill for away mates as well as called ones.
+  [ ] With servermenu loaded: no doubled !squad lines, no dropped clicks in it.
+
+
+KNOWN LIMITS
+------------
+  Typed asks    every ask is a visible /say line (the echo is hidden). servermenu's
+                addon-channel packet (id 0x1F0, only when the server answers chan|1)
+                would remove that.
+  Old servers   a sheet answer without a slot| line is matched to a mate by name.
+  XIUI paths    XIUI is looked for only at addons/XIUI and config/addons/xiui; other
+                locations fall back to the plain background.
+  Unused        "h" is still saved but ignored since 1.05.
+  servermenu    the in-menu EXP box (servermenu 1.40) was delivered earlier, but the
+                user is keeping the original servermenu; drop 1.40 unless wanted.
