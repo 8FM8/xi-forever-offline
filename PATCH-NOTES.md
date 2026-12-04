@@ -2,6 +2,26 @@
 
 Newest first. The launcher shows this file on SYSTEM > Patch notes; the same notes go to #patch-notes on Discord.
 
+## v0.4.12 · 4 December 2026
+
+### New
+• Three new rate presets on the RULES page: Era+ (the new default: the era's pace with the comforts on), Era Classic (the game as it was, comforts off) and Easy mode (5x experience, 4x skill-ups, 2x drops, 3x gil). A preset now sets the comfort switches too. Rates you already changed are kept. Thanks Akiraheaven, Electronic, Meli and Pochy.
+• Hardcore and Randomized characters are locked to their own rates in every world, at home and visiting: Iron, Steel, Silver, Randomized, and Randomized with permadeath, each with updated rates (Silver is now 3x experience).
+• Short quest waits now cover relic weapons: Switchstix finishes them in under an hour, 2 hours and 1 hour (era waits with the switch off). A weapon already waiting is ready next time you talk to him. Thanks Bukk, Pochy, Migrain and Redacted.
+• Assault point rate on the RULES page (1 to 10x). Thanks Kusa7.
+• Any squad mate can wear any Cipher look, whatever its race or gender. Thanks Jaymz.
+• The app's fishing and crafting results go into your Mog House storage first (Mog Safe, Locker, Sack, Case, Satchel), not your inventory. Thanks Quaiton.
+• Fishing and crafting gear counts: the XIFO app reads the tools and gear your character has (with their in-game icons), and the in-game Craftzilla counts what you wear. Thanks TheGreatCacnea.
+• Launcher Home is just PLAY and your theme's own loading animation (art by Hurami); the status line, links and server log are on SYSTEM > Logs.
+
+### Fixes
+• Craftzilla in game no longer says "The game server has not answered" when the timestamp add-on is on. Thanks Josh, Quaiton, Yumainai and Phenomffxi.
+• The character cards (PLAY's characters, hardcore steps) scroll. Thanks Furion.
+• Squad EXP box (squadexp 1.08 by UnNamedKiller): it no longer fills the screen when dragged off an edge. Thanks PikaFox and Hyperion.
+• App: Fish and Craft show the same gil.
+• Auction house prices: a stack and its single pieces always agree, an HQ is never cheaper than the piece below it, crafting price gaps are closed, Hagun and the Broken Lu Shang's Rod have proper prices. Thanks Josh, Phenomffxi, peachy_lili, Meli and Fishsticks.
+• Chocobilious: Tapoh Lihzeh takes the Papaka Grass. Thanks Nobutadas.
+
 ## v0.4.11 · 3 December 2026
 
 ### New
