@@ -81,6 +81,10 @@ class CraftzillaWindow(unittest.TestCase):
         self.assertFalse(self.w.text_in("Hurami : cz|stop|gil"))            # somebody saying it
         self.assertFalse(self.w.text_in("cz|dance|now"))
         self.assertFalse(self.w.text_in("You obtain a bronze ingot."))
+        # (2026-12-04) the timestamp add-on's "[hh:mm:ss] " in front of the line the window reads
+        self.assertTrue(self.w.text_in("[21:03:04] cz|stop|gil"))
+        self.assertTrue(self.w.text_in("\x1e\x01[21:03:04] \x1e\x01cz|stop|gil"))
+        self.assertFalse(self.w.text_in("[21:03:04] Hurami : cz|stop|gil"))
 
     def test_one_craft(self):
         self.stock()

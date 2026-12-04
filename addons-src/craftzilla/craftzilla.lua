@@ -441,6 +441,10 @@ end
 -- a chat line: true when it was one of the server's (and so is kept out of the chat log)
 local function onText(message)
     local text = strip(message);
+    -- (2026-12-04, Josh, Quaiton, Yumainai, Phenomffxi: "The game server has not answered") the stock timestamp add-on
+    -- puts "[hh:mm:ss] " in front of every line, so "cz|" sat past the 8th character and every answer was taken for chat:
+    -- the window reads the original line now, and a time in front is taken off as well
+    text = text:gsub('^%[[%d:%.%s]+[AaPp]?[Mm]?%]%s*', '');
     local at = text:find('cz|', 1, true);
     if not at or at > 8 then return false; end
     local rest = text:sub(at + 3);
@@ -1057,7 +1061,7 @@ end);
 
 ashita.events.register('text_in', 'craftzilla_text_in', function(e)
     if e.blocked then return; end
-    if onText(e.message_modified or e.message) then e.blocked = true; end
+    if onText(e.message or e.message_modified) then e.blocked = true; end     -- (the original line: other add-ons change the shown one)
 end);
 
 ashita.events.register('command', 'craftzilla_command', function(e)

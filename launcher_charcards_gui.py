@@ -319,12 +319,20 @@ class CardScreen(tk.Toplevel):
         self.heading.pack(pady=(4, 2))
         self.sub = tk.Label(body, text="", bg=DARK, fg="#9a8f80", font=(w.UI_FONT, 10))
         self.sub.pack(pady=(0, 14))
-        self.grid_box = tk.Frame(body, bg=DARK)
-        self.grid_box.pack()
-        self.extra = tk.Frame(body, bg=DARK)
-        self.extra.pack(pady=(10, 0))
         bottom = tk.Frame(body, bg=DARK)
         bottom.pack(side="bottom", fill="x", pady=(14, 0))
+        # (2026-12-04, Furion: many characters or a short screen and the cards ran off the bottom with no way to reach
+        # them) the cards scroll; the window is as wide as a row of cards and no taller than the screen allows
+        self.scroll = w.ScrollPage(body, pad=(0, 0))
+        for part in (self.scroll, self.scroll.canvas, self.scroll.body):
+            part.configure(bg=DARK)
+        self.scroll.pack(fill="both", expand=True)
+        self.grid_box = tk.Frame(self.scroll.body, bg=DARK)
+        self.grid_box.pack()
+        self.extra = tk.Frame(self.scroll.body, bg=DARK)
+        self.extra.pack(pady=(10, 0))
+        for box in (self.grid_box, self.extra):
+            box.bind("<Configure>", lambda _e: self.fit(), add="+")
         self.show_var = tk.BooleanVar(value=True)      # (2026-11-29) no "Show this at PLAY" box: the cards are always PLAY
         w.button(bottom, "Cancel", self.close, small=True).pack(side="right")
         # (2026-12-01, the user) the bin: drag a character's card onto it to delete that character (and its squad)
@@ -356,6 +364,16 @@ class CardScreen(tk.Toplevel):
         self.chars = chars
         if not self.steps:
             self.show_list()
+
+    def fit(self):
+        """The card area asks for the room its cards need: all of the width, and the height up to what the screen has."""
+        try:
+            need_w = max(self.grid_box.winfo_reqwidth(), self.extra.winfo_reqwidth())
+            need_h = self.grid_box.winfo_reqheight() + self.extra.winfo_reqheight() + 20
+            room = max(240, self.winfo_screenheight() - 300)
+            self.scroll.canvas.configure(width=need_w, height=min(need_h, room))
+        except (tk.TclError, AttributeError):
+            pass
 
     def clear(self):
         self.gen = getattr(self, "gen", 0) + 1           # cards still being dealt for the last step are dropped
