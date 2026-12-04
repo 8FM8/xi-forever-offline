@@ -147,6 +147,33 @@ def apply(kit, game, log=print):
     return None
 
 
+ORDER = ("fire", "ice", "wind", "earth", "thunder", "light", "dark")   # the server's colour numbers 1-7
+
+
+def ready(game):
+    """The colours whose model slot holds the wyvern in this game now (the server uses only these: 2026-12-04, Birkin07's
+    gold wyvern showed the slot's own monster when the colour was not in his game)."""
+    out = set()
+    for element, model in SLOTS.items():
+        try:
+            parts = file_path(game, model_file_id(model))
+            if parts:
+                with open(os.path.join(game, *parts), "rb") as handle:
+                    if _texture(handle.read()) is not None:
+                        out.add(element)
+        except OSError:
+            pass
+    return out
+
+
+def ready_lua(game):
+    have = ready(game) if game else set()
+    marks = ", ".join("[%d] = %s" % (i + 1, "true" if e in have else "false") for i, e in enumerate(ORDER))
+    return ("-- Written by the XI: Forever Offline launcher at every PLAY (wyvern_colours.py). Do not edit.\n"
+            "-- The wyvern colours that are in this PC's game; the others show as the game's own blue.\n"
+            "return { ready = { %s } }\n" % marks)
+
+
 def restore(kit, game):
     import shutil
     done = False

@@ -836,9 +836,28 @@ def apply_all(kit, game, server, log=print, ashita=None):
              ("Mode titles", lambda: mode_titles(kit, game, log)),
              ("Mode marks", lambda: mode_marks(kit, game, log)),
              ("Forever Crab", lambda: forever_crab(kit, game, log)),
-             ("Wyvern colours", lambda: _kit_module(kit, "wyvern_colours").apply(kit, game, log)),
+             ("Wyvern colours", lambda: wyvern_colours_step(kit, game, server, log)),
              ("Mount files", lambda: forever_skateboard(kit, game, log)))
     return messages + run_steps(steps, game, log)
+
+
+def wyvern_colours_step(kit, game, server, log=print):
+    """(2026-12-04, Birkin07: his gold wyvern was another monster) puts the colours in the game, then tells the server
+    which ones are there (modules/custom/lua/wyvern_colours_config.lua), so a colour that is not shows as blue."""
+    module = _kit_module(kit, "wyvern_colours")
+    message = None
+    try:
+        message = module.apply(kit, game, log)
+    finally:
+        if server:
+            try:
+                folder = os.path.join(server, "modules", "custom", "lua")
+                if os.path.isdir(folder):
+                    with open(os.path.join(folder, "wyvern_colours_config.lua"), "w", encoding="utf-8", newline="\n") as f:
+                        f.write(module.ready_lua(game))
+            except OSError as problem:
+                log(f"Wyvern colours: the server's list was not written ({problem}).")
+    return message
 
 
 def run_steps(steps, game, log):

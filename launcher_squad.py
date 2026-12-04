@@ -412,6 +412,9 @@ def set_jobs(conn, charid, mate_id, mjob, sjob):
         sjob = 0
     current = _all(conn, "SELECT mjob, sjob FROM squad_mate WHERE id = ?", (mate_id,))
     already = {int(current[0][0]), int(current[0][1])} if current else set()
+    # (2026-12-04, PikaFox, Dexee) a Randomized squad mate may be any job Fate gave it, unlocked by the player or not
+    # (as squad.lua's jobUnlocked in game): the page offered Blue Mage and then refused it
+    already |= set(random_jobs(conn, charid, mate_id) or ())
     _require_unlocked(conn, charid, [mjob, sjob], already)
     _run(conn, "UPDATE squad_mate SET mjob = ?, sjob = ? WHERE id = ?", (mjob, sjob, mate_id))
 
