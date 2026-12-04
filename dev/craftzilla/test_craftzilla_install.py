@@ -50,8 +50,31 @@ class Install(unittest.TestCase):
         self.assertIn("!/craftzilla_items.json", lines)
 
     def test_off_by_default(self):
-        for names in (S.START_ADDONS, S.STOCK_ADDONS, S.STOCK_PLUGINS, getattr(S, "ONCE_ADDONS", ())):
+        # the three ways the launcher starts an add-on with the game: a new install's start script (STOCK + START),
+        # the "switched on once" list (ONCE_ADDONS: name first), and nothing else
+        for names in (S.START_ADDONS, S.STOCK_ADDONS, S.STOCK_PLUGINS):
             self.assertNotIn("craftzilla", [str(n).lower() for n in names], "a new install does not start it")
+        once = [str(entry[0] if isinstance(entry, (tuple, list)) else entry).lower() for entry in getattr(S, "ONCE_ADDONS", ())]
+        self.assertTrue(once, "ONCE_ADDONS was read")
+        self.assertNotIn("craftzilla", once, "it is not switched on once either")
+
+    def test_play_does_not_switch_it_on(self):
+        # what PLAY does on an install that has never seen it: copy the kit's add-ons, then switch on the "once" ones
+        for name, source, _said in S.ONCE_ADDONS:
+            write(os.path.join(self.kit, source), "-- " + name)
+            if source.startswith("addons-src"):
+                continue
+            write(os.path.join(self.ashita, "addons", name, name + ".lua"), "-- " + name)
+        S.install_own_addons(self.kit, self.ashita)
+        said = []
+        S.enable_new_addons(self.kit, self.ashita, "phoenixsolo.ini", log=said.append)
+        on = self.enabled()
+        self.assertIn("squadpass", on)                       # (the list does work: its own add-ons came on)
+        self.assertNotIn("craftzilla", on)
+        self.assertFalse([line for line in said if "craftzilla" in line.lower()])
+        self.assertFalse(os.path.exists(os.path.join(self.ashita, "config", "addons", "craftzilla", "enabled-once.txt")))
+        S.enable_new_addons(self.kit, self.ashita, "phoenixsolo.ini", log=said.append)      # and the PLAY after that
+        self.assertNotIn("craftzilla", self.enabled())
 
     def test_copied_not_started(self):
         S.install_own_addons(self.kit, self.ashita)
