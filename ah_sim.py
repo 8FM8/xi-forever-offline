@@ -105,6 +105,11 @@ DEFAULTS = {
         "max_delay_seconds": 1200,
         "max_price_ratio": 1.5,              # prices above this x fair value are never bought
     },
+    "bot_listings": {                        # (2026-12-03) bot players' unsold listings that never sell (reprice_bot_listings)
+        "fix_above_shop": True,              # priced above what an NPC shop sells it for: down to the shop's price at once
+        "reprice_after_days": 7,             # unsold this long: down to the fair price, then lower again each further period
+        "weekly_drop": 0.10,                 # ... by this share each time (never at or below what a shop pays for it)
+    },
 }
 
 REQUIRED_COLUMNS = {"itemid", "stack", "seller", "seller_name", "date", "price", "buyer_name", "sale", "sell_date"}
@@ -621,6 +626,48 @@ def buy_player_listings(conn, settings, items, now, rng=None):
     return bought
 
 
+BOT_PASSWORD = "!bot-account-no-login!"   # bots.cpp: a bot player's account is "bot_<id>" with this password (no one logs in)
+
+
+def reprice_bot_listings(conn, settings, items, now, dry_run=False):
+    """(2026-12-03, DelicateCode) A bot player's listing that never sells is priced lower, as a player would relist it:
+    above what an NPC shop sells the item for -> the shop's price at once (no one pays more, buy_player_listings never
+    does); unsold for reprice_after_days -> the fair price, then weekly_drop lower each further period, never at or below
+    what a shop pays for it (the bot would rather sell it there). Only the price and the date (as a relist) of an UNSOLD
+    listing of a BOT account change: nothing is sold, bought, moved or paid (the auction_house_buy trigger pays only when
+    sale is set, and this never touches a row with a sale), and real players' listings are never touched.
+    Returns the changes [(id, old price, new price)]; dry_run=True changes nothing."""
+    cfg = settings.get("bot_listings", {})
+    period = int(cfg.get("reprice_after_days", 7)) * 86400
+    drop = float(cfg.get("weekly_drop", 0.10))
+    fix_above_shop = bool(cfg.get("fix_above_shop", True))
+    if period <= 0 and not fix_above_shop:
+        return []
+    rows = query(conn, "SELECT h.id, h.itemid, h.stack, h.price, h.date FROM auction_house h "
+                       "JOIN chars c ON c.charid = h.seller JOIN accounts a ON a.id = c.accid "
+                       "WHERE h.sale = 0 AND h.seller <> 0 AND SUBSTR(a.login, 1, 4) = 'bot_' AND a.password = ?", (BOT_PASSWORD,))
+    changes = []
+    for row_id, itemid, stack, price, listed in rows:
+        item = items.get(int(itemid))
+        if item is None:
+            continue  # not an era item, or no known value: left as it is
+        n = item.stack_size if int(stack) else 1
+        price, new = int(price), int(price)
+        if fix_above_shop and item.cap and new > item.cap * n:
+            new = item.cap * n
+        if period > 0 and now - int(listed) >= period:
+            value = (item.stack_fair or item.fair * item.stack_size) if int(stack) else item.fair
+            # above the fair price: down to it; already at or under it (an earlier step): drop lower this time
+            new = min(new, int(value) if price > value else int(price * (1.0 - drop)))
+        new = max(new, item.basesell * n + 1)  # never at or below what a shop pays for it
+        if new < price:
+            changes.append((int(row_id), price, new))
+    if not dry_run:
+        for row_id, _old, new in changes:
+            execute(conn, "UPDATE auction_house SET price = ?, date = ? WHERE id = ? AND sale = 0", (new, now, row_id))
+    return changes
+
+
 def housekeeping(conn, now):
     # bot listings stay "fresh" so the game never expires them (sold ones are kept as sale history, see trim_history)
     execute(conn, "UPDATE auction_house SET date = ? WHERE seller = 0 AND sale = 0 AND date < ?", (now, now - 86400))
@@ -793,6 +840,9 @@ def cycle(conn, settings, items, now=None, rng=None):
     now = int(now or time.time())
     bought = buy_player_listings(conn, settings, items, now, rng)
     housekeeping(conn, now)
+    repriced = reprice_bot_listings(conn, settings, items, now)
+    if repriced:
+        print(time.strftime("%H:%M:%S") + f"  lowered the price of {len(repriced)} bot listings that were not selling", flush=True)
     market_buys(conn, settings, now, rng)
     trim_history(conn, settings)
     added = stock(conn, settings, items, now, rng=rng)  # anything bought is back in stock within a minute
