@@ -147,6 +147,8 @@
 # (2026-11-27) NPC shop prices (dev/ah/make_npc_prices.py) and famous items' prices: ah_sim.py caps and fills with them
 !/ah_npc_prices.json
 !/ah_famous_prices.json
+# (2026-12-04) prices that close crafting gaps (dev/ah/make_craft_prices.py): ah_sim.py uses them in place of the market's
+!/ah_craft_prices.json
 # (2026-12-03) Craftzilla: the items and key items its recipes know (dev/craftzilla/build_craft_data.py); the launcher
 # tells the XIFO app which of them are in a character's bags
 !/craftzilla_items.json

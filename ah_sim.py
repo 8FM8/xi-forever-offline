@@ -242,16 +242,19 @@ class Item:
 # (2026-11-27, the user: "prices should be era-ish accurate or comparable to Horizon ... some items sold cheap from npcs
 # were selling a lot on the ah, we need to fix that")
 NPC_PRICE_FILE = "ah_npc_prices.json"         # dev/ah/make_npc_prices.py: the lowest NPC shop price per item
-FAMOUS_PRICE_FILE = "ah_famous_prices.json"   # famous era items Horizon's market has no price for (edit freely)
-PRICE_RULES = "npc2+dyna10k+hqera+cursed+stacks"    # part of the price stamp: a change restocks at the new prices (dyna10k: the 10,000 pieces, ah_famous_prices.json; cursed: hq_floor; stacks: market_pair)
+FAMOUS_PRICE_FILE = "ah_famous_prices.json"   # famous era items Horizon's market has no price for (edit freely); its "instead" part: hand prices used instead of the market's
+CRAFT_PRICE_FILE = "ah_craft_prices.json"     # dev/ah/make_craft_prices.py: prices that close the gap where a recipe's result sold for far more than its materials
+PRICE_RULES = "npc2+dyna10k+hqera+cursed+stacks+hqall+craft"   # part of the price stamp: a change restocks at the new prices (dyna10k: the 10,000 pieces, ah_famous_prices.json; cursed, hqall: hq_floor; stacks: market_pair; craft: ah_craft_prices.json)
 
 
 def load_id_prices(name, here=HERE):
-    """{itemid: price} from one of the two files above; {} when it is missing or broken."""
+    """{itemid: price} from one of the price files above ("file.json#part": that part of the file, not its "items");
+    {} when it is missing or broken."""
+    name, _, part = name.partition("#")
     try:
         with open(os.path.join(here, name), "r", encoding="utf-8-sig") as f:
             data = json.load(f)
-        return {int(k): int(v) for k, v in data.get("items", {}).items() if int(v) > 0}
+        return {int(k): int(v) for k, v in data.get(part or "items", {}).items() if int(v) > 0}
     except (OSError, ValueError, TypeError, AttributeError):
         return {}
 
@@ -501,6 +504,9 @@ def eligible_items(conn, settings, price_data=None):
     ratios = calibrate([(i, b, e, l) for i, _n, _s, b, e, l in era_rows], market, settings["prices"]) if market else {}
     rate = price_rate()
     npc, famous = load_id_prices(NPC_PRICE_FILE), load_id_prices(FAMOUS_PRICE_FILE)
+    # (2026-12-04) "instead": a hand price that stands in for the market's (Phenomffxi: Hagun at 4,900, its HorizonXI
+    # price); craft: see CRAFT_PRICE_FILE (a hand price is never moved by it)
+    instead, craft = load_id_prices(FAMOUS_PRICE_FILE + "#instead"), load_id_prices(CRAFT_PRICE_FILE)
     thin = (price_data or {}).get("thin")
     thin_single = frozenset(int(i) for i in (thin.get("single") or ())) if isinstance(thin, dict) else frozenset()
     items = {}
@@ -510,7 +516,9 @@ def eligible_items(conn, settings, price_data=None):
         stack_fair = None
         if stack_size > 1 and stack:
             stack_fair = max(int(stack), basesell * stack_size + 1)
-        if single:
+        if itemid in instead:
+            fair, source = max(instead[itemid], basesell + 1), "famous"
+        elif single:
             fair, source = max(int(single), basesell + 1), "horizon"
         elif itemid in famous:
             fair, source = max(famous[itemid], basesell + 1), "famous"
@@ -526,6 +534,8 @@ def eligible_items(conn, settings, price_data=None):
             if equipment:
                 fair = max(fair, level * 100)
             source = "fallback"
+        if itemid in craft and source != "famous":
+            fair, source = max(craft[itemid], basesell + 1), "craft"
         if rate != 1.0:
             fair = max(int(fair * rate), basesell + 1)
             if stack_fair:
@@ -545,14 +555,14 @@ def eligible_items(conn, settings, price_data=None):
             pieces = fair * stack_size
             stack_fair = max(basesell * stack_size + 1, min(int(STACK_HIGH * pieces), max(stack_fair, -int(-(STACK_LOW * pieces) // 1))))
         items[itemid] = Item(itemid, name, stack_size, basesell, level, equipment, fair, stack_fair, source, cap)
-    hq_floor(items)
+    hq_floor(items, settings.get("stock", {}).get("price_jitter", 0.15))
     return items
 
 
 # (2026-11-30, Art-Machine: "NQ 2,000,000, HQ 12,000") an HQ item sells to NPCs for about what its NQ does, so one with no
 # market price of its own was estimated from that and could list far below its NQ. Such a "+1" (or "+2") is now never
-# below HQ_STEP x the version one step down. A market, famous or NPC price of its own is left as it is: some HQs really
-# are cheaper than their NQ (the NQ is a crafting ingredient).
+# below HQ_STEP x the version one step down. (Until 2026-12-04 a market, famous or NPC price of its own was left as it
+# was; see hq_floor.)
 HQ_STEP = 2.0
 _HQ_NAME = re.compile(r"^(.*)_\+([1-3])$")
 # (2026-12-03, ArrynRoyce: "bots selling cursed breastplate -1 for 900 gil"; Phenomffxi: "some of the NQ cursed gear is more
@@ -565,29 +575,42 @@ CURSED_MIN = 2000000
 _CURSED_HQ = re.compile(r"^(cursed_.*)_-1$")
 
 
-def hq_floor(items):
+# (2026-12-04, Hurami: "hq should never be cheaper"; Phenomffxi) 46 HQs with a HorizonXI price of their own were under
+# the piece below them (Dragon Mail +1 200,000, Dragon Mail 460,000): few +1s sell there, so one odd sale is the price.
+# The rule that left such prices alone is gone. An HQ with a price of its own is now at least the piece below it times
+# the listing spread, so that even its cheapest listing is never under the dearest listing of the piece below (and
+# never above what an NPC shop asks for it). One with no price of its own: HQ_STEP and the cursed rule, as before.
+def hq_floor(items, jitter=0.15):
     by_name = {it.name: it for it in items.values()}
+    own = ("horizon", "famous", "npc", "craft")
+    spread = (1.0 + jitter) / (1.0 - jitter) if 0.0 <= jitter < 0.9 else 1.0
+
+    def lift(it, floor):
+        cap = getattr(it, "cap", None)
+        if cap:
+            floor = min(floor, cap)
+        if floor > it.fair:
+            it.fair, it.source = floor, "hq"
+            if it.stack_fair:                         # (its stack follows: still STACK_LOW of its pieces or more)
+                it.stack_fair = max(it.stack_fair, -int(-(STACK_LOW * it.fair * it.stack_size) // 1))
+
     for step in (1, 2, 3):
         for it in items.values():
             m = _HQ_NAME.match(it.name or "")
-            if not m or int(m.group(2)) != step or it.source in ("horizon", "famous", "npc"):
+            if not m or int(m.group(2)) != step:
                 continue
             below = by_name.get(m.group(1) if step == 1 else "%s_+%d" % (m.group(1), step - 1))
-            if below is None:
-                continue
-            floor = int(below.fair * HQ_STEP)
-            if floor > it.fair:
-                it.fair, it.source = floor, "hq"
-                if it.stack_fair and below.stack_fair:
-                    it.stack_fair = max(it.stack_fair, int(below.stack_fair * HQ_STEP))
+            if below is not None:
+                lift(it, int(below.fair * spread) + 1 if it.source in own else int(below.fair * HQ_STEP))
     for it in items.values():
         m = _CURSED_HQ.match(it.name or "")
-        if not m or it.source in ("horizon", "famous", "npc"):
+        if not m:
             continue
         below = by_name.get(m.group(1))
-        floor = max(CURSED_MIN, int(below.fair * CURSED_STEP) if below is not None else 0)
-        if floor > it.fair:
-            it.fair, it.source = floor, "hq"
+        if it.source not in own:
+            lift(it, max(CURSED_MIN, int(below.fair * CURSED_STEP) if below is not None else 0))
+        elif below is not None:
+            lift(it, int(below.fair * spread) + 1)
 
 
 def target_depth(item, stock):
