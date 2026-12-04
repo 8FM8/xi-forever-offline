@@ -22,6 +22,7 @@ WHY = ("This compares every file of your game with the up-to-date game files and
        "healthy game (at most {most:.1f} GB). Your era files, your settings and your characters stay, and the launcher "
        "puts its own changes back the next time you press PLAY.\n\nCheck the game files now?")
 RUNNING = "Close the game first (press STOP), then check the game files."
+BUSY = "The game files are being checked already. Wait for \"Your game files are checked\" in the log."
 NO_FOLDER = "The launcher does not know where your game is. Set the game folder above first."
 NO_LIST = ("The list of up-to-date game files could not be reached ({problem}). Check your internet connection and "
            "try again.")
@@ -35,6 +36,21 @@ def start(app, kit, ask, notify, fetch_manifest=None, update=None, in_thread=Tru
     if getattr(app, "running", False):
         notify(RUNNING)
         return False
+    # (2026-12-03, Syfin) a second press while a check was still looking at the files started a second check: two
+    # downloads of the same bundles into the same file ("[WinError 32] ... being used by another process") and two
+    # threads replacing the same game files at once. One check at a time.
+    if getattr(app, "gamecheck_busy", False):
+        notify(BUSY)
+        return False
+    app.gamecheck_busy = True
+    try:
+        return _start(app, kit, ask, notify, fetch_manifest, update, in_thread)
+    finally:
+        if not getattr(app, "gamecheck_thread", False):
+            app.gamecheck_busy = False
+
+
+def _start(app, kit, ask, notify, fetch_manifest, update, in_thread):
     import launcher_game as lg
     ffxi = app.cfg.get("ffxi_client_dir", "")
     viewer = lg.viewer_dir(app.cfg)
@@ -64,12 +80,15 @@ def start(app, kit, ask, notify, fetch_manifest=None, update=None, in_thread=Tru
             app.say(f"Could not finish checking the game files: {problem}  Press the button to try again "
                     "(finished parts are kept).")
         finally:
+            app.gamecheck_thread = False
+            app.gamecheck_busy = False
             try:
                 app.after(0, lambda: _busy(app, False))
             except Exception:
                 _busy(app, False)
 
     if in_thread:
+        app.gamecheck_thread = True
         threading.Thread(target=work, daemon=True).start()
     else:
         work()
