@@ -2,6 +2,17 @@
 
 Newest first. The launcher shows this file on SYSTEM > Patch notes; the same notes go to #patch-notes on Discord.
 
+## v0.4.13 · 4 December 2026
+
+### New
+• Randomized squad mates can roll Puppetmaster again, now that squad Puppetmasters call a real automaton.
+• Short quest waits cover Yomi Okuri (SAM AF2): after The Sacred Katana, Jaucribaix only needs you to zone, not to wait for Japanese midnight. Thanks Zenshin.
+
+### Fixes
+• Wyvern colours: a colour that didn't make it into your game shows as the normal blue wyvern instead of another monster. Thanks Birkin07.
+• Randomized squad mates can be set to any job Fate gave them, main or support, on the launcher's Squad page. Thanks PikaFox and Dexee.
+• "Squad gets all gear" includes Warlock's Chapeau, Hunter's Beret and Socks, Drachen Armet, Beast Trousers and the Temple Earring. Thanks krazy.
+
 ## v0.4.12 · 4 December 2026
 
 ### New
