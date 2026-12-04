@@ -243,7 +243,7 @@ class Item:
 # were selling a lot on the ah, we need to fix that")
 NPC_PRICE_FILE = "ah_npc_prices.json"         # dev/ah/make_npc_prices.py: the lowest NPC shop price per item
 FAMOUS_PRICE_FILE = "ah_famous_prices.json"   # famous era items Horizon's market has no price for (edit freely)
-PRICE_RULES = "npc2+dyna10k+hqera+cursed"           # part of the price stamp: a change restocks at the new prices (dyna10k: the 10,000 pieces, ah_famous_prices.json; cursed: hq_floor)
+PRICE_RULES = "npc2+dyna10k+hqera+cursed+stacks"    # part of the price stamp: a change restocks at the new prices (dyna10k: the 10,000 pieces, ah_famous_prices.json; cursed: hq_floor; stacks: market_pair)
 
 
 def load_id_prices(name, here=HERE):
@@ -360,6 +360,25 @@ def parse_psxi(payload):
     return out
 
 
+def thin_sides(payload):
+    """For each item the PSXI snapshot has both a single and a stack price for: which of the two rests on fewer sales
+    in its last 7 days (a tie: the older last sale; still a tie: the stack). {"single": [item ids], "stack": [item ids]};
+    kept in the price file as "thin", for market_pair below."""
+    rows = payload.get("data") if isinstance(payload, dict) else payload
+    out = {"single": [], "stack": []}
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or row.get("itemId") is None:
+            continue
+        ah = row.get("ah") or {}
+        single, stack = ah.get("single"), ah.get("stack")
+        if not _pick(single) or not _pick(stack):
+            continue
+        a = (single.get("volume") or 0, str(single.get("lastSaleDate") or ""))
+        b = (stack.get("volume") or 0, str(stack.get("lastSaleDate") or ""))
+        out["single" if a < b else "stack"].append(int(row["itemId"]))
+    return out
+
+
 def fetch_prices(settings, here=HERE):
     import urllib.request
 
@@ -370,10 +389,12 @@ def fetch_prices(settings, here=HERE):
         raw = answer.read()
     with open(os.path.join(here, "ah_prices_raw.json"), "wb") as f:
         f.write(raw)  # kept for checking, if the format ever changes
-    prices = parse_psxi(json.loads(raw.decode("utf-8")))
+    payload = json.loads(raw.decode("utf-8"))
+    prices = parse_psxi(payload)
     if not prices:
         raise SystemExit("PSXI answered but no prices were found in it. The answer is saved in ah_prices_raw.json - send it to Claude.")
-    data = {"source": url, "fetched": int(time.time()), "items": {str(k): v for k, v in sorted(prices.items())}}
+    data = {"source": url, "fetched": int(time.time()), "items": {str(k): v for k, v in sorted(prices.items())},
+            "thin": thin_sides(payload)}
     with open(os.path.join(here, settings["prices"]["price_file"]), "w", encoding="utf-8") as f:
         json.dump(data, f)
     return data
@@ -430,6 +451,39 @@ def price_rate(here=HERE):
         return 1.0
 
 
+# (2026-12-04, peachy_lili, Meli: "single prices on ah" - 99 Gysahl Greens for less than a few of them go for one by one)
+# HorizonXI's single price and stack price are two separate numbers, and either can rest on one old or odd sale (a stack
+# of 12 Megalobugard Tusks "sold" for 102 million while one goes for 790,000; one Acid Bolt Head for 26,500 while 99 go
+# for 22,000). The market here buys whatever is listed at its price, so every such gap was free gil: buy the stack and
+# list the pieces, or the other way round. A stack is now always worth STACK_LOW to STACK_HIGH of its pieces. When the
+# two prices are further apart than that, the one with fewer recent sales behind it (the price file's "thin" list;
+# without one, the stack price) gives way to the other.
+STACK_LOW, STACK_HIGH = 0.75, 1.0
+# With "Modern item stacks" on these stack to 99, but HorizonXI sells them in stacks of 12 (read as 99, each piece would
+# go for less than an NPC pays for it): Pickaxe, Sickle, Hatchet, Bundling Twine, Gysahl Greens. Their stack price is
+# scaled to our stack. (The other 12 -> 99 items - bait, pebbles, shuriken - are stacks of 99 on HorizonXI as well.)
+MARKET_STACK_OF_12 = frozenset({605, 1020, 1021, 1657, 4545})
+
+
+def market_pair(itemid, single, stack, stack_size, thin_single=()):
+    """One item's single and stack price from the market file, made to agree for a stack of stack_size."""
+    if not stack or stack_size <= 1:
+        return single, stack
+    stack = int(stack)
+    if itemid in MARKET_STACK_OF_12 and stack_size > 12:
+        stack = stack * stack_size // 12
+    if not single:
+        return single, stack
+    single = int(single)
+    if itemid in thin_single:                            # the single price gives way: it follows the stack price
+        if stack < STACK_LOW * single * stack_size:
+            single = max(1, int(stack / (STACK_LOW * stack_size)))
+        elif stack > STACK_HIGH * single * stack_size:
+            single = -int(-stack // (STACK_HIGH * stack_size))
+    # the stack price gives way (and whole gil: a few-gil single price cannot always land in the range by itself)
+    return single, min(int(STACK_HIGH * single * stack_size), max(stack, -int(-(STACK_LOW * single * stack_size) // 1)))
+
+
 def eligible_items(conn, settings, price_data=None):
     rows = query(conn, "SELECT b.itemid, b.name, b.stackSize, b.BaseSell, e.itemId, e.level, e.ilevel, e.su_level "
                        "FROM item_basic b LEFT JOIN item_equipment e ON e.itemId = b.itemid "
@@ -447,9 +501,12 @@ def eligible_items(conn, settings, price_data=None):
     ratios = calibrate([(i, b, e, l) for i, _n, _s, b, e, l in era_rows], market, settings["prices"]) if market else {}
     rate = price_rate()
     npc, famous = load_id_prices(NPC_PRICE_FILE), load_id_prices(FAMOUS_PRICE_FILE)
+    thin = (price_data or {}).get("thin")
+    thin_single = frozenset(int(i) for i in (thin.get("single") or ())) if isinstance(thin, dict) else frozenset()
     items = {}
     for itemid, name, stack_size, basesell, equipment, level in era_rows:
-        single, stack = (market.get(itemid) or [None, None])
+        single, stack = (market.get(itemid) or [None, None])[:2]
+        single, stack = market_pair(itemid, single, stack, stack_size, thin_single)
         stack_fair = None
         if stack_size > 1 and stack:
             stack_fair = max(int(stack), basesell * stack_size + 1)
@@ -483,6 +540,10 @@ def eligible_items(conn, settings, price_data=None):
                 stack_fair = cap * stack_size
         else:
             cap = None
+        if stack_fair:
+            # (the vendor floor, the price rate and the shop's cap above each move one of the two: back in step)
+            pieces = fair * stack_size
+            stack_fair = max(basesell * stack_size + 1, min(int(STACK_HIGH * pieces), max(stack_fair, -int(-(STACK_LOW * pieces) // 1))))
         items[itemid] = Item(itemid, name, stack_size, basesell, level, equipment, fair, stack_fair, source, cap)
     hq_floor(items)
     return items
