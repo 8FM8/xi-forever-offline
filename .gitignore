@@ -147,6 +147,9 @@
 # (2026-11-27) NPC shop prices (dev/ah/make_npc_prices.py) and famous items' prices: ah_sim.py caps and fills with them
 !/ah_npc_prices.json
 !/ah_famous_prices.json
+# (2026-12-03) Craftzilla: the items and key items its recipes know (dev/craftzilla/build_craft_data.py); the launcher
+# tells the XIFO app which of them are in a character's bags
+!/craftzilla_items.json
 !/conquest_sim.py
 # main_auto.py (database password in it) and chat_cleanup.py (one-off patcher) are not shared
 !/house_rules.py
@@ -202,6 +205,7 @@
 !/addons-src/squadtrade/
 # (2026-12-03) squad mates beside you stop holding you up (Kiko)
 !/addons-src/squadpass/
+!/addons-src/craftzilla/
 
 # ---- server modules (copies kept with the kit) ----
 !/squad-behavior/

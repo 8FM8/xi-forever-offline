@@ -14,6 +14,7 @@ too) and sends back what it caught with portable fishing; the launcher takes tha
   POST /armory/api/claim       (phone key)     {"code"} -> {"ok", "names"}
   GET  /armory/api/me          (phone key)     -> {"cards": [...full cards...], "pending": [...]}
   POST /armory/api/fish        (phone key)     {"id", "char", "catches": [{"item","count"}], "skill", "gil", "bait"} -> {"ok"}
+                               (2026-12-03) Craftzilla sends its crafting the same way: {"craft": {"n", "made", "used", "skills", "gil"}}
   GET  /armory/api/fish        (launcher key)  -> {"reports": [...]}     the launcher applies them, then:
   POST /armory/api/fish/done   (launcher key)  {"ids": [...]}
   GET  /armory/api/list?q=&page=               public characters (summary)
@@ -59,6 +60,7 @@ PAIR_SECONDS = 600
 PAIR_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 MAX_REPORTS = 200            # waiting fishing reports per launcher
 MAX_CATCH = 300              # catches in one report
+MAX_CRAFT_ITEMS = 400        # (Craftzilla) different items in a character's carried bags, or in one crafting report
 PAGE = 40
 JOBS = ["WAR", "MNK", "WHM", "BLM", "RDM", "THF", "PLD", "DRK", "BST", "BRD", "RNG", "SAM", "NIN", "DRG", "SMN", "BLU",
         "COR", "PUP", "DNC", "SCH", "GEO", "RUN"]
@@ -119,6 +121,55 @@ def ago(t):
 
 
 # ---------------------------------------------------------------------------------------------------- the card
+def item_id(value):
+    """An item id that is a real item's (never 0, never gil's 65535), or 0."""
+    v = num(value, 0, 10 ** 9)
+    return v if 1 <= v <= 65534 else 0
+
+
+def clean_craft(raw):
+    """(2026-12-03) Craftzilla's part of a card: what the carried bags hold ([item, how many]), the crafting key items and
+    the world's own crafting rules. Only the owner's phone ever gets it (public_card leaves it out)."""
+    if not isinstance(raw, dict):
+        return None
+
+    def rate(key, lo, hi, default):
+        try:
+            return round(max(lo, min(hi, float(raw.get(key, default)))), 3)
+        except (TypeError, ValueError):
+            return default
+    bags = []
+    for pair in (raw.get("bags") or [])[:MAX_CRAFT_ITEMS]:
+        if isinstance(pair, (list, tuple)) and len(pair) == 2 and item_id(pair[0]) and num(pair[1], 0, 99999):
+            bags.append([item_id(pair[0]), num(pair[1], 1, 99999)])
+    return {"bags": bags, "keys": [num(k, 1, 65535) for k in (raw.get("keys") or [])[:64] if num(k, 0, 65535)],
+            "rate": rate("rate", 0.0, 20.0, 1.0), "hq": rate("hq", 0.0, 20.0, 1.0),
+            "cap": num(raw.get("cap"), 0, 1100, 600), "spec": num(raw.get("spec"), 0, 8800, 400), "modern": bool(raw.get("modern")),
+            "tags": [x for x in (raw.get("tags") or [])[:16] if isinstance(x, str) and re.fullmatch(r"[A-Z0-9_]{1,14}", x)],
+            "ahRate": rate("ahRate", 0.1, 10.0, 1.0), "ah": bool(raw.get("ah"))}
+
+
+def clean_craft_report(raw):
+    """(2026-12-03) Crafting done in the app: results on their way home, the character's own materials used, skill
+    gained in tenths by craft (negative when the specialization rule took it), gil spent in the shop. None when empty."""
+    if not isinstance(raw, dict):
+        return None
+
+    def items(key):
+        out = []
+        for c in (raw.get(key) or [])[:MAX_CRAFT_ITEMS]:
+            if isinstance(c, dict) and item_id(c.get("item")) and num(c.get("count"), 0, 99999):
+                out.append({"item": item_id(c.get("item")), "count": num(c.get("count"), 1, 99999)})
+        return out
+    skills = {}
+    for k, v in (raw.get("skills") or {}).items() if isinstance(raw.get("skills"), dict) else []:
+        if k in CRAFTS and k != "Fishing" and num(v, -1100, 1100):
+            skills[k] = num(v, -1100, 1100)
+    part = {"n": num(raw.get("n"), 0, 100000), "gil": num(raw.get("gil"), 0, 10 ** 9), "made": items("made"), "used": items("used"),
+            "skills": skills}
+    return part if (part["n"] or part["gil"] or part["made"] or part["used"] or part["skills"]) else None
+
+
 def clean_card(raw):
     """A card exactly as stored: only known fields, every value checked and clipped. Raises ValueError."""
     if not isinstance(raw, dict):
@@ -204,6 +255,9 @@ def clean_card(raw):
         card["tetra"] = {"unlocked": bool(tm.get("unlocked")), "cards": cards,
                          "deck": [num(u, 1, 10 ** 6, 1) for u in (tm.get("deck") or [])[:5]],
                          "gilRate": round(max(0.0, min(10.0, float(tm.get("gilRate", 1.0) or 0))), 2)}
+    craft = clean_craft(raw.get("craft"))
+    if craft:
+        card["craft"] = craft
     if len(json.dumps(card)) > MAX_CARD:
         raise ValueError("card too big")
     return card
@@ -213,6 +267,7 @@ def public_card(card):
     """What strangers may see: no gil, no bait or rods, nothing about the owner."""
     out = dict(card)
     out.pop("gil", None)
+    out.pop("craft", None)                   # (Craftzilla) what is in the bags is the owner's business
     f = dict(out.get("fishing") or {})
     f.pop("rods", None)
     f.pop("bait", None)
@@ -246,6 +301,14 @@ class Armory:
                 except (OSError, ValueError, KeyError):
                     pass
         self.tetra = tetra_hub.Tetra(folder, self) if tetra_hub else None
+        # (2026-12-03) Craftzilla: the items its recipes use and make (dev/craftzilla/build_craft_data.py writes the list),
+        # so their icons can be shown like worn gear's
+        self.craft_items = frozenset()
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "craft_items.json"), encoding="utf-8") as handle:
+                self.craft_items = frozenset(int(i) for i in json.load(handle))
+        except (OSError, ValueError, TypeError):
+            pass
 
     def _write(self, path, data):
         with open(path + ".part", "w", encoding="utf-8") as handle:
@@ -273,7 +336,7 @@ class Armory:
         if os.path.exists(path):
             with open(path, "rb") as handle:
                 return handle.read()
-        if not self.worn(item_id):
+        if item_id not in self.craft_items and not self.worn(item_id):
             return None
         try:
             req = urllib.request.Request(self.ICON_URL.format(item_id), headers={"User-Agent": "XIForeverOffline-Armory/1"})
@@ -401,8 +464,10 @@ class Armory:
                     c["_vis"], c["_synced"] = rec["vis"], rec["synced"]
                     c["_link"] = "/c/" + quote(c["name"]) + ("?k=" + rec["token"] if rec["vis"] == "link" else "")
                     cards.append(c)
+            # ("gil" is everything a report spends: bait and Craftzilla's shop, so each screen sees what the other spent)
             pending = [{"id": r["id"], "char": r["char"], "made": r["made"], "count": sum(c["count"] for c in r["catches"]),
-                        "skill": r["skill"], "gil": r["gil"], "tetra": r.get("tetra")} for r in self.state["queue"].get(owner, [])]
+                        "skill": r["skill"], "gil": r["gil"] + (r.get("craft") or {}).get("gil", 0), "tetra": r.get("tetra"),
+                        "craft": r.get("craft")} for r in self.state["queue"].get(owner, [])]
             return {"cards": cards, "pending": pending}
 
     def fish(self, owner, body):
@@ -447,6 +512,9 @@ class Armory:
                 report["tetra"] = {"gil": min(num(tm.get("gil"), 0, 10 ** 7), int(40 * 1600 * rate) + 1),
                                    "wins": num(tm.get("wins"), 0, 10000), "played": num(tm.get("played"), 0, 10000),
                                    "upgrades": ups}
+            craft = clean_craft_report(body.get("craft"))
+            if craft:
+                report["craft"] = craft
             q.append(report)
             self.save()
             return {"ok": True}
