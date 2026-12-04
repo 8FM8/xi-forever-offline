@@ -62,9 +62,13 @@ else:
     app.running = True
     app.play_btn.configure(state="disabled"); app.stop_btn.configure(state="normal"); app.progress.start(14)
     app.status.set("Starting the game servers..."); settle(1.0)
-    ok(page.status_label.winfo_ismapped() and app.progress.winfo_ismapped() and app.stop_btn.winfo_ismapped(), "starting: the status line and the loader show")
-    ok(page.status_label.winfo_y() < app.progress.winfo_y(), "the status line is above the loader")
-    ok(texts_in(page.strip) == ["Starting the game servers..."], f"only the status line beside STOP: {texts_in(page.strip)}")
+    picture = type(app.progress).__name__ == "SceneLoader"      # (2026-12-04) a theme's loading picture: no words beside it
+    ok(app.progress.winfo_ismapped() and app.stop_btn.winfo_ismapped(), "starting: the loader shows")
+    if picture:
+        ok(not page.status_label.winfo_ismapped() and texts_in(page.strip) == [], f"only the picture beside STOP: {texts_in(page.strip)}")
+    else:
+        ok(page.status_label.winfo_ismapped() and page.status_label.winfo_y() < app.progress.winfo_y(), "the status line is above the crystals")
+        ok(texts_in(page.strip) == ["Starting the game servers..."], f"only the status line beside STOP: {texts_in(page.strip)}")
     shot("play-starting")
     # ...gone again once it has stopped
     app.running = False

@@ -670,6 +670,11 @@ class PlayPage:
                 # the status line: while the world starts, runs or stops, and for any line that is not one of a
                 # sleeping world's two (a problem, a notice). It is always on SYSTEM > Logs.
                 telling = busy or str(app.status.get()) not in RESTING
+                # (2026-12-04, the user: "lets take away this text it can be shown under logs just the image please")
+                # while the world starts or runs, the theme's loading picture says it all; the words are on SYSTEM > Logs.
+                # A problem after it stopped is still told here, and the crystals (a theme without a picture) keep them.
+                if busy and type(app.progress).__name__ == "SceneLoader":
+                    telling = False
                 if telling != self.status_shown:
                     self.status_shown = telling
                     if telling:
