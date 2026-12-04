@@ -27,13 +27,13 @@ try:
     server = os.path.join(tmp, "server")
     os.makedirs(os.path.join(server, "modules", "custom", "lua"))
     p = hc.profiles(tmp)
-    check(p[1]["map.EXP_RATE"] == 1.0 and p[2]["map.EXP_RATE"] == 2.0 and p[3]["map.EXP_RATE"] == 3.5, "the three profiles load")
+    check(p[1]["map.EXP_RATE"] == 1.0 and p[2]["map.EXP_RATE"] == 2.0 and p[3]["map.EXP_RATE"] == 3.0, "the three profiles load")
     check(p[2]["main.HOMEPOINT_TELEPORT"] == 0 and p[3]["main.ENABLE_SURVIVAL_GUIDE"] == 0, "Steel and Silver never teleport")
     check(p[1]["main.HOMEPOINT_TELEPORT"] == 1, "Iron keeps teleports")
 
     mine = {"map.EXP_RATE": 5.0, "bots": True, "bots_online": 42, "crowds_per_zone": 9, "ah_sim": True, "own_thing": 7}
     s = hc.session_rates(tmp, mine, 3)
-    check(s["map.EXP_RATE"] == 3.5 and s["bots_online"] == 42 and s["crowds_per_zone"] == 9, "PLAY HARDCORE: profile over yours, bots kept")
+    check(s["map.EXP_RATE"] == 3.0 and s["bots_online"] == 42 and s["crowds_per_zone"] == 9, "PLAY HARDCORE: profile over yours, bots kept")
     check(s["ah_sim"] is False and s["own_thing"] == 7 and mine["map.EXP_RATE"] == 5.0, "AH sim off; your dict untouched")
     check(hc.session_rates(tmp, {"ah_sim": True}, 4)["ah_sim"] is True and p[4]["map.EXP_RATE"] == 2.5,
           "PLAY RANDOMIZED keeps the auction house simulator; its new rates load")
@@ -50,8 +50,8 @@ try:
     check(probs == [], "server files written")
     folder = os.path.join(server, "modules", "custom", "lua")
     text = open(os.path.join(folder, "hardcore_profiles.lua")).read()
-    check("['map.EXP_RATE'] = 3.5" in text and "['main.HOMEPOINT_TELEPORT'] = 0" in text and "bots" not in text, "profiles lua: character keys only")
-    check(text.count("['spell_scrolls'] = true") == 4, "profiles lua: every mode carries its Spells from scrolls rule")
+    check("['map.EXP_RATE'] = 2.5" in text and "['main.HOMEPOINT_TELEPORT'] = 0" in text and "bots" not in text, "profiles lua: character keys only")
+    check(text.count("['spell_scrolls'] = true") == 5, "profiles lua: every mode (and Randomized permadeath, row 5) carries its Spells from scrolls rule")
     wtext = open(os.path.join(folder, "hardcore_world.lua")).read()
     check("hub = true" in wtext and "Hurami\\'s World" in wtext, "world lua")
 
@@ -143,8 +143,8 @@ try:
     check(first and b"".join(data[o:o + 16] for o in offs) == bytes.fromhex(iron["dxt3"]) and data[:len(other)] == other
           and data[-len(other):] == other, "mode marks: the Iron shield lands in the leaf's cell, nothing else moves")
     check(lc.mode_marks(tmp, game) is None, "mode marks: nothing to do the second time")
-    check(len(marks) == 5 and {m["name"] for m in marks} == {"iron", "steel", "silver", "random", "newplayer"},
-          "mode marks: four shields and the new-player mark")
+    check(len(marks) == 6 and {m["name"] for m in marks} == {"iron", "steel", "silver", "random", "newplayer", "random_perma"},
+          "mode marks: five shields (the cursed Randomized one since 2026-12-01) and the new-player mark")
     import random as _random
     rolls = [hc.roll_randomized(_random.Random(n)) for n in range(200)]
     check(all(1 <= r["race"] <= 8 and 0 <= r["face"] <= 15 and 0 <= r["size"] <= 2 and r["zone"] in hc.START_ZONES[r["nation"]] for r in rolls)

@@ -34,7 +34,8 @@ import launcher_setup as setup                  # noqa: E402
 import launcher_world_keep as keep              # noqa: E402
 
 ADDRESS_SITES = ("https://api.ipify.org", "https://checkip.amazonaws.com", "https://ipv4.icanhazip.com")
-RATES = {"era": None, "classic": "Classic (retail rates)", "relaxed": "Relaxed solo", "fast": "Fast"}
+# (2026-12-04) era = Era+ (the defaults), classic = Era Classic, easy = Easy mode; relaxed and fast are the older presets
+RATES = {"era": None, "classic": "Era Classic", "easy": "Easy mode", "relaxed": "Relaxed solo", "fast": "Fast"}
 WORLDS = ("living", "quiet")                    # (no "living_ai": nothing here runs an AI)
 OPEN_GUESTS, FRIEND_GUESTS = 12, 3              # visitors at most when nothing was said (a starting value, not a measured one)
 KEPT_ANSWERS = ("address", "port", "max_guests", "open")     # a later setup keeps these from an earlier one unless it is told otherwise
@@ -114,7 +115,7 @@ def clean_answers(given):
         raise SetupError("The population is small, medium or large.")
     out["rates"] = given.get("rates") or "era"
     if out["rates"] not in RATES:
-        raise SetupError("The rates are era, classic, relaxed or fast.")
+        raise SetupError("The rates are era, classic, easy, relaxed or fast.")
     bots = given.get("bots")
     try:
         out["bots"] = None if bots in (None, "") else max(0, min(550, int(bots)))
@@ -385,9 +386,9 @@ def ask_answers(given, terminal, found_address=""):
             (key, f"{label}: {online} bot players online, {crowd} people per town") for key, (label, crowd, _roster, online)
             in core.POPULATIONS.items()], "small")
     if out.get("rates") is None:
-        out["rates"] = terminal.choose("The rates", [("era", "Era (the project's own: Aht Urhgan-era exp tables)"),
-                                                     ("classic", "Classic (retail rates)"), ("relaxed", "Relaxed (about 2x)"),
-                                                     ("fast", "Fast (about 5x)")], "era")
+        out["rates"] = terminal.choose("The rates", [("era", "Era+ (our default: the era's pace with the comforts on)"),
+                                                     ("classic", "Era Classic (the game as it was, comforts off)"),
+                                                     ("easy", "Easy mode (about 5x, comforts on)")], "era")
     return out
 
 

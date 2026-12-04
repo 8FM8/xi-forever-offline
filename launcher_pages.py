@@ -12,6 +12,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 import launcher_core as core
+import launcher_presets as core_presets
 import launcher_settings as st
 import launcher_widgets as w
 from launcher_widgets import BG, BORDER, DIM, FG, GOLD, GOLD_LIT, PANEL, PANEL2, UI_FONT
@@ -34,9 +35,7 @@ WORLD_CARDS = {     # shorter words than core.WORLDS, which the first-run setup 
     "living_ai": "The living world, plus AI-written chatter, bots who answer you and squad mates who talk. "
                  "Needs Ollama and a model (about 8 GB of video memory); best on strong PCs.",
 }
-PRESET_CARDS = (("Era default", "Everything at the era's own pace."),
-                ("Relaxed solo", "2x experience and skill-ups, 1.5x drops and gil."),
-                ("Fast", "5x experience, 4x skill-ups, 2x drops, 3x gil."))
+PRESET_CARDS = core_presets.CARDS     # (2026-12-04, Hurami) Era+ (our default), Era Classic, Easy mode
 
 class _Gui:
     """launcher_gui's own names (HERE, ASSETS, tp, linux, the picture sizes...), read and set where they live."""

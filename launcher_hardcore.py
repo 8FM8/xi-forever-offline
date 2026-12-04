@@ -50,7 +50,7 @@ CHAR_KEYS = ("map.EXP_RATE", "map.DROP_RATE_MULTIPLIER", "map.MOB_GIL_MULTIPLIER
              "map.CRAFT_HQ_CHANCE_MULTIPLIER", "map.FISHING_SKILL_MULTIPLIER", "main.GIL_RATE", "main.TABS_RATE",
              "main.BOOK_EXP_RATE", "main.CASKET_DROP_RATE", "main.HOMEPOINT_TELEPORT", "main.ENABLE_SURVIVAL_GUIDE",
              "main.TM_CARD_DROP_RATE", "main.TM_CASKET_CARD_RATE", "main.TM_GIL_RATE", "main.TM_PRICE_RATE",
-             "main.DIG_SKILL_RATE")
+             "main.DIG_SKILL_RATE", "main.ASSAULT_POINT_RATE")   # (2026-12-04) assault points follow the mode too
 # never taken from a hardcore profile: the player's own choices for their world (the user: bots are a separate choice)
 OWN_CHOICES = ("bots", "bots_roster", "bots_online", "bots_growth", "bots_pass_loot", "bot_social", "bot_memory", "bot_story",
                "bot_gates", "bot_signet", "crowds", "crowds_per_zone", "crowds_chat", "crowds_chat_amount", "crowds_chat_ai", "crowds_field",
@@ -65,15 +65,15 @@ FIXED = {2: {"main.HOMEPOINT_TELEPORT": 0, "main.ENABLE_SURVIVAL_GUIDE": 0},
          3: {"main.HOMEPOINT_TELEPORT": 0, "main.ENABLE_SURVIVAL_GUIDE": 0}}
 
 RULES = {
-    1: ["The Iron profile's rates at home (1x experience); a world you visit uses its own rates", "No auction house, bazaars, trades or deliveries from other characters",
+    1: ["Rates locked to the Iron profile (1x experience), in every world", "No auction house, bazaars, trades or deliveries from other characters",
         "Parties with anyone, bot players too", "A cosmetic reward every 10 levels", "Can step down to a regular character"],
     2: ["Rates locked to the Steel profile (2x experience), in every world", "No auction house, trades or Home Point / Survival Guide teleports",
         "Knocked out: the job you are on goes back to level 1", "Parties only with Iron, Steel and Silver characters (squad mates, no bots)",
         "2 cosmetic rewards every 10 levels", "Can step down to Iron", "Your own Mijin Gakure is not a knock-out"],
-    3: ["Rates locked to the Silver profile (3.5x experience), in every world", "No auction house, trades or Home Point / Survival Guide teleports",
+    3: ["Rates locked to the Silver profile (3x experience), in every world", "No auction house, trades or Home Point / Survival Guide teleports",
         "Knocked out: the character is gone for good (deleted after 7 days)", "Parties only with Iron, Steel and Silver characters (squad mates, no bots)",
         "3 cosmetic rewards every 10 levels", "Can step down to Iron", "Your own Mijin Gakure is not a knock-out"],
-    4: ["The Randomized profile's rates at home (2.5x experience, 3x with permadeath); a world you visit uses its own rates", "You pick only the name: race, face, size and nation are rolled",
+    4: ["Rates locked to the Randomized profile (2.5x experience, 3x with permadeath), in every world", "You pick only the name: race, face, size and nation are rolled",
         "One random job to start, another at 18, 33 and 65 (of the 18 era jobs); only those can be played",
         "Job quests still unlock jobs for your squad mates", "Drops, chests, caskets and battlefield crates are random but fit",
         "Its own auction house (stock rotates, prices swing 20% more); trading, any party",
@@ -173,6 +173,12 @@ def profiles_lua(kit):
                 if value is not None:
                     parts.append(f"['{key}'] = {value}")
         lines.append(f"    [{mode}] = {{ " + ", ".join(parts) + " },")
+    # (2026-12-04, Hurami: these characters are "locked in") [5] = a Randomized character made with permadeath
+    perma = perma_profile(kit)
+    if perma:
+        parts = [f"['{key}'] = {_lua_value(perma[key])}" for key in CHAR_KEYS + CHAR_RULES
+                 if key in perma and _lua_value(perma[key]) is not None]
+        lines.append("    [5] = { " + ", ".join(parts) + " },")
     lines.append("}")
     return "\n".join(lines) + "\n"
 

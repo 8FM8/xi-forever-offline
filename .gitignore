@@ -23,6 +23,7 @@
 !/launcher_era_shift.py
 !/launcher_mariadb_fallback.py
 !/launcher_era_paths.py
+!/launcher_presets.py
 # (2026-12-03) OPTIONS > Graphics: the second (dualbox) window's size and mode
 !/launcher_second_window.py
 # (2026-12-03) the era game files follow the game's version (client-patches/era_packs.json)

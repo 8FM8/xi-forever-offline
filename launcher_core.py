@@ -1068,8 +1068,17 @@ PLAYER_HIDDEN_RATES = {"map.CAPACITY_RATE", "main.SPARKS_RATE", "main.MAX_LEVEL"
                        "main.ENABLE_VOIDWATCH", "main.ENABLE_TVR", "main.RESTRICT_CONTENT", "main.ENABLE_TRUST_QUESTS",
                        "main.ENABLE_DAILY_TALLY", "main.HALLOWEEN_2005",
                        "main.ROE_EXP_RATE"}   # (Records of Eminence are not in this era: Senna, 2026-11-18)
-RATE_PRESETS["Era default"] = {}
-PLAYER_RATE_PRESETS = ["Era default", "Relaxed solo", "Fast"]
+# (2026-12-04, Hurami) the three presets are his builds: Era+ (our default), Era Classic and Easy mode (launcher_presets.py).
+# Era+ is the default for NEW installs (v5); an existing rates.json keeps what it says: a key it never saved keeps the
+# v4 default it had (V4_DEFAULTS, load_rates). The world's population (bots, crowds) is the World page's, not a preset's.
+import launcher_presets as _presets   # noqa: E402
+V4_DEFAULTS = {k: RATE_DEFAULTS[k] for k in _presets.preset("Era+") if k in RATE_DEFAULTS and RATE_DEFAULTS[k] != _presets.ERA_PLUS[k]}
+RATE_DEFAULTS.update(_presets.preset("Era+"))
+RATE_DEFAULTS["defaults_version"] = 5
+for _name in _presets.NAMES:
+    RATE_PRESETS[_name] = _presets.preset(_name)
+RATE_PRESETS["Era default"] = {}                       # (the old name: the defaults, which are Era+ now)
+PLAYER_RATE_PRESETS = list(_presets.NAMES)
 
 
 def lock_player_rates(rates):
@@ -1245,6 +1254,11 @@ def load_rates(here):
             rates["main.ANCESTRY_MOOGLES"] = 0   # (new in v0.3.5: on for a new install, off for one that was already there)
         if int(saved.get("defaults_version", 1) or 1) < 4 and rates.get("map.BASE_SPEED") == 50:
             rates["map.BASE_SPEED"] = 40   # (2026-11-28, the user: run speed 40, the Aht Urhgan era, as Phoenix) the old default moves once
+        if int(saved.get("defaults_version", 1) or 1) < 5:
+            # (2026-12-04) Era+ became the default; what this install never saved keeps the default it had
+            for key, value in V4_DEFAULTS.items():
+                if key not in saved:
+                    rates[key] = value
         if int(saved.get("defaults_version", 1) or 1) < 2:
             # launcher 1.3.1: era exp tables and the conquest simulator are on by default; switch them on once for older settings
             rates["era_exp"], rates["conquest_sim"] = True, True
