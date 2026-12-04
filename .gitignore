@@ -150,6 +150,7 @@
 # (2026-12-03) Craftzilla: the items and key items its recipes know (dev/craftzilla/build_craft_data.py); the launcher
 # tells the XIFO app which of them are in a character's bags
 !/craftzilla_items.json
+!/tool_gear.json
 !/conquest_sim.py
 # main_auto.py (database password in it) and chat_cleanup.py (one-off patcher) are not shared
 !/house_rules.py

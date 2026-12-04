@@ -258,6 +258,10 @@ def clean_card(raw):
     craft = clean_craft(raw.get("craft"))
     if craft:
         card["craft"] = craft
+    # (2026-12-04) the fishing and crafting gear the character owns (launcher_armory.tool_gear): the app's gear slots
+    tools = raw.get("tools")
+    if isinstance(tools, list):
+        card["tools"] = sorted({num(t, 1, 65535) for t in tools[:60] if isinstance(t, int) and 0 < t < 65536})
     if len(json.dumps(card)) > MAX_CARD:
         raise ValueError("card too big")
     return card
@@ -268,6 +272,7 @@ def public_card(card):
     out = dict(card)
     out.pop("gil", None)
     out.pop("craft", None)                   # (Craftzilla) what is in the bags is the owner's business
+    out.pop("tools", None)
     f = dict(out.get("fishing") or {})
     f.pop("rods", None)
     f.pop("bait", None)
@@ -324,6 +329,8 @@ class Armory:
             for rec in self.cards.values():
                 card = rec["card"]
                 if any(e.get("id") == item_id for e in card.get("equip", [])):
+                    return True
+                if item_id in (card.get("tools") or []):
                     return True
                 if any(e.get("id") == item_id for m in card.get("squad", []) for e in m.get("equip", [])):
                     return True

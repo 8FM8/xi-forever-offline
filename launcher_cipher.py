@@ -1,6 +1,7 @@
 """Cipher looks for squad mates: the launcher's side (Squad tab > Look & jobs).
 
-A squad mate can be drawn as a story character of its own race and gender (Lion, Zeid, Shantotto, ...). The rules and
+A squad mate can be drawn as a story character (Lion, Zeid, Shantotto, ...), whatever its own race and gender since
+2026-12-04 (Jaymz; the server's C.ANY_RACE; before, only one of its own race and gender). The rules and
 the list are the server's: modules/custom/lua/squad_ciphers.lua (C.LOOKS, one look per line). This file reads that
 list, works out from the database what a mate can wear, and saves the choice.
 
@@ -70,12 +71,15 @@ def mate_race(conn, charid, mate):
     return fate[0] if fate else (int(mate.get("race") or 0) or 1)
 
 
+ANY_RACE = True        # (2026-12-04) as the server's squad_ciphers.lua C.ANY_RACE: any mate can wear any unlocked look
+
+
 def choices(conn, charid, mate, looks):
     """What the Look page shows for a mate: {"race", "current": look or None, "wearable": [looks], "locked": [looks]}.
     current is the look that is set, when it fits the mate's race and is unlocked (the server draws no other)."""
     race = mate_race(conn, charid, mate)
     have = unlocked_models(conn, charid, looks)
-    fits = [look for look in looks if look["race"] == race]
+    fits = list(looks) if ANY_RACE else [look for look in looks if look["race"] == race]
     wearable = [look for look in fits if look["model"] in have]
     rows = sq._all(conn, "SELECT value FROM char_vars WHERE charid = ? AND varname = ?", (int(charid), mate_var(mate["id"])))
     model = int(rows[0][0] or 0) if rows else 0
@@ -97,5 +101,5 @@ def locked_text(info):
     """The lines for "what is still to find" (the Look page's button)."""
     race = sq.RACES[info["race"] - 1] if 1 <= info["race"] <= len(sq.RACES) else "this"
     lines = [f"{look['name']}: {look['how']}." for look in info["locked"]]
-    return (f"Looks a {race} mate can still find:\n\n" + "\n".join(lines)
+    return ((f"Looks still to find:\n\n" if ANY_RACE else f"Looks a {race} mate can still find:\n\n") + "\n".join(lines)
             + "\n\nA Cipher is unlocked by trading it to any squad mate in game. The others come with the story.")

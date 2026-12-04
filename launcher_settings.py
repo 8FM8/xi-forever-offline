@@ -115,6 +115,8 @@ S("main.BOOK_EXP_RATE", "rules", "Experience and fame", RATE, "From FoV/GoV page
   tip="Experience from Fields of Valor and Grounds of Valor pages.")
 S("map.EXP_LOSS_RATE", "rules", "Experience and fame", RATE, "Lost on death", tip="0 = none.")
 S("main.FAME_RATE", "rules", "Experience and fame", RATE, "Fame from quests", tip="1 = retail.")
+S("main.ASSAULT_POINT_RATE", "rules", "Experience and fame", RATE, "Assault points",
+  tip="Assault points and promotion (rank) points from each Assault you finish. 1 = retail. Steel and Silver keep 1.")
 S("main.EXP_CHAIN_TIME_MULTIPLIER", "rules", "Experience and fame", RATE, "Experience chain time", step=0.5,
   tip="How long you have to reach the next monster and keep an experience chain going. 1x = the era: against monsters "
       "below level 10 that is 50 seconds for the first chain, shrinking to 10 seconds for chain 5; from level 60 it is "

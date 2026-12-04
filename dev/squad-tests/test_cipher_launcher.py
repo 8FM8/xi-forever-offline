@@ -112,10 +112,34 @@ class ReadsTheServersList(unittest.TestCase):
         self.assertEqual((by["zeid"]["race"], by["lion"]["race"], by["shantotto"]["race"]), (8, 2, 6))
 
 
-class WhatAMateCanWear(unittest.TestCase):
+class AnyRace(unittest.TestCase):
+    """(2026-12-04, Jaymz; Hurami: drop the race rule) any mate can wear any unlocked look."""
     def setUp(self):
         self.db = world()
         self.looks = cipher.read_looks(sample_server())
+
+    def test_the_rule_is_dropped(self):
+        self.assertTrue(cipher.ANY_RACE)
+        self.db.execute("INSERT INTO squad_unlock VALUES (1, 10113)")       # Cipher: Lion (a Hume F look)
+        info = cipher.choices(self.db, 1, BOB, self.looks)                 # Bob, a Hume male
+        self.assertEqual([look["name"] for look in info["wearable"]], ["Lion"])
+        self.assertEqual(cipher.set_look(self.db, 1, BOB, 3011, self.looks), 3011)
+        self.assertEqual(cipher.choices(self.db, 1, BOB, self.looks)["current"]["name"], "Lion")
+        with self.assertRaises(ValueError):                                 # a locked one is still refused
+            cipher.set_look(self.db, 1, BOB, 3010, self.looks)
+        self.assertIn("Looks still to find:", cipher.locked_text(cipher.choices(self.db, 1, BOB, self.looks)))
+
+
+class WhatAMateCanWear(unittest.TestCase):
+    """The one-race rule as it was (ANY_RACE off); AnyRace below checks the rule since 2026-12-04."""
+    def setUp(self):
+        self.db = world()
+        self.looks = cipher.read_looks(sample_server())
+        self.was = cipher.ANY_RACE
+        cipher.ANY_RACE = False
+
+    def tearDown(self):
+        cipher.ANY_RACE = self.was
 
     def test_nothing_unlocked(self):
         info = cipher.choices(self.db, 1, ELSA, self.looks)

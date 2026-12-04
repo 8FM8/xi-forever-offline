@@ -822,6 +822,8 @@ RATE_FIELDS = [
     # (2026-11-26, Ziegh) off = the AH simulator stocks only the era's items (ah_sim.py reads it from rates.json)
     ("main.AH_OUT_OF_ERA",              "main.lua", "AH_OUT_OF_ERA",               "Out of era items on the auction house (1 = on)", 0, 0, 1, "int"),
     ("main.FAME_RATE",                  "main.lua", "FAME_RATE",                   "Fame from quests (1 = retail)",         1.0, 0.1, 20.0, "float"),
+    # (2026-12-04, Kusa7) modules/custom/late/assault_rate.lua: Assault points and promotion points; an older server skips it
+    ("main.ASSAULT_POINT_RATE",         "main.lua", "ASSAULT_POINT_RATE",          "Assault points (1 = retail)",           1.0, 1.0, 10.0, "float"),
     # (2026-11-20) lottery NMs (Leaping Lizzy, Valkurm Emperor...): the server reads these since v0.1.49 (spawn_slot.cpp).
     # Chance: a multiplier on each NM's own chance; any negative value = the NM always comes next. 0 counts as 1%.
     # Wait: a multiplier on the time after a kill before the NM can be rolled again; 0 = none.

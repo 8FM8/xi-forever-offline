@@ -377,6 +377,22 @@ def tetra_cards(cur, charid):
     return {"unlocked": v.get("TM_STARTER", 0) == 1, "cards": cards, "deck": deck}
 
 
+_TOOLS = None
+
+
+def tool_gear(kit=HERE):
+    """(2026-12-04) The ids of the gear that helps fishing or crafting (tool_gear.json, dev/craftzilla/build_tool_gear.py):
+    the app lets a character equip what it owns of them on its Fish and Craft tabs. Missing file: none."""
+    global _TOOLS
+    if _TOOLS is None:
+        try:
+            with open(os.path.join(kit, "tool_gear.json"), encoding="utf-8") as handle:
+                _TOOLS = frozenset(int(i) for i in json.load(handle))
+        except (OSError, ValueError, TypeError):
+            _TOOLS = frozenset()
+    return _TOOLS
+
+
 def build_card(conn, charid, world="", rates=None, tm_rates=None, craft=None):
     """The card of one character, as the armory takes it (see armory_service.clean_card)."""
     cur = conn.cursor()
@@ -446,6 +462,9 @@ def build_card(conn, charid, world="", rates=None, tm_rates=None, craft=None):
     mode = int(hcv.get("[HC]Mode", 0) or 0)
     rates = rates or {0: 1.0}
     card["fishing"]["rate"] = round(max(0.0, min(20.0, float(rates.get(mode, rates.get(0, 1.0))))), 2)
+    # (2026-12-04) the fishing and crafting gear this character owns, anywhere (the app's gear slots on Fish and Craft)
+    tools = tool_gear()
+    card["tools"] = sorted({int(i) for i, q in inv if int(i) in tools and int(q or 0) > 0})[:60]
     tm_rates = tm_rates or {0: 1.0}
     tetra["gilRate"] = round(max(0.0, min(10.0, float(tm_rates.get(mode, tm_rates.get(0, 1.0))))), 2)
     card["tetra"] = tetra
@@ -557,14 +576,85 @@ def unpair(kit=HERE):
 
 
 # ----------------------------------------------------------------------------------------------- the phone's catches
-def deliver(cur, charid, name, stacks, sender):
-    """{item: how many} into the character's delivery box, in stacks, as mail from `sender`."""
+# (2026-12-04, Quaiton: "the delivery box will be a challenge, I'm already at 140 items"; Hurami: yes to putting them
+# away) what the app sends home goes into the Mog House storage first, where there is room: the Mog Safe, the Mog
+# Locker (when rented), then the Mog Sack, Mog Case and Mog Satchel. Never the inventory (the bags you fight with) and
+# never a Rare item (the game allows one; the delivery box asks first). Only what doesn't fit goes to the delivery box.
+# The launcher takes the reports in at PLAY before the servers start, so the game never holds these rows in memory.
+STASH_ORDER = ((1, "safe"), (4, "locker"), (6, "sack"), (7, "case"), (5, "satchel"))
+STASH_NAMES = {1: "Mog Safe", 4: "Mog Locker", 5: "Mog Satchel", 6: "Mog Sack", 7: "Mog Case"}
+RARE = 0x8000
+last_put = {}               # {container: items} of the last deliver(), for the log line
+
+
+def stash(cur, charid, stacks, sizes, flags):
+    """Puts what fits into the Mog House storage; returns {item: how many} still to deliver. Fills last_put."""
+    last_put.clear()
+    if not _has(cur, "char_storage"):
+        return stacks
+    row = _one(cur, "SELECT safe, locker, sack, `case`, satchel FROM char_storage WHERE charid = ?", (charid,))
+    if not row:
+        return stacks
+    room = dict(zip((1, 4, 6, 7, 5), (int(v or 0) for v in row)))
+    left = dict(stacks)
+    for loc, _col in STASH_ORDER:
+        size = min(80, room.get(loc, 0))
+        if size <= 0:
+            continue
+        held = _all(cur, "SELECT slot, itemId, quantity FROM char_inventory WHERE charid = ? AND location = ?", (charid, loc))
+        used = {int(slot) for slot, _i, _q in held}
+        for item in list(left):
+            count = left[item]
+            if count <= 0 or int(flags.get(item, 0)) & RARE:
+                continue
+            if sizes[item] > 1:                       # top up the stacks already there
+                for slot, have_item, qty in held:
+                    if count <= 0:
+                        break
+                    if int(have_item) == item and int(qty) < sizes[item]:
+                        add = min(count, sizes[item] - int(qty))
+                        cur.execute("UPDATE char_inventory SET quantity = quantity + ? WHERE charid = ? AND location = ? AND slot = ?",
+                                    (add, charid, loc, int(slot)))
+                        count -= add
+                        last_put[loc] = last_put.get(loc, 0) + add
+            slot = 1
+            while count > 0:
+                while slot <= size and slot in used:
+                    slot += 1
+                if slot > size:
+                    break
+                q = min(count, sizes[item])
+                cur.execute("INSERT INTO char_inventory (charid, location, slot, itemId, quantity) VALUES (?, ?, ?, ?, ?)",
+                            (charid, loc, slot, item, q))
+                used.add(slot)
+                count -= q
+                last_put[loc] = last_put.get(loc, 0) + q
+            left[item] = count
+    return {i: n for i, n in left.items() if n > 0}
+
+
+def put_away_text():
+    """ "3 in the Mog Safe, 2 in the Mog Sack" for the log, from the last deliver()."""
+    return ", ".join(f"{n} in the {STASH_NAMES[loc]}" for loc, n in last_put.items() if n)
+
+
+def deliver(cur, charid, name, stacks, sender, storage=True):
+    """{item: how many} home: the Mog House storage where there is room (storage=True), the rest into the delivery box,
+    in stacks, as mail from `sender`. Returns how many in all."""
     stacks = {int(i): int(n) for i, n in stacks.items() if int(n) > 0}
+    last_put.clear()
     if not stacks:
         return 0
     marks = ",".join("?" * len(stacks))
-    sizes = {int(r[0]): max(1, int(r[1])) for r in _all(cur, f"SELECT itemid, stackSize FROM item_basic WHERE itemid IN ({marks})",
-                                                         list(stacks))}
+    try:
+        rows = _all(cur, f"SELECT itemid, stackSize, flags FROM item_basic WHERE itemid IN ({marks})", list(stacks))
+    except Exception:                         # (a stand-in database without the flags column)
+        rows = [(r[0], r[1], 0) for r in _all(cur, f"SELECT itemid, stackSize FROM item_basic WHERE itemid IN ({marks})", list(stacks))]
+    sizes = {int(r[0]): max(1, int(r[1])) for r in rows}
+    flags = {int(r[0]): int(r[2] or 0) for r in rows}
+    total = sum(n for i, n in stacks.items() if i in sizes)
+    if storage:
+        stacks = stash(cur, charid, {i: n for i, n in stacks.items() if i in sizes}, sizes, flags)
     # (the server's own trigger, delivery_box_insert, numbers incoming items from slot 8 up: they wait there
     # until the box has room, like mail from another player)
     slot = int((_one(cur, "SELECT IFNULL(MAX(slot) + 1, 8) FROM delivery_box WHERE charid = ? AND box = 1", (charid,)) or [8])[0])
@@ -592,7 +682,17 @@ def deliver(cur, charid, name, stacks, sender):
                         "VALUES (?, ?, 1, ?, ?, 0, ?, 0, ?)", (charid, name[:15], slot, item, q, sender))
             slot += 1
             count -= q
-    return sent
+    return total
+
+
+def where_text(count):
+    """ "in the delivery box" / "3 in the Mog Safe, 2 in the delivery box" for `count` items of the last deliver()."""
+    put = sum(last_put.values())
+    box = max(0, count - put)
+    parts = [put_away_text()] if put else []
+    if box:
+        parts.append(f"{box} in the delivery box" if put else "in the delivery box")
+    return ", ".join(parts) if parts else "in the delivery box"
 
 
 def apply_craft(cur, charid, name, craft):
@@ -600,7 +700,7 @@ def apply_craft(cur, charid, name, craft):
     - the character's own materials used: out of the carried bags first, then wherever else they are (never what is
       worn, never gil). What is no longer there (used in the game since) is let go: nothing else is held back for it;
     - gil spent in the app's shop (never below 0);
-    - the results: the delivery box, from "Craftzilla";
+    - the results: the Mog House storage where there is room, the rest the delivery box, from "Craftzilla" (deliver);
     - skill: up to the guild rank's cap, as the server would; a negative amount is the specialization rule's."""
     worn = {(int(c), int(s)) for c, s in _all(cur, "SELECT containerid, slotid FROM char_equip WHERE charid = ?", (charid,))}
     gone = 0
@@ -631,6 +731,7 @@ def apply_craft(cur, charid, name, craft):
                         (max(0, int(g[0]) - spent), charid, GIL))
     made = deliver(cur, charid, name, {int(m.get("item", 0) or 0): int(m.get("count", 0) or 0)
                                       for m in craft.get("made") or [] if int(m.get("item", 0) or 0) not in (0, GIL)}, CRAFT_SENDER)
+    made_where = where_text(made)
     ups = []
     for craft_name, change in (craft.get("skills") or {}).items():
         skill, change = CRAFT_IDS.get(craft_name), int(change or 0)
@@ -648,7 +749,7 @@ def apply_craft(cur, charid, name, craft):
         ups.append(f"{craft_name} {'+' if new > value else '-'}{abs(new - value) / 10:.1f} (now {new / 10:.1f})")
     n = int(craft.get("n", 0) or 0)
     return (f"Craftzilla: {n} craft{'s' if n != 1 else ''} on your phone"
-            + (f", {made} item{'s' if made != 1 else ''} in the delivery box" if made else "")
+            + (f", {made} item{'s' if made != 1 else ''} {made_where}" if made else "")
             + (", " + ", ".join(ups) if ups else "")
             + (f", gil -{spent}" if spent else "")
             + (f" ({gone} material{'s' if gone != 1 else ''} had already left your bags)" if gone else "") + ".")
@@ -733,7 +834,7 @@ def apply_reports(conn, reports, log=print):
                 item = int(c.get("item", 0) or 0)
                 if item and item != GIL:
                     stacks[item] = stacks.get(item, 0) + int(c.get("count", 0) or 0)
-            deliver(cur, charid, name, stacks, SENDER)
+            fish_where = where_text(deliver(cur, charid, name, stacks, SENDER))
             # (2026-12-03) Craftzilla: crafting done in the app
             craft_note = apply_craft(cur, charid, name, rep.get("craft")) if rep.get("craft") else ""
             fish = sum(int(c.get("count", 0) or 0) for c in rep.get("catches") or [] if int(c.get("item", 0) or 0) != GIL)
@@ -749,7 +850,7 @@ def apply_reports(conn, reports, log=print):
                     + (f", gil +{delta}" if delta > 0 else "")
                     + (f", {upgraded} card{'s' if upgraded != 1 else ''} up a class" if upgraded else "") + ".")
             else:
-                log(f"{name}: {fish} catch{'es' if fish != 1 else ''} from your phone in the delivery box"
+                log(f"{name}: {fish} catch{'es' if fish != 1 else ''} from your phone {fish_where}"
                     + (f", fishing +{applied / 10:.1f} (now {new / 10:.1f})" if gained else "")
                     + (f" - the rest of the phone's +{gained / 10:.1f} is held back by your guild rank's cap of {capped_at}"
                        if capped_at is not None else "")

@@ -4549,7 +4549,7 @@ function X.cipherRow(slot, d, who)
     if labels[cur] == nil then labels[cur] = c.name or cur; end
     gap(2);
     colorText(C.gold, 'Cipher');
-    tooltip('A Cipher look: ' .. who .. ' drawn as a story character of its own race and gender. Trade a Cipher to any squad mate to unlock that look; some come with the story.');
+    tooltip('A Cipher look: ' .. who .. ' drawn as a story character. Trade a Cipher to any squad mate to unlock that look; some come with the story.');
     imgui.SameLine(0, 8);
     local pick = combo('cipher' .. slot, cur, items, 170, help, nil, labels);
     if pick then

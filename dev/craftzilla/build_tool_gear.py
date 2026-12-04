@@ -1,0 +1,106 @@
+"""Gear that helps fishing or crafting, for the XIFO app's Fish and Craft tabs (2026-12-04, TheGreatCacnea's suggestion;
+Hurami: "yes absolutely and make sure to use the in-game gear icons").
+
+Reads the server's own item data (sql/item_basic.sql, item_equipment.sql, item_mods.sql) and keeps the era gear
+(armor 12000-15999, weapons 16000-18199, level 75 or less, no item level) that carries:
+  FISH (127)                   fishing skill, as the game adds it (fishingutils GetEffectiveSkill)
+  WOOD..COOK (128-135)         crafting skill for that craft, as the game adds it (synthutils getSynthDifficulty)
+  SYNTH_ANTI_HQ_<craft> (144-151)  the guild craft rings: no HQ in that craft, success +1% (synthutils)
+Writes
+  <kit>/tool_gear.json                 the ids, for the launcher's card ("tools": what the character owns of them)
+  <app>/src/crafting/toolGear.json     id -> name, slot mask, level, jobs mask, fish, craft[8], ring (craft index or -1)
+Run:  python dev\\craftzilla\\build_tool_gear.py --server C:\\ffxi-local\\server --app C:\\xifo-app
+"""
+import argparse
+import json
+import os
+import re
+
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+CRAFT_MODS = {128: 0, 129: 1, 130: 2, 131: 3, 132: 4, 133: 5, 134: 6, 135: 7}   # Woodworking .. Cooking (the app's craft order)
+RING_MODS = {144 + i: i for i in range(8)}
+FISH = 127
+
+
+# item_basic drops the apostrophes; these are the in-game names
+OWNERS = ("Fisherman", "Angler", "Chef", "Carpenter", "Blacksmith", "Goldsmith", "Weaver", "Tanner", "Boneworker",
+          "Alchemist", "Culinarian", "Smithy", "Smith", "Tailor", "Bonecrafter")
+
+
+def pretty(name):
+    small = {"of", "the", "a", "an", "and", "in", "on", "to"}
+    words = str(name or "").replace("_", " ").split()
+    words = [w if (i and w in small) else (w[:1].upper() + w[1:]) for i, w in enumerate(words)]
+    if words and words[0].endswith("s") and words[0][:-1] in OWNERS:
+        words[0] = words[0][:-1] + "'s"
+    return " ".join(words)
+
+
+def in_era(item, level, ilevel):
+    return (12000 <= item <= 15999 or 16000 <= item <= 18199) and level <= 75 and ilevel == 0
+
+
+def build(server):
+    names = {}
+    for line in open(os.path.join(server, "sql", "item_basic.sql"), encoding="utf-8", errors="replace"):
+        m = re.match(r"INSERT INTO `item_basic` VALUES \((\d+),\d+,'((?:[^'\\]|\\.)*)'", line)
+        if m:
+            names[int(m.group(1))] = m.group(2)
+    equip = {}
+    for line in open(os.path.join(server, "sql", "item_equipment.sql"), encoding="utf-8", errors="replace"):
+        m = re.match(r"INSERT INTO `item_equipment` VALUES \((\d+),'(?:[^'\\]|\\.)*',(\d+),(\d+),(\d+),\d+,\d+,\d+,(\d+)", line)
+        if m:
+            equip[int(m.group(1))] = {"level": int(m.group(2)), "ilevel": int(m.group(3)), "jobs": int(m.group(4)), "slot": int(m.group(5))}
+    # (2026-12-04, Hurami: "the shirt has a plus one fishing") XI: Forever Offline's own items live in
+    # modules/custom/sql (the Forever Beta Shirt: Fishing +1): they count whatever their id
+    custom, mod_lines = set(), [line for line in open(os.path.join(server, "sql", "item_mods.sql"), encoding="utf-8", errors="replace")]
+    folder = os.path.join(server, "modules", "custom", "sql")
+    for fn in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if not fn.endswith(".sql"):
+            continue
+        for line in open(os.path.join(folder, fn), encoding="utf-8", errors="replace"):
+            m = re.match(r"REPLACE INTO `item_basic` \([^)]*\) VALUES \((\d+),\d+,'((?:[^'\\]|\\.)*)'", line)
+            if m:
+                names[int(m.group(1))] = m.group(2)
+                custom.add(int(m.group(1)))
+            m = re.match(r"REPLACE INTO `item_equipment` \([^)]*\) VALUES \((\d+),'(?:[^'\\]|\\.)*',(\d+),(\d+),(\d+),\d+,\d+,\d+,(\d+)", line)
+            if m:
+                equip[int(m.group(1))] = {"level": int(m.group(2)), "ilevel": int(m.group(3)), "jobs": int(m.group(4)), "slot": int(m.group(5))}
+            if line.startswith("REPLACE INTO `item_mods`"):
+                mod_lines.append(line.split("VALUES", 1)[1])
+    gear = {}
+    for line in mod_lines:
+        for item, mod, value in re.findall(r"\((\d+),(\d+),(-?\d+)\)", line):
+            item, mod, value = int(item), int(mod), int(value)
+            if mod != FISH and mod not in CRAFT_MODS and mod not in RING_MODS:
+                continue
+            e = equip.get(item)
+            if not e or not (item in custom or in_era(item, e["level"], e["ilevel"])) or item not in names:
+                continue
+            g = gear.setdefault(item, {"name": pretty(names[item]), "slot": e["slot"], "level": e["level"], "jobs": e["jobs"],
+                                       "fish": 0, "craft": [0] * 8, "ring": -1})
+            if mod == FISH:
+                g["fish"] += value
+            elif mod in CRAFT_MODS:
+                g["craft"][CRAFT_MODS[mod]] += value
+            elif value > 0:
+                g["ring"] = RING_MODS[mod]
+    return {str(k): v for k, v in sorted(gear.items())}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--server", default=r"C:\ffxi-local\server")
+    ap.add_argument("--app", default=r"C:\xifo-app")
+    args = ap.parse_args()
+    gear = build(args.server)
+    with open(os.path.join(HERE, "tool_gear.json"), "w", encoding="utf-8") as f:
+        json.dump(sorted(int(i) for i in gear), f)
+    if os.path.isdir(os.path.join(args.app, "src", "crafting")):
+        with open(os.path.join(args.app, "src", "crafting", "toolGear.json"), "w", encoding="utf-8") as f:
+            json.dump(gear, f, separators=(",", ":"))
+    print(f"{len(gear)} pieces: " + ", ".join(g["name"] for g in gear.values()))
+
+
+if __name__ == "__main__":
+    main()
