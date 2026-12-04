@@ -581,6 +581,13 @@ class PlayPage:
                                       lambda: launcher_hardcore_gui.open_menu(app))
                 self.hc_link.pack(side="top", anchor="w", pady=(2, 0))
                 self.made.append(self.hc_link)
+            # (2026-12-03, KingBeefPorcupine: "im not seeing dual box option") the one PLAY screen took the DUALBOX button
+            # off this page, and the cards only offer the second window once it is set up, so a player who never had
+            # one could not set it up at all. This link is the button's own action: after PLAY it offers the setup the
+            # first time and opens the second window after that.
+            self.second_link = w.link(self.strip, "Second window (dualbox)", app.start_second)
+            self.second_link.pack(side="top", anchor="w", pady=(2, 0))
+            self.made.append(self.second_link)
             if not sys.platform.startswith("win"):   # (2026-11-30, odqahn; the user: Linux only) for another game client
                 self.world_link = w.link(self.strip, "Start the world only (for another game client)", app.start_world_only)
                 self.world_link.pack(side="top", anchor="w", pady=(2, 0))

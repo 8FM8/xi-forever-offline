@@ -2387,7 +2387,8 @@ class RatesTab(tk.Frame):
         rates["training_dummies_explicit"] = bool(self.training_dummies_explicit)
         rates["bots_pass_loot"] = bool(self.bots_pass_loot.get())
         for k in core.EXTRAS_KEYS:
-            rates[k] = bool(getattr(self, k).get())
+            var = getattr(self, k, None)       # (2026-12-03, Mars: "the rates tab has no attribute bot_signet", and PLAY did
+            rates[k] = bool(var.get()) if var is not None else bool(self.rates.get(k, True))   # nothing) a switch this page lacks keeps its saved value
         rates["squad_all_gear"] = bool(self.squad_all_gear.get())
         rates["short_quest_waits"] = bool(self.short_quest_waits.get())
         rates["weddings"] = bool(self.weddings.get())
@@ -4273,7 +4274,7 @@ class App(tk.Tk):
         boot2 = self.cfg.get("ashita_boot2")
         path = os.path.join(self.ashita, "config", "boot", boot2) if (self.ashita and boot2) else ""
         if not path or not os.path.exists(path):
-            return None, "The second window is not set up yet. Press PLAY, then DUALBOX on the Home page: it offers to set it up."
+            return None, "The second window is not set up yet. Press PLAY, then 'Second window (dualbox)' on the Home page: it offers to set it up."
         try:
             manager = core.ScriptManager(self.ashita, boot2, script_name="dualbox.txt")
             manager.prepare()
@@ -4783,6 +4784,22 @@ class App(tk.Tk):
         """Changes the status line only, without adding a line to the details log (for something that updates every second)."""
         self.q.put(("status", msg))
 
+    # (2026-12-03, Mars, Azulupus: "I press play and nothing happens, no errors or anything") An error inside a button's
+    # own code used to vanish: the launcher has no console window to print it in. Now it goes to logs/launcher-error.log
+    # and the status line says so. Tk calls this for every such error; leftovers of a closed window are only written down.
+    def report_callback_exception(self, exc, val, tb):
+        try:
+            import traceback
+            text = "".join(traceback.format_exception(exc, val, tb))
+            os.makedirs(LOGS, exist_ok=True)
+            with open(os.path.join(LOGS, "launcher-error.log"), "a", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S  ") + text + "\n")
+            if not isinstance(val, tk.TclError):
+                self.say(f"Something went wrong in the launcher ({getattr(exc, '__name__', exc)}: {val}). The details are in "
+                         f"{os.path.join('logs', 'launcher-error.log')}: please send that file with your report.")
+        except Exception:
+            pass
+
     def pump(self):
         try:
             while True:
@@ -5080,7 +5097,11 @@ class App(tk.Tk):
             if not ffxi or not os.path.isfile(os.path.join(ffxi, "FFXiMain.dll")):
                 return False
             reg = lg.registry()
-            return not any(reg.get(rf"SOFTWARE\{key}\InstallFolder", "0001") for key in lg.LANG_KEY.values())
+            # (2026-12-03, Etreyu05: "polcore (US) file: C:\Program Files (x86)\NasomiXI\... doesn't exist", with no such
+            # game on the PC) a registration left behind by a game that is gone counts as none: Windows names a
+            # folder, but FFXiMain.dll is in none of them, so the game could never start from it
+            folders = [reg.get(rf"SOFTWARE\{key}\InstallFolder", "0001") for key in lg.LANG_KEY.values()]
+            return not any(folder and os.path.isfile(os.path.join(folder, "FFXiMain.dll")) for folder in folders)
         except Exception:
             return False
 
