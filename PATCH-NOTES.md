@@ -2,6 +2,39 @@
 
 Newest first. The launcher shows this file on SYSTEM > Patch notes; the same notes go to #patch-notes on Discord.
 
+## v0.4.10 · 3 December 2026
+
+### New
+• Cipher looks: a squad mate can look like a story character of its own race and gender: Lion, Zeid, Tenzen, Shantotto, Prishe and 42 more, all from the base game to Treasures of Aht Urhgan. Trade a Cipher to any mate to unlock that look for your whole squad, then pick it in the Squads menu (Profile > Gear > Look), on the launcher's Squad > Look & jobs page, or with !squad cipher. Ciphers come from battlefields, NMs, quests and missions; nation heroes come with rank, others with the story, and the Ark Angels only come home from a venture. Stats, gear and jobs stay the mate's own.
+• Squad Puppetmasters call a real automaton: frame, head, attachments and maneuvers, in the Squads menu (Profile > Automaton), on the launcher's Squad > Automaton page, or with !squad puppet. Built on Levi Masterson's squad automatons. Thanks Watts for asking.
+• Squads and Gambits, by wildthing (Gambits 0.4.13, Squads menu 1.54): a Healer role, immunity conditions, "With you", camp waits, Avoid links, a Rest button, wyvern breaths, no shooting without ammo, Provoke only when there is no tank, and a lighter Gear table.
+• Squad mates ride along by default when you mount; !squad mount wait makes them wait instead, !squad mount ride switches back. Thanks Tetsu.
+• New add-on squadpass (on by default): squad mates standing beside you no longer hold you up, so they can't box you in. /squadpass in game for options (always, off, delay). Thanks Kiko.
+• OPTIONS > Graphics: the dualbox window has its own size and window mode. Thanks Hasuko.
+• SYSTEM > Updates > Check game files: compares your game with the up-to-date files and replaces what differs. Thanks Syfin.
+• Bot players sell their spare stacks and keep a crafting reserve. Thanks DelicateCode.
+• Randomized squads: !squad random race <mate> <race> picks a mate's race and gender, once per mate. Thanks Hasuko.
+• The World page's text was rewritten by TheGreatCacnea.
+• Horro's Visit runs two more days, until 5 December.
+
+### Fixes
+• Era files follow your game's version: at PLAY the launcher fetches the era files made for your game version (about 116 MB, once). That fixes empty selection boxes, the odd Survival Guide menu in Ru'Lude Gardens and the Home Point crystal crash on games updated to November. Thanks Wolf, Hexblood and Syfin.
+• Era files go where your game version reads them, so monster names match the monsters. Thanks Velderen.
+• Dynamis: your run is held while you enter, so walking in near the 3-minute mark no longer drops you into an emptied zone. Thanks Bukk.
+• Blue Magic follows "Support job level": above half, you can set spells up to your real support job level. Thanks shamwow_guy.
+• The Fanged One can be finished by a character who already holds the Old Tiger's Fang. Thanks Khiyo.
+• A Hard Day's Knight: trading both crest keys gives the Temple Knight Key. Thanks Magnum.
+• Timed land kings: the ??? stays hidden. Thanks Phenomffxi.
+• A map server crash when a player or bot left mid-fight. Thanks Red.
+• Out-of-era automaton attachments are off the auction house and can't be crafted; drops and Imperial Standing give in-era ones instead.
+• Famous HQ gear (Dusk, Hydra, Unicorn, Rasetsu) has hand-set auction house prices. Thanks Josh and Fishsticks.
+• Random squad: repair keeps future job rolls, and a Randomized mate is its rolled race everywhere (squad chat, personalities, gear rules, character pages). Thanks Hasuko.
+• Ventures no longer offers a fallen permadeath character's squad. Thanks Hasuko.
+• /cb on its own says how to play the new Crystal Boy, and its window shows your play time. Thanks Ewitt Rainbow.
+• Linux / Steam Deck: this release has its files again (v0.4.9 went out without them), and the launcher only takes a release that has files for your system. Thanks krazy.
+
+Huge thanks to wildthing for the squad and Gambits batches, to Levi Masterson for the automatons, to DelicateCode for the bots and to TheGreatCacnea for the World page! Thank you to our donors, to Meli for helping players all day, and to Wolf, Hexblood, Syfin, Velderen, Bukk, shamwow_guy, Khiyo, Magnum, Phenomffxi, Red, Josh, Fishsticks, Hasuko, Tetsu, Watts, Ewitt Rainbow, Kiko, krazy and everyone who reported a bug!
+
 ## v0.4.9 · 2 December 2026
 
 ### New
