@@ -135,8 +135,24 @@ function E:getAnimation() return 0 end
 function E:setAnimation(a) self.anim = a end
 function E:setSkillLevel(sk, v) self.skills[sk] = v end
 local delLog = {} -- (2026-12-03) every item taken out of a bag: { bot id, time, item, amount }
+local function wornPlace(e, id) -- (2026-12-03) the bag place of the worn copy of an item, if it wears one
+    for es = 0, 15 do
+        local it = e:getStorageItem(0, 0, es)
+        if it and e:getEquipID(es) == id then return it.getSlotID() end
+    end
+    return nil
+end
+local wornRefused = 0 -- (2026-12-03) the server refuses to delete a worn item ("kept item in slot")
 function E:delItem(id, n)
+    if wornPlace(self, id) then wornRefused = wornRefused + 1; return false end -- (as the server: it takes the first place, the worn one)
     assert((self.inv[id] or 0) >= (n or 1), 'delItem: not that many')
+    self.inv[id] = math.max(0, (self.inv[id] or 0) - (n or 1))
+    delLog[#delLog + 1] = { self.id, NOW, id, n or 1 }
+    return true
+end
+function E:delItemAt(id, n, _, slot)
+    if wornPlace(self, id) == slot then wornRefused = wornRefused + 1; return false end
+    assert((self.inv[id] or 0) >= (n or 1), 'delItemAt: not that many')
     self.inv[id] = math.max(0, (self.inv[id] or 0) - (n or 1))
     delLog[#delLog + 1] = { self.id, NOW, id, n or 1 }
     return true
@@ -463,6 +479,7 @@ rodder.inv = { [17391] = 14 }; rodder.worn = { [2] = 17391 }
 for _ = 1, 2 do commands.bots.onTrigger(me, 'market', 'Rodder'); advance(120 * 1000) end -- (4 shop sales a step: a short visit
 -- can leave a few for the next one)
 check('a rod in its hand, 13 in its bag: the 13 spares go to a shop (in 1-2 visits), the one it holds stays', rodder.inv[17391] == 1, rodder.inv[17391])
+check('and it never tries to sell the one in its hand (the server would refuse it)', wornRefused == 0, wornRefused)
 commands.bots.onTrigger(me, 'market', 'Junky'); advance(120 * 1000)
 check('... not more than once an hour', #gearLooks == 1, #gearLooks)
 
