@@ -246,6 +246,7 @@
 !/assets/item-icons/
 !/assets/promo/
 !/assets/faces/
+!/assets/loading/
 # the banners on the CO-OP page's world cards (The Hub's; the 1920 one stays on the dev PC)
 !/assets/worlds/
 /assets/worlds/*

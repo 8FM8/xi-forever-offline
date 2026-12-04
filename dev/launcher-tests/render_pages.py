@@ -39,7 +39,7 @@ for name in os.listdir(KIT):
                                  or name in ("rates.json", "thirdparty.json", "graphics.json", "gfxmod.json", "contributors.json",
                                              "CREDITS.md", "config.example.json")):
         shutil.copy2(path, os.path.join(kit, name))
-for folder in ("ui", "press"):
+for folder in ("ui", "press", "loading"):
     source = os.path.join(KIT, "assets", folder)
     if os.path.isdir(source):
         shutil.copytree(source, os.path.join(kit, "assets", folder))

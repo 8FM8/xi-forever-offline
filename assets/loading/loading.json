@@ -1,0 +1,12 @@
+{
+  "about": "The loading animation beside STOP for each launcher theme (launcher_widgets.SceneLoader), by the theme's key (the name of its assets\\press\\<key>.json; 'default' = Classic; 'vsr_*' = every VSR theme). 'finished' is the first 'World Finished!' frame: the frames before it loop while the world starts, the rest play once the game is running. A theme not listed keeps the crystals. Art: Hurami, 2026-12-04.",
+  "themes": {
+    "default":   {"file": "classic.gif",   "finished": 4},
+    "8bit":      {"file": "8bit.gif",      "finished": 4},
+    "chronicle": {"file": "chronicle.gif", "finished": 4},
+    "plume":     {"file": "plume.gif",     "finished": 5},
+    "vaporwave": {"file": "vaporwave.gif", "finished": 4},
+    "vows":      {"file": "vows.gif",      "finished": 5},
+    "vsr_*":     {"file": "vsr.gif",       "finished": 5}
+  }
+}

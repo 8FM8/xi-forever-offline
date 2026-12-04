@@ -17,7 +17,7 @@ def texts_in(widget, out=None):
     out = [] if out is None else out
     for child in widget.winfo_children():
         try:
-            if child.winfo_ismapped():
+            if child.winfo_ismapped() and str(child.cget("text")):      # (a picture has no text)
                 out.append(str(child.cget("text")))
         except tk.TclError:
             pass

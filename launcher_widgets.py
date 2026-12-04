@@ -500,6 +500,102 @@ class _WaveLoader(tk.Canvas):
                 self.itemconfigure(shine, fill=BG)
 
 
+class SceneLoader(tk.Label):
+    """(2026-12-04, the user: "where the crystals appear to load i created some loading images for all the themes to fit
+    in") Each theme's own loading picture in the crystals' place: assets\\loading\\<file>.gif, picked by the worn
+    theme's key in assets\\loading\\loading.json ({"themes": {key: {"file", "finished"}}}; "finished" is the first
+    "World Finished!" frame). While the world starts, the frames before it loop; success() (the game is really up)
+    plays the finished ones; stop() goes back to the first frame. The bar drawn in the art is not real progress, so
+    "World Finished!" never shows before the game has started. A theme without one keeps the crystals."""
+
+    BOX = (600, 150)                    # the most it is drawn: as large as fits in this, never larger than made
+
+    @classmethod
+    def load(cls, parent):
+        """[(PhotoImage, ms)], index of the first finished frame; or None (no Pillow, no picture for this theme)."""
+        try:
+            import json
+            import os
+            from PIL import Image, ImageTk
+            here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "loading")
+            with open(os.path.join(here, "loading.json"), encoding="utf-8-sig") as handle:
+                table = json.load(handle).get("themes", {})
+            key = "default"
+            try:
+                import launcher_theme
+                key = launcher_theme.worn() or "default"
+            except Exception:
+                pass
+            entry = table.get(key) or table.get(key.split("_")[0] + "_*")
+            if not isinstance(entry, dict):
+                return None
+            picture = Image.open(os.path.join(here, os.path.basename(str(entry["file"]))))
+            scale = min(cls.BOX[0] / picture.width, cls.BOX[1] / picture.height, 1.0)
+            size = (max(1, round(picture.width * scale)), max(1, round(picture.height * scale)))
+            frames = []
+            for index in range(getattr(picture, "n_frames", 1)):
+                picture.seek(index)
+                frame = picture.convert("RGBA")
+                if frame.size != size:
+                    frame = frame.resize(size, Image.LANCZOS)
+                ms = max(150, min(1200, int(picture.info.get("duration") or 300)))
+                frames.append((ImageTk.PhotoImage(frame, master=parent), ms))
+            finished = int(entry.get("finished", len(frames) - 1))
+            if len(frames) < 2 or not 0 < finished < len(frames):
+                return None
+            return frames, finished
+        except Exception:
+            return None
+
+    def __init__(self, parent, scene, bg=BG, **_kw):
+        self.frames, self.finished = scene
+        super().__init__(parent, image=self.frames[0][0], bg=bg, bd=0, highlightthickness=0, anchor="w")
+        self.index, self.done, self.job = 0, False, None
+
+    def _show(self, index):
+        self.index = index
+        self.configure(image=self.frames[index][0])
+
+    def _cancel(self):
+        if self.job is not None:
+            try:
+                self.after_cancel(self.job)
+            except Exception:
+                pass
+        self.job = None
+
+    def _tick(self):
+        if self.done:
+            ending = list(range(self.finished, len(self.frames)))
+            if len(ending) < 2:
+                self.job = None                     # one finished frame: it stays
+                return
+            nxt = ending[(ending.index(self.index) + 1) % len(ending)] if self.index in ending else ending[0]
+        else:
+            nxt = (self.index + 1) % self.finished
+        self._show(nxt)
+        self.job = self.after(self.frames[nxt][1], self._tick)
+
+    def start(self, ms=40):
+        if self.job is None:
+            self.done = False
+            self._show(0)
+            self.job = self.after(self.frames[0][1], self._tick)
+
+    def success(self):
+        """The game has started: "World Finished!"."""
+        if not self.done:
+            self._cancel()
+            self.done = True
+            self._show(self.finished)
+            self.job = self.after(self.frames[self.finished][1], self._tick)
+
+    def stop(self):
+        self._cancel()
+        self.done = False
+        self._show(0)
+
+
 class CrystalLoader(tk.Canvas):
     """The loading animation while the world starts: the eight elemental crystals (fire, ice, wind, earth, lightning,
     water, light, dark) glow up one after another in a slow wave, bob a little, and now and then catch a glint.
@@ -511,6 +607,9 @@ class CrystalLoader(tk.Canvas):
     LEVELS = 10
 
     def __new__(cls, parent, bg=BG, **kw):
+        scene = SceneLoader.load(parent)            # (2026-12-04) the worn theme's own loading animation, when it has one
+        if scene is not None:
+            return SceneLoader(parent, scene, bg=bg)
         frames = cls._load_frames(parent)
         if frames is None:
             return _WaveLoader(parent, bg=bg, **{k: v for k, v in kw.items() if k in ("width", "height", "count")})
