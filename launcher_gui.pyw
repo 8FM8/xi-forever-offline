@@ -4274,7 +4274,7 @@ class App(tk.Tk):
         boot2 = self.cfg.get("ashita_boot2")
         path = os.path.join(self.ashita, "config", "boot", boot2) if (self.ashita and boot2) else ""
         if not path or not os.path.exists(path):
-            return None, "The second window is not set up yet. Press PLAY, then 'Second window (dualbox)' on the Home page: it offers to set it up."
+            return None, "The second window is not set up yet. Press PLAY, then SYSTEM > Logs > 'Second window (dualbox)': it offers to set it up."
         try:
             manager = core.ScriptManager(self.ashita, boot2, script_name="dualbox.txt")
             manager.prepare()

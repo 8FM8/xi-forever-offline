@@ -15,7 +15,7 @@ import re
 import shutil
 
 KEYS = ("screen_w", "screen_h", "menu_w", "menu_h", "window_mode")
-NOT_SET_UP = "Not set up yet. Press PLAY, then 'Second window (dualbox)' on the Home page: it offers to set the second window up. Then its size can be changed here."
+NOT_SET_UP = "Not set up yet. Press PLAY, then SYSTEM > Logs > 'Second window (dualbox)': it offers to set the second window up. Then its size can be changed here."
 HINT = "Saved as you change it. Used the next time the second window starts."
 
 

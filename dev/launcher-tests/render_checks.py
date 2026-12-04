@@ -18,7 +18,9 @@ if newer:
     app.refresh_stage()
     settle(1.6)
     print("idle:", app.stop_btn.winfo_ismapped(), app.play_btn.winfo_ismapped(), app.progress.winfo_ismapped())
-    if getattr(app, "play_page", None) is not None and not player:
+    # (2026-12-04) the server log is SYSTEM > Logs now (shot with the System pages, below); only without that page
+    # does the log link still show it in the picture's place
+    if getattr(app, "play_page", None) is not None and not player and not getattr(app.play_page, "tucked", False):
         app.play_page.toggle_log(); settle(0.6); shot("play-log"); app.play_page.toggle_log()
     if player:
         app.updates_tab.update_info = {"kit": {"installed": "v0.1.55", "newest": "v0.1.56", "newer": True, "notes": "- New launcher look\n- Fixes"},

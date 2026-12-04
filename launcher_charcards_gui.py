@@ -5,7 +5,7 @@ character card for each character, selecting it would log you right in bypassing
 the mouse lights up and sends up sparks in its nation's colours, like the Hardcore mode cards. Clicking one starts the
 world and the game and logs that character straight in (Ashita's autologin addon, for that launch only). The last card,
 CHARACTER SCREEN, is the game's own list (to make a character). "Show this at PLAY" turns the screen off (cfg
-"char_cards"); the "Choose a character" link under PLAY (launcher_pages.PlayPage) still opens it.
+"char_cards"); "Choose a character" on SYSTEM > Logs (launcher_pages.LogsPage; beside PLAY until 2026-12-04) still opens it.
 """
 import os as _os
 import random
@@ -45,7 +45,7 @@ def play_pressed(app):
 
 
 def open_cards(app):
-    """The "Choose a character" link under PLAY: the card screen even when PLAY is set to skip it. While the world is
+    """The "Choose a character" button on SYSTEM > Logs: the card screen even when PLAY is set to skip it. While the world is
     running it opens too: a 2nd-window card then opens the second window."""
     if not app.cfg.get("game_user") or not getattr(app, "ashita", None):
         return

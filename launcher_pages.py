@@ -22,10 +22,12 @@ from launcher_widgets import LINE as LINE_COLOUR
 NAV_BUTTONS = (("home", "HOME", ("Play",)), ("world", "WORLD", ("World",)), ("rules", "RULES", ("Rules",)),
                ("squad", "SQUADS", ("Squad",)),
                ("options", "OPTIONS", ("Graphics", "Shaders", "Controller", "Addons", "Plugins", "Other", "Theme")),
-               ("coop", "CO-OP", ("Co-op",)), ("system", "SYSTEM", ("Settings", "Patch notes", "Characters", "Era", "About")))
+               ("coop", "CO-OP", ("Co-op",)), ("system", "SYSTEM", ("Settings", "Patch notes", "Characters", "Era", "Logs", "About")))
 WINDOW = (1100, 810)            # one size for every page
 COOP_WINDOW = (1240, 900)       # ...but the CO-OP page
 BANNER = (800, 320)             # the Play page's picture (the classic page: 920 x 368)
+# (2026-12-04) the status lines of a sleeping world: with one of these there is nothing to say beside PLAY (PlayPage.tick)
+RESTING = ("Ready when you are.", "Servers stopped.")
 DISCORD = "https://discord.gg/2bh3QYPptz"       # the invite in README.md
 
 WORLD_CARDS = {     # shorter words than core.WORLDS, which the first-run setup shows in full
@@ -597,6 +599,18 @@ class PlayPage:
             self.log_link = w.link(self.strip, "Show the server log", self.toggle_log)
             self.log_link.pack(side="bottom", anchor="w", pady=(6, 0))
             self.made.append(self.log_link)
+        # (2026-12-04, the user, with this block circled: "the circled area should be under system - logs - the play
+        # button already handles choose a character and hardcore and random characters and second window") All of the
+        # above is on SYSTEM > Logs now (LogsPage), and nothing sits beside PLAY while the world is asleep. The status
+        # line comes back here while something is happening or has gone wrong (tick). Without the Logs page (it could
+        # not be made) everything stays beside PLAY as it was, so nothing is out of reach.
+        self.tucked = getattr(app, "logs_page", None) is not None
+        self.status_shown = not self.tucked
+        if self.tucked:
+            for name in ("status_label", "hint", "cards_link", "hc_link", "second_link", "world_link", "log_link"):
+                widget = getattr(self, name, None)
+                if widget is not None:
+                    widget.pack_forget()
 
     def dual_spot(self):
         """PLAY and STOP go before DUALBOX, when DUALBOX is shown (the one PLAY screen hides it: None = at the end)."""
@@ -652,6 +666,16 @@ class PlayPage:
                 else:
                     app.stop_btn.pack_forget()
                     app.play_btn.pack(side="left", padx=(0, 18), before=self.dual_spot())
+            if self.tucked:
+                # the status line: while the world starts, runs or stops, and for any line that is not one of a
+                # sleeping world's two (a problem, a notice). It is always on SYSTEM > Logs.
+                telling = busy or str(app.status.get()) not in RESTING
+                if telling != self.status_shown:
+                    self.status_shown = telling
+                    if telling:
+                        self.status_label.pack(side="top", fill="x")
+                    else:
+                        self.status_label.pack_forget()
             if busy != self.busy_shown:
                 self.busy_shown = busy
                 if busy:
@@ -659,7 +683,8 @@ class PlayPage:
                     app.progress.pack(side="top", fill="x", pady=(8, 0))
                 else:
                     app.progress.pack_forget()
-                    self.hint.pack(side="top", fill="x")
+                    if not self.tucked:
+                        self.hint.pack(side="top", fill="x")
             if self.ticks % 4 == 0:
                 self.refresh_summary()
                 self.refresh_notice()
@@ -824,6 +849,9 @@ class PlayPage:
         self.app.updates_tab.player_update()
 
     def toggle_log(self):
+        if getattr(self, "tucked", False):      # (2026-12-04) the server log is a page of its own: SYSTEM > Logs
+            self.app.go("Logs")
+            return
         self.app.toggle_details()
         self.log_link.configure(text="Hide the server log" if self.app.showing_details else "Show the server log")
 
@@ -898,6 +926,7 @@ def system_chips(app):
     if player and team:
         section("Team", "team")
     page("Era")
+    page("Logs")
     page("About")
     return chips
 
@@ -907,6 +936,95 @@ def open_system(app, key):
     if app.system_sections is not None and key in app.system_sections.parts:
         app.system_sections.show(key)
     app.go("Settings")
+
+
+class LogsPage(w.ScrollPage):
+    """SYSTEM > Logs (2026-12-04, the user, with the block beside PLAY circled: "the circled area should be under
+    system - logs - the play button already handles choose a character and hardcore and random characters and second
+    window"). What sat beside PLAY on the Home page: the status line and its hint, the server lights and the activity
+    log (the dev PC's "Show the server log"; here for every install), and the links, which PLAY's character screen
+    also covers. The lights and the log are the launcher's own (app.dots, app.log) shown a second time: Tk cannot
+    move a widget to another page, so this page copies their colours and text as they change."""
+
+    def __init__(self, parent, app):
+        super().__init__(parent)
+        self.app, self.seen = app, None
+        w.page_header(self.body, "Logs", "What the launcher and your world are doing.", note="").pack(fill="x")
+
+        now = w.Card(self.body, "Right now")
+        now.pack(fill="x", pady=(14, 0))
+        tk.Label(now.body, textvariable=app.status, bg=PANEL, fg=FG, font=(UI_FONT, 12), anchor="w", justify="left",
+                 wraplength=980).pack(fill="x")
+        now.note("PLAY starts your world, then the game.", wrap=980)
+        lights = tk.Frame(now.body, bg=PANEL)
+        lights.pack(anchor="w", pady=(6, 0))
+        tk.Label(lights, text="GAME SERVERS", bg=PANEL, fg=DIM, font=(UI_FONT, 8, "bold")).pack(side="left", padx=(0, 10))
+        self.dots = {}
+        for name, theirs in getattr(app, "dots", {}).items():
+            holder = tk.Frame(lights, bg=PANEL)
+            holder.pack(side="left", padx=(0, 14))
+            dot = tk.Label(holder, text="\u25cf", bg=PANEL, fg=theirs.cget("fg"), font=(UI_FONT, 12))
+            dot.pack(side="left")
+            tk.Label(holder, text=str(name)[3:], bg=PANEL, fg=DIM, font=(UI_FONT, 9)).pack(side="left", padx=(3, 0))
+            self.dots[name] = dot
+
+        log = w.Card(self.body, "Activity")
+        log.pack(fill="x", pady=(10, 0))
+        self.text = tk.Text(log.body, height=15, bg=PANEL, fg=DIM, relief="flat", bd=0, highlightthickness=0, wrap="word",
+                            font=(G.MONO_FONT, 9), state="disabled", cursor="arrow", selectbackground=PANEL2)
+        self.text.pack(fill="x")
+        # the wheel scrolls the log while the pointer is on it (the page scrolls from everywhere else)
+        self.text.bind("<MouseWheel>", lambda e: (self.text.yview_scroll(int(-e.delta / 40) or (-1 if e.delta > 0 else 1), "units"), "break")[1])
+        self.text.bind("<Button-4>", lambda e: (self.text.yview_scroll(-2, "units"), "break")[1])
+        self.text.bind("<Button-5>", lambda e: (self.text.yview_scroll(2, "units"), "break")[1])
+        bar = tk.Frame(log.body, bg=PANEL)
+        bar.pack(fill="x", pady=(8, 2))
+        w.button(bar, "Open logs folder", lambda: app.open_dir(G.LOGS), small=True).pack(side="left")
+
+        # the links that sat beside PLAY: PLAY's character screen does all three; these open them directly
+        more = w.Card(self.body, "Characters and windows")
+        more.pack(fill="x", pady=(10, 0))
+        more.note("PLAY's character screen covers these. They are here for opening one directly: the second window needs "
+                  "your world running, so press PLAY first.", wrap=980)
+        bar = tk.Frame(more.body, bg=PANEL)
+        bar.pack(fill="x", pady=(4, 2))
+        try:
+            import launcher_charcards_gui
+            w.button(bar, "Choose a character", lambda: launcher_charcards_gui.open_cards(app), small=True).pack(side="left", padx=(0, 8))
+        except Exception:
+            log_problem("SYSTEM > Logs: the character cards button could not be made")
+        try:
+            import launcher_hardcore_gui
+            w.button(bar, "Hardcore and Randomized characters", lambda: launcher_hardcore_gui.open_menu(app),
+                     small=True).pack(side="left", padx=(0, 8))
+        except Exception:
+            log_problem("SYSTEM > Logs: the Hardcore button could not be made")
+        w.button(bar, "Second window (dualbox)", app.start_second, small=True).pack(side="left", padx=(0, 8))
+        if not sys.platform.startswith("win"):      # (2026-11-30, odqahn; the user: Linux only) for another game client
+            w.button(bar, "Start the world only (for another game client)", app.start_world_only, small=True).pack(side="left")
+        self.tick()
+
+    def tick(self):
+        """Twice a second: the lights' colours and whatever the activity log has gained."""
+        app = self.app
+        try:
+            for name, dot in self.dots.items():
+                colour = app.dots[name].cget("fg")
+                if dot.cget("fg") != colour:
+                    dot.configure(fg=colour)
+            end = app.log.index("end-1c")
+            if end != self.seen:
+                self.seen = end
+                at_end = self.text.yview()[1] >= 0.999
+                self.text.configure(state="normal")
+                self.text.delete("1.0", "end")
+                self.text.insert("end", app.log.get("1.0", "end-1c") or "Nothing yet. Press PLAY and what the launcher does is listed here.")
+                self.text.configure(state="disabled")
+                if at_end:
+                    self.text.see("end")
+            app.after(500, self.tick)
+        except tk.TclError:
+            pass                    # the window is closing
 
 
 class CharactersPage(w.ScrollPage):
@@ -1580,6 +1698,13 @@ def build(app, tabs):
         app.system_sections = SystemSections(app.updates_tab, "updates" if player_install(app) else "team")
     except Exception:                   # the Settings page stays whole, as in the classic look
         log_problem("The System pages could not be made")
+    app.logs_page = None
+    try:                                # (2026-12-04) SYSTEM > Logs: what sat beside PLAY (made before the Play page, which looks for it)
+        app.logs_page = LogsPage(tabs, app)
+        tabs.add(app.logs_page, text="  Logs  ")
+    except Exception:                   # the status line, the links and the log link stay beside PLAY
+        app.logs_page = None
+        log_problem("The Logs page could not be made")
     try:
         app.play_page = PlayPage(app)
     except Exception:                   # the classic Play layout stays (PlayPage puts it back); the other pages are fine

@@ -6,6 +6,7 @@ For a Linux machine without the game (this is how the pages were looked at while
 needs python3-tk, Pillow, Xvfb and ImageMagick's "import".
     xvfb-run -a -s "-screen 0 1500x1000x24" python3 dev/launcher-tests/render_pages.py OUTDIR [player] [classic] [windows] [broken] [checks]
 player  = as a player install sees it      classic = "classic_ui": true      checks = also run render_checks.py
+logs    = also run render_logs_checks.py (SYSTEM > Logs)      nologs = the Logs page fails while being made (use with logs)
 windows = the pages Windows makes (the Shaders page, no Linux part)       broken = the newer pages fail: the classic ones must open
 contributor = a signed-in team member's install (use with player)
 Fonts and spacing differ a little from Windows, so the last look is always on Windows itself."""
@@ -99,6 +100,10 @@ if "broken" in flags:                       # the newer pages fail while being m
     def _broken(self, *a, **k):
         raise RuntimeError("broken on purpose")
     sys.modules["launcher_pages"].RulesPage.build_top = _broken
+if "nologs" in flags:                       # (2026-12-04) SYSTEM > Logs fails while being made: its things must stay beside PLAY
+    def _no_logs(self, *a, **k):
+        raise RuntimeError("no Logs page, on purpose")
+    sys.modules["launcher_pages"].LogsPage.__init__ = _no_logs
 app = gui.App()
 prefix = (os.environ.get("XIF_RENDER_THEME", "") + ("-" if os.environ.get("XIF_RENDER_THEME") else "") + ("player-" if player else "dev-") + ("classic-" if classic else "") + ("windows-" if "windows" in flags else "")
           + ("contributor-" if "contributor" in flags else ""))
@@ -137,5 +142,7 @@ for name, index in app.page_index.items():
 pages_mod = sys.modules.get("launcher_pages")
 if checks:
     exec(open(os.path.join(HERE_TESTS, "render_checks.py"), encoding="utf-8").read())
+if "logs" in flags and newer:               # (2026-12-04) SYSTEM > Logs, and the Play page without what moved there
+    exec(open(os.path.join(HERE_TESTS, "render_logs_checks.py"), encoding="utf-8").read())
 app.destroy()
 shutil.rmtree(work, ignore_errors=True)
