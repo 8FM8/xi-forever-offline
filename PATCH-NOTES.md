@@ -2,6 +2,27 @@
 
 Newest first. The launcher shows this file on SYSTEM > Patch notes; the same notes go to #patch-notes on Discord.
 
+## v0.4.11 · 3 December 2026
+
+### New
+• Craftzilla: crafting with Biscuit the newsdog. In game it is the /craftzilla add-on (off by default: switch it on in the launcher's Add-ons). It crafts with what your character carries, 30 seconds a craft, with the game's own recipes, success and HQ rates and era skill-ups; out of materials, it buys them from the shops or the auction house (hardcore characters: shops only), and auto-craft keeps going while the add-on is loaded. In the XIFO app (1.8.0) it is Craft on the Play tab: the same rules, it catches up for up to 4 hours while the app is closed, and the launcher brings your phone crafts into the game at PLAY.
+• Bot players sell like players: junk to NPC shops, good things to the auction house at prices that sell, crystal and material reserves for their craft, scrolls of their own job learned, a full bag in the middle of a hunt is a trip to the market and back. Listings that never sell are relisted lower. Thanks DelicateCode.
+• A "Second window (dualbox)" link under PLAY, so a new install can set the second window up. Thanks KingBeefPorcupine.
+
+### Fixes
+• Treasure pool: what was waiting in it is no longer lost when the squad is called again (a level up, a dismiss). Thanks sirkooze and Bukk.
+• The map server no longer stops at the end of a battlefield fought with the squad out (mission 2-3 and others). Thanks krazy.
+• Squads menu 1.55: the Camp row's "Waiting for ..." line no longer throws the Dear ImGui SetCursorPos() message. Thanks Jolty and Marron Glace.
+• Timed NMs: night and weather NMs such as Xolotl come due again, and saved timers follow a changed Timed NM wait. Thanks Phenomffxi.
+• Bot players left standing in a battlefield arena go home. Thanks Capt. Destro.
+• Cursed -1 pieces are priced on the auction house as the HQ they are. Thanks ArrynRoyce and Phenomffxi.
+• Squad starter outfits have no +1 pieces. Thanks Vudu.
+• Dream Trousers, Pants and Mittens (and +1) go in Wardrobe 8. Thanks Penta.
+• Dahjal stands with Troupe Valeriano in Southern San d'Oria, not on the Mog House balcony. Thanks Dexee.
+• Launcher: errors at PLAY are shown and written to logs\launcher-error.log (PLAY did nothing); a game registration left by another server is replaced with XIFO's own. Thanks Mars and Etreyu05.
+• Check game files runs one check at a time; a second press waits for the first. Thanks Syfin.
+• Map server log: no more "Mob doesn't exist" (Voidwalker zones), "No overrides declared in module", "getCurrentAction: Unhandled State" or "player has a current mission" lines at every start. Thanks DelicateCode.
+
 ## v0.4.10 · 3 December 2026
 
 ### New
