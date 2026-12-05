@@ -9,6 +9,19 @@ import urllib.error
 KIT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, KIT)
 import launcher_update as up        # noqa: E402
+import launcher_trove               # noqa: E402
+
+
+def failing_dump(calls, fails, err):
+    """(XITrove M3 integration) The save before an update is launcher_trove.dump_database. This stands in for it: the
+    first `fails` calls fail the way it fails when mariadb-dump does ("The database could not be saved: " + what
+    mariadb-dump said), later ones succeed."""
+    def dump(cfg, path, **kw):
+        calls.append("mariadb-dump")
+        if sum(c == "mariadb-dump" for c in calls) <= fails:
+            raise RuntimeError("The database could not be saved: " + err[-300:])
+        return {"path": path}
+    return dump
 
 ERR = ("mariadb-dump.exe: Couldn't execute 'show create table `abilities_charges`': Got error 194 \"Tablespace is missing "
        "for a table\" from storage engine InnoDB (1030)")
@@ -53,16 +66,17 @@ class Tablespace(unittest.TestCase):
 
         cfg = {"server_dir": self.server, "mariadb_dir": self.tmp.name, "db_user": "u", "db_pass": "p", "db_name": "xidb"}
         stop = RuntimeError("stop after the save")
-        orig = (up._download, up._unpack)
+        orig = (up._download, up._unpack, launcher_trove.dump_database)
         up._download = lambda *a, **k: os.path.join(self.tmp.name, "x.zip")
         up._unpack = lambda *a, **k: (_ for _ in ()).throw(stop)
+        launcher_trove.dump_database = failing_dump(calls, 1, ERR)
         said = []
         try:
             with self.assertRaises(RuntimeError) as caught:
                 up.update_server(self.tmp.name, cfg, {"tag_name": "v9"}, None, log=said.append, run=run)
             self.assertIs(caught.exception, stop)                     # got past the save
         finally:
-            up._download, up._unpack = orig
+            up._download, up._unpack, launcher_trove.dump_database = orig
         self.assertTrue(any("DROP TABLE IF EXISTS `abilities_charges`" in c for c in calls))
         self.assertEqual(sum("mariadb-dump" in c for c in calls), 2)
         self.assertTrue(any("abilities_charges was damaged" in s for s in said))
@@ -71,13 +85,16 @@ class Tablespace(unittest.TestCase):
         def run(cmd, **kw):
             return Result(1, ERR.replace("abilities_charges", "chars")) if "mariadb-dump" in " ".join(cmd) else Result(0)
         cfg = {"server_dir": self.server, "mariadb_dir": self.tmp.name, "db_user": "u", "db_pass": "p", "db_name": "xidb"}
-        orig = up._download
+        orig = (up._download, launcher_trove.dump_database)
         up._download = lambda *a, **k: os.path.join(self.tmp.name, "x.zip")
+        calls = []
+        launcher_trove.dump_database = failing_dump(calls, 99, ERR.replace("abilities_charges", "chars"))
         try:
             with self.assertRaises(RuntimeError) as caught:
                 up.update_server(self.tmp.name, cfg, {"tag_name": "v9"}, None, log=lambda *_: None, run=run)
         finally:
-            up._download = orig
+            up._download, launcher_trove.dump_database = orig
+        self.assertEqual(len(calls), 1)                               # (not tried again, and nothing was dropped)
         self.assertIn("Could not save the database", str(caught.exception))
 
 

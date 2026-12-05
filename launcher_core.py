@@ -388,7 +388,7 @@ def list_plugins(ashita_dir):
 
 # ---------- what an addon or plugin is (for the Addons page) ----------
 OWN_ADDONS = {"gambits", "autobox", "followme", "servermenu", "squadpanel", "crystalboy", "tetramaster", "stinkshell", "autora", "vanasync",
-              "gambitsrevamped", "squadsrevamped", "hcicons", "squadexp", "weather", "squadtrade", "squadpass", "craftzilla"}
+              "gambitsrevamped", "squadsrevamped", "hcicons", "squadexp", "weather", "squadtrade", "squadpass", "craftzilla", "xitrove"}
 PLUGIN_NOTES = {"addons": "Runs Lua addons (keep this on).", "thirdparty": "Lets third-party plugins load.",
                 "screenshot": "Screenshots without the interface.", "minimap": "A minimap on screen.",
                 "hardwaremouse": "Hardware mouse cursor.", "toon": "Cel-shaded look.", "winefix": "Fixes for Wine (Linux).",
@@ -941,6 +941,14 @@ RATE_DEFAULTS = {f[0]: f[4] for f in RATE_FIELDS}
 RATE_DEFAULTS.update({"all_crafts": True, "ah_sim": True, "era_exp": True, "conquest_sim": True, "claim_shield": False,
                       "defaults_version": 4})
 RATE_DEFAULTS.update({"crowds": True, "crowds_per_zone": 15})   # ambient crowds (modules/custom/lua/crowds.lua)
+# XITrove (account-wide item storage, server module xitrove.cpp): OFF unless the player switches it on. The switch
+# alone is not enough: main.XITROVE_ENABLED is written true only when launcher_trove.preflight passed in this very
+# launch (apply_rates, "xitrove_ok"). Not part of rate profiles: it belongs to one PC's world, not to a set of rates.
+RATE_DEFAULTS.update({"xitrove": False})
+# (2026-12-03 evening) Level 3, squad bags for the whole world (squad-bags-levels-plan-2026-12-03.md): written to
+# main.XITROVE_SQUAD_BAGS only together with XITROVE_ENABLED (so the trove off = bags off, D1). Per PC like "xitrove".
+RATE_DEFAULTS.update({"xitrove_squad_bags": False})
+XITROVE_CAPACITY = 1000          # stored stacks per account
 RATE_DEFAULTS.update({"crowds_chat": True, "crowds_chat_amount": "normal", "crowds_chat_ai": True})   # crowd chat (crowds_chat.lua)
 RATE_DEFAULTS.update({"crowds_field": True, "crowds_field_parties": 1})   # field parties (crowds_field.lua)
 RATE_DEFAULTS.update({"bots": True, "bots_roster": 300, "bots_online": 180})   # bot players (bots.lua, bots_life.lua)
@@ -1245,7 +1253,7 @@ def load_rates(here):
             if field[0] in saved:
                 rates[field[0]] = clean_rate(field, saved[field[0]])
         _adopt_hand_edits(here, rates, saved)
-        for flag in ("all_crafts", "ah_sim", "era_exp", "conquest_sim"):
+        for flag in ("all_crafts", "ah_sim", "era_exp", "conquest_sim", "xitrove", "xitrove_squad_bags"):
             if flag in saved:
                 rates[flag] = bool(saved[flag])
         if "ah_sim" not in saved:
@@ -1342,7 +1350,8 @@ def save_rates(here, rates):
 
 # --- Rate profiles (2026-11-18): save the Rates tab under a name, load it later, share it as a .txt file -----------
 PROFILE_DIR = "rate-profiles"
-PROFILE_SKIP = {"bots_head_start", "bots_head_start_done", "defaults_version", "training_dummies_explicit"}   # (this PC's own one-time state)
+PROFILE_SKIP = {"bots_head_start", "bots_head_start_done", "defaults_version", "training_dummies_explicit",   # (this PC's own one-time state)
+                "xitrove", "xitrove_ok", "xitrove_squad_bags"}                    # (XITrove is switched on per PC, never by a shared profile)
 
 
 def profile_dir(here):
@@ -1428,6 +1437,8 @@ def apply_preset(rates, name):
                          ("bots", True), ("bots_roster", 300), ("bots_online", 180), ("bots_growth", "realistic"), ("buff_range", "retail"),
                          ("squad_chat", True), ("bots_head_start", False), ("bots_head_start_done", False),
                          ("squad_call_cooldown", 5), ("full_bags", True), ("modern_stacks", True), ("spell_scrolls", False), ("squad_keep_gear", False), ("training_dummies", False), ("training_dummies_explicit", False), ("bots_pass_loot", True), ("squad_all_gear", False),
+                         ("xitrove", False),      # (a preset never switches XITrove on or off: it keeps what this PC has)
+                         ("xitrove_squad_bags", False),
                          ("short_quest_waits", True), ("weddings", True), ("events", "date"), ("event_harvest", True), ("event_starlight", True), ("event_egg_hunt", True), ("event_horro", True), ("event_doll", True)):
         out[key] = rates.get(key, default)
     out["crowds_per_zone"] = rates.get("crowds_per_zone", 15)
@@ -1659,6 +1670,23 @@ def apply_rates(server_dir, rates):
     # Full bags (default): new characters start at 80 and crystalboy_quests.lua opens every other bag at 80 on log in.
     # Off = the usual Phoenix bags: 30 slots, the Gobbiebag quests add space (and still give the Crystal Boy items)
     wanted["main.lua"].append(("START_INVENTORY", 80 if rates.get("full_bags", True) else 30, "int"))
+    # XITrove: on only when the switch is on AND this launch's safety check passed ("xitrove_ok", set by the launcher
+    # right before this call from launcher_trove.start_gate; missing = not checked = off). Both keys are written by the
+    # launcher every time, so a hand edit of XITROVE_ENABLED never survives a launch. Servers from before XITrove do
+    # not have the keys: nothing is written and nothing is reported for them.
+    try:
+        with open(os.path.join(settings_dir, "default", "main.lua"), "r", encoding="utf-8-sig") as f:
+            _main_text = f.read()
+        _has_xitrove = re.search(r"(?m)^\s*XITROVE_ENABLED\s*=", _main_text) is not None
+        _has_squad_bags = re.search(r"(?m)^\s*XITROVE_SQUAD_BAGS\s*=", _main_text) is not None
+    except OSError:
+        _has_xitrove = _has_squad_bags = False
+    if _has_xitrove:
+        _trove_on = bool(rates.get("xitrove")) and rates.get("xitrove_ok") is True
+        wanted["main.lua"].append(("XITROVE_ENABLED", _trove_on, "bool"))
+        wanted["main.lua"].append(("XITROVE_CAPACITY", XITROVE_CAPACITY, "int"))
+        if _has_squad_bags:   # (level 3 only with the trove on: D1)
+            wanted["main.lua"].append(("XITROVE_SQUAD_BAGS", _trove_on and bool(rates.get("xitrove_squad_bags")), "bool"))
 
     for filename, entries in wanted.items():
         default_path = os.path.join(settings_dir, "default", filename)

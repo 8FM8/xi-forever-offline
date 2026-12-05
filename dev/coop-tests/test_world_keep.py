@@ -7,6 +7,7 @@ KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, KIT)
 import launcher_setup as setup
 import launcher_thirdparty as tp
+import launcher_trove
 import launcher_update as lu
 import launcher_world_keep as keep
 
@@ -115,6 +116,10 @@ class Base(unittest.TestCase):
         self.put(self.server, {"VERSION.txt": "XI: Forever Offline server v0.3.2\n", "xi_map": "old map\n", "sql/chars.sql": "--\n",
                                "sql/triggers.sql": "--\n", "settings/network.lua": "my database login\n"})
         self.maria, self.net, self.lines = FakeMaria(), Net(), []
+        # (XITrove M3) this stand-in world never used XITrove; the stand-in database programs could not say so
+        asked = launcher_trove.require_no_history
+        launcher_trove.require_no_history = lambda *a, **k: None
+        self.addCleanup(setattr, launcher_trove, "require_no_history", asked)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)

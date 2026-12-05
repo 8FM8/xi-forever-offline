@@ -21,7 +21,7 @@ share codes).
 
 addon.name    = 'Gambits'
 addon.author  = 'XI: Forever Offline'
-addon.version = '0.4.13'
+addon.version = '0.4.15' -- (0.4.15, 2026-12-04) "Use item" also offers Potion / Ether / Elixir (squad_editor.lua)
 addon.desc    = 'Gambits: Rule Sets for your squad mates (Target -> Conditions -> Action).'
 addon.link    = ''
 

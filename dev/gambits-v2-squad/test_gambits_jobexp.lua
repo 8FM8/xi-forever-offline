@@ -823,11 +823,40 @@ do
           and M.TARGET_HELP.TRIGGER_SELF_ACTION_TARGET:find('checked on the squad mate itself', 1, true), 'the new target\'s label, short name and help')
     local kinds = table.concat(M.NEW_KINDS, ',')
     -- (0.4.3) pact: Blood Pacts, only with the server's pact1 and for a Summoner mate
-    check(kinds == 'family,spell,ja,ranged,nuke,gaweak,enweak,burst,burstcap,pact' and M.CAP_KINDS.gaweak == 'gaweak' and M.CAP_KINDS.enweak == 'healer1' and M.KIND_HELP.enweak and M.KIND_HELP.gaweak and M.LATE_KINDS.burstcap and M.KIND_HELP.burstcap and M.KIND_HELP.burst and M.KIND_HELP.nuke and M.KIND_HELP.ranged
+    check(kinds == 'family,spell,ja,ranged,nuke,gaweak,enweak,burst,burstcap,pact,item' and M.CAP_KINDS.item == 'item1' and M.KIND_HELP.item and M.CAP_KINDS.gaweak == 'gaweak' and M.CAP_KINDS.enweak == 'healer1' and M.KIND_HELP.enweak and M.KIND_HELP.gaweak and M.LATE_KINDS.burstcap and M.KIND_HELP.burstcap and M.KIND_HELP.burst and M.KIND_HELP.nuke and M.KIND_HELP.ranged
           and M.CAP_KINDS.pact == 'pact1' and M.JOB_KINDS.pact == 'SMN' and M.KIND_HELP.pact,
           'new rules may use ranged, nuke, burst and (Summoner) Blood Pacts, each with its explanation')
     check(M.check_draft({ name = 'X', job = 'RNG', rules = { { on = true, target = 'TARGET', cond = 'ALWAYS', kind = 'ranged' } } }, cat) == nil,
           'a ranged rule passes the checks')
+    -- (0.4.14, squad bags step 5) "Use item": named, Self only, round trip through the wire codec; enweak decodes again
+    local useItem = { on = true, target = 'SELF', cond = 'STATUS', arg = 'SILENCE', kind = 'item', name = 'ECHO_DROPS' }
+    check(M.check_draft({ name = 'X', job = 'WHM', rules = { useItem } }, cat) == nil, 'a Use item rule on Self passes the checks')
+    local wrongTarget = { on = true, target = 'PARTY', cond = 'ALWAYS', kind = 'item', name = 'REMEDY' }
+    local why = M.check_draft({ name = 'X', job = 'WHM', rules = { wrongTarget } }, cat)
+    check(why ~= nil and why:find('target Self', 1, true), 'a Use item rule on someone else is refused: ' .. tostring(why))
+    check(M.check_draft({ name = 'X', job = 'WHM', rules = { { on = true, target = 'SELF', cond = 'ALWAYS', kind = 'item' } } }, cat) ~= nil,
+          'a Use item rule without an item is refused')
+    check(M.CODE_KIND.i == 'item' and M.KIND_CODE.item == 'i' and M.CODE_KIND.e == 'enweak', 'the codes i (item) and e (enweak) decode')
+    local back = M.decode_rule('1,SELF,STATUS,SILENCE,,,i,ECHO_DROPS')
+    check(back ~= nil and back.kind == 'item' and back.name == 'ECHO_DROPS' and back.target == 'SELF', 'an item rule from the server decodes')
+    local en = M.decode_rule('1,SELF,ALWAYS,,,,e,')
+    check(en ~= nil and en.kind == 'enweak', 'an enweak rule from the server decodes (was nil before 0.4.14)')
+    check(M.action_text(useItem) == 'Use Echo Drops', 'the rule line says ' .. tostring(M.action_text(useItem)))
+    local r = { kind = 'spell', name = 'CURE', target = 'PARTY' }
+    M.set_action(r, 'item')
+    check(r.kind == 'item' and r.target == 'SELF' and r.name == nil, 'choosing Use item sets the target Self')
+    check(#M.ITEM_CHOICES == 23, 'twenty-three items offered (0.4.15: + Potion / Ether / Elixir)')
+    -- (0.4.15, D25) the HP/MP items carry the server's names (squad_meds.lua restores: name -> NAME as squad_item_rule.lua)
+    local offered = {}
+    for _, c in ipairs(M.ITEM_CHOICES) do offered[c[1]] = true end
+    local hpmp = true
+    for _, n in ipairs({ 'POTION', 'HI_POTION', 'X_POTION', 'ETHER', 'HI_ETHER', 'SUPER_ETHER', 'ELIXIR', 'HI_ELIXIR' }) do
+        if not offered[n] then hpmp = false end
+    end
+    check(hpmp, 'Potion, Hi-Potion, X-Potion, Ether, Hi-Ether, Super Ether, Elixir, Hi-Elixir offered')
+    local medsSrc = io.open(LUA_DIR .. '/squad_meds.lua'):read('*a')
+    check(medsSrc:find("name = 'Hi-Potion'", 1, true) and medsSrc:find("name = 'Super Ether'", 1, true) and medsSrc:find("restores = 'HPMP'", 1, true),
+          'the server\'s squad_meds.lua has the same HP/MP items')
 end
 
 -- ================================================================= 8. the job templates against the server's tables

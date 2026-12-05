@@ -332,7 +332,20 @@ def new_mate_max_level(conn, charid):
     return max(1, min(NEW_MATE_MAX_LEVEL, char_level(conn, charid)))
 
 
+def bag_stacks(conn, mate_id):
+    """Squad bags (XITrove, 2026-12-03): how many stacks lie in a mate's own bag in this world (0 where the world has no
+    bag table)."""
+    if not _all(conn, "SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'warehouse_squad_item'"):
+        return 0
+    return int(_all(conn, "SELECT COUNT(*) FROM warehouse_squad_item WHERE mate_id = ?", (mate_id,))[0][0])
+
+
 def delete_mate(conn, mate_id):
+    # (squad bags) the same rule as !squad delete in the game: a mate with anything in its bag is not deleted
+    stacks = bag_stacks(conn, mate_id)
+    if stacks:
+        raise ValueError(f"This mate still has {stacks} stack{'' if stacks == 1 else 's'} in its bag. Take them out in the game first "
+                         "(Squads menu -> Bag); then it can be deleted.")
     _run(conn, "DELETE FROM char_vars WHERE varname = ?", (look_var(mate_id),))
     for table in ("squad_equip", "squad_job"):
         _run(conn, f"DELETE FROM {table} WHERE squad_id = ?", (mate_id,))

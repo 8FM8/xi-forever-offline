@@ -39,7 +39,7 @@ Settings (button place, last tab): config/addons/servermenu/settings.cfg
 
 addon.name    = 'servermenu';
 addon.author  = 'XI: Forever Offline';
-addon.version = '1.55';   -- (1.55, 2026-12-03, Jolty, Marron Glace) the Camp row's "Waiting for ..." line (1.52) called two helpers that are defined further down the file, so while a puller waited for pops the Squads window failed in every frame and ImGui showed "Code uses SetCursorPos() ... to extend window/parent boundaries"; it draws now. (1.54, 2026-12-03) the Gear view's Look has a Cipher choice (cap cipher: the server's squad_ciphers.lua, !squad cipher): the mate drawn as a story character of its own race and gender whose look the squad has unlocked (a Cipher traded to a mate, or the story), None for its own look, and how many are still to find with how to find each; the server's answer stays out of the chat log. (1.53, 2026-12-03) the Profile window has an Automaton view for a Puppetmaster mate (cap puppet: the server's squad_puppet.lua, from Levi Masterson's squad automatons; its squadpup: lines stay out of the chat log): the setup (the preset of her Role, a preset you choose, or her own), frame and head, the capacity per element, the twelve attachment slots, the maneuvers she keeps up, and a list to add an attachment from (what fits, what needs room, what the squad does not have yet). (1.52, 2026-12-03 Discord batch) the Camp row says what the puller waits for (campwait: "Waiting for pops: ...", a mate's HP/MP, a knocked out mate, you), an Avoid links choice (cap avoidlinks), a Rest button beside Idle (cap idlerest), the Position With you (cap withyou); the server's cap2 line adds to the cap words. (1.51, Discord performance thread) lighter to draw: the Gear table keeps its rows and draws only the ones that can be seen, a cut text is kept and cut by halves, a tooltip's text is made only under the mouse; and the menu does not ask for the squad list or the sheet by itself again while the last answer is still on its way. (1.50, Hasuko) the Spells and abilities window has a "Needs a scroll" section: the spells the mate could cast at its levels now but still needs the scroll for, by job and level, and how many more come later (server lines lockedspell, lockedlater; only with spells from scrolls on). (1.49) the Gear view's Sort Level is highest level first (a given low-level piece came first). (1.48) the Gear view's stat search finds a stat where a word starts ("agi" no longer finds "Magic"), and the game's element symbols show as names (Fire+4, not ?4). (1.47) the Gear view's stats column uses the window's width (it was cut after a few letters) and shows the searched stat first. (1.46) the Gear view's list is a table (Lv, name, stats on one line) in a scrolling box with a Search bar for names and stats and a Sort choice (level, name, the searched stat); the server lists up to 150 pieces per slot (was 40). (1.45) the Camp row has Opener for a mate puller (Auto, Ranged, Spell, Provoke: !squad camp opener, cap pullopener, kept per mate; the server's pullopen line). (1.44) Range has more steps when the server offers them (cap range7): close 6, near 10 and long 18 yalms between melee, mid 15 and far 20 (!squad range). (1.43) a resting squad mate sits down (the /heal pose, set in the client: the game never shows a pose on a squad mate) and stands up when it stops resting or moves; the server says which mates rest and with which pose (cap restpose, !squad restpose, rest|<index>|<pose> lines: 33 /heal, 47 /sit); an "Idle" button in the Setup row (!squad idle, cap idlefun: emotes and /sit while you stand still). (1.42) a mate card names the action switches that are off, and says when its Rule Set makes the server ignore them (at the end of its info line); a "Sheathe: squad fights on / stops" toggle (!squad fighton) in the Fight row. (1.41, UnNamedKiller) Weapon type: a second weapon chosen for Sub that the server will not put on (no Dual Wield, a two-handed Main, Auto-equip off) is marked beside the choice with the reason; the server's answer to a weapon type choice is shown in the Gear view instead of only hidden; (1.40) a Bots tab: the bot players in your party, and for each one while it stays in your party a Gambits Rule Set of its job, a party role (tank, melee, mage, ranged) and a range (melee, mid, far), as a squad mate has them (!bots party panel, !bots gambit, !bots set; server lines botopt, botp, bots, botend); (1.39, UnNamedKiller) the Gear view's Weapon type: Main and Sub combos beside Weapons (!squad weapon, cap weapontype), choosing a kind unlocks that slot; the server's lines about a piece put on, taken off or a look changed from the Gear view are kept out of the chat log, and a line that says something went wrong is shown in the Gear view instead; (1.38) a Randomized world's random squad: a mate's Job and Sub lists hold only the jobs fate gave it, and the Jobs row names them (server line fj); (UnNamedKiller) gear locks: a padlock on each Equipment slot (!squad gearlock, cap gearlock, squadsheet:lock), a locked slot is left alone by Auto-equip, and the server's lock lines are kept out of the chat log after a click; (1.37) a card's Settings has Rest in fights (below an MP %, the mate may sit out a fight and rest: !squad restfight, cap restfight), the Camp row has Pull range (!squad camp range, the server's value: camprange), the compact Camp bar keeps one width at the menu's Size so its buttons stay put, Healer MP's tip names you as a White Mage healer; (1.36) the Squad tab has a Ventures button: it loads the venture add-on (the XIFO app's Ventures screen as a window; the launcher copies it but does not start it with the game), shows its window and shuts it again; (1.35) a card's Settings has Position (Normal, Behind enemy, TA partner: where the mate stands in a fight, !squad position), when the server offers it (cap matepos); it takes effect at once; (1.34) every window's text drawn at its Size (the font pushed at the scaled size, as the Gambits window does: sharper at 120 %), themed scrollbars, the launcher's Gambits half opens AND closes the editor and is lit while it is shown, Options > Show Gambits shortcut, the Camp row's groups wrap whole and the monster kinds wrap under Anything; (1.33) the Camp row shows what the camp is doing (Ready, Pulling, Fighting, Paused), "Next pull at" an enemy HP % and "Healer MP" (squad.lua campst), Move camp here keeps the puller and Start / Pause (cap campmove), and an optional compact Camp bar (state, Start / Pause, Move here, Camp off) that follows the server's changes; (1.32) the menu's opacity reaches the cards and panels too, and no layer is laid over another; a theme picked here or in Gambits is in both windows at their next frame; (1.31) the launcher is as high as the menu's buttons, with one outline around both halves, and has the character's theme from its first frame; Sub stands in the second column, where Mode and WS at stand; (1.30) a card's Settings in two columns under a thin line, "Save size"; the Profile's Stats in groups (Role / Mode / Race, Actions, Attributes, Combat; numbers end in line; "Live stats" only when they are read from the mate that is out); the launcher is one control with a Squads half and a Gambits half, and is there only while the character is in the world; (1.29) Jobs is a button of its own on the card again (Job and Sub; the unlocked-job help is their tooltip), Settings keeps its name with a mark for open / closed, one call status at a time (Away, Calling..., Out) with Call and Dismiss in one place, the Rules line says what is expected while a mate is called, Engage is a plain button, the Gear rows are really drawn as one strip in the game (Ashita's cursor position is two numbers); (1.28) one look with the Gambits window: ImGui's own title bar and close button, the same tabs (a smaller kind for choices inside a view), row states and spacing; the commands in groups (Squad, Fight, Camp, Setup) and a clearer Engage button; compact mate cards with the same first row on every card and the rarely changed settings behind Settings; "rules skipped"; the Profile begins with the mate row, its Gear view has clickable slot rows in three groups; (1.27) themes (Classic, Squad, Crimson; Crimson for a new installation, an existing one keeps its look) shared with Gambits per character, Options row (Theme, Size, Opacity), a top row and cards that fit their content, Apply for one mate, the Profile's Stats and Gear views, tooltips that never read a % as a format; (1.26n) the Rules line: the rules a called mate really runs (Gambits Rule Set or default job rules), the selected set and Apply needed; (1.26m) each job's level in the Job and Sub lists (Dugahst); (1.26l) Spells and abilities window on the profile (Frost); (1.26k) the Auto-equip tip names "Squad gets all gear"; (1.26j) Attack my target / Stop; (1.26i) the menu opens again (opacity helper stood below the menu); (1.26h) a click right after a refresh is no longer dropped by the game; (1.26g) opacity, one gear button
+addon.version = '1.57';   -- (1.57, 2026-12-05, the owner: "the gear should have its icon, and sort by part") the Rewards view shows each item's icon, and has Part (Weapons, Head, Feet ... with counts) and Sort (Its job first / By part / Level / Name) lists; the server's r| line carries the slot bits as a fifth number (an older server's four still read). (1.56, squad bags; upstream's 1.55 is the Camp row fix below) the profile window has a Food view (cap food1: the server's squad_meals.lua, !squad food ui; its squadfood: lines stay out of the chat log), opened by the card's Food button: what the mate eats, what it ate last and how long that lasts; in a world without squad bags as it comes, the unlocked foods and the locked ones with their price and Unlock (asked first); at squad bags level the foods in the mate's own bag with counts and the choice This one, else whatever is there / Only this one / Eat nothing. A Bag button on every mate card opens that mate's own bag in the XITrove window, only in a world at squad bags level (cap bags3). At squad bags level the profile window also has a Rewards view (cap reward1: the server's squad_rewards.lua, !squad reward ui; its squadreward: lines stay out of the chat log): copies of one-time quest rewards (artifact gear and other Rare/Ex gear a quest gives) for the quests the player has completed, bought for item level x 500 gil into the mate's bag (asked first). (1.54, 2026-12-03) the Gear view's Look has a Cipher choice (cap cipher: the server's squad_ciphers.lua, !squad cipher): the mate drawn as a story character of its own race and gender whose look the squad has unlocked (a Cipher traded to a mate, or the story), None for its own look, and how many are still to find with how to find each; the server's answer stays out of the chat log. (1.53, 2026-12-03) the Profile window has an Automaton view for a Puppetmaster mate (cap puppet: the server's squad_puppet.lua, from Levi Masterson's squad automatons; its squadpup: lines stay out of the chat log): the setup (the preset of her Role, a preset you choose, or her own), frame and head, the capacity per element, the twelve attachment slots, the maneuvers she keeps up, and a list to add an attachment from (what fits, what needs room, what the squad does not have yet). (1.52, 2026-12-03 Discord batch) the Camp row says what the puller waits for (campwait: "Waiting for pops: ...", a mate's HP/MP, a knocked out mate, you), an Avoid links choice (cap avoidlinks), a Rest button beside Idle (cap idlerest), the Position With you (cap withyou); the server's cap2 line adds to the cap words. (1.51, Discord performance thread) lighter to draw: the Gear table keeps its rows and draws only the ones that can be seen, a cut text is kept and cut by halves, a tooltip's text is made only under the mouse; and the menu does not ask for the squad list or the sheet by itself again while the last answer is still on its way. (1.50, Hasuko) the Spells and abilities window has a "Needs a scroll" section: the spells the mate could cast at its levels now but still needs the scroll for, by job and level, and how many more come later (server lines lockedspell, lockedlater; only with spells from scrolls on). (1.49) the Gear view's Sort Level is highest level first (a given low-level piece came first). (1.48) the Gear view's stat search finds a stat where a word starts ("agi" no longer finds "Magic"), and the game's element symbols show as names (Fire+4, not ?4). (1.47) the Gear view's stats column uses the window's width (it was cut after a few letters) and shows the searched stat first. (1.46) the Gear view's list is a table (Lv, name, stats on one line) in a scrolling box with a Search bar for names and stats and a Sort choice (level, name, the searched stat); the server lists up to 150 pieces per slot (was 40). (1.45) the Camp row has Opener for a mate puller (Auto, Ranged, Spell, Provoke: !squad camp opener, cap pullopener, kept per mate; the server's pullopen line). (1.44) Range has more steps when the server offers them (cap range7): close 6, near 10 and long 18 yalms between melee, mid 15 and far 20 (!squad range). (1.43) a resting squad mate sits down (the /heal pose, set in the client: the game never shows a pose on a squad mate) and stands up when it stops resting or moves; the server says which mates rest and with which pose (cap restpose, !squad restpose, rest|<index>|<pose> lines: 33 /heal, 47 /sit); an "Idle" button in the Setup row (!squad idle, cap idlefun: emotes and /sit while you stand still). (1.42) a mate card names the action switches that are off, and says when its Rule Set makes the server ignore them (at the end of its info line); a "Sheathe: squad fights on / stops" toggle (!squad fighton) in the Fight row. (1.41, UnNamedKiller) Weapon type: a second weapon chosen for Sub that the server will not put on (no Dual Wield, a two-handed Main, Auto-equip off) is marked beside the choice with the reason; the server's answer to a weapon type choice is shown in the Gear view instead of only hidden; (1.40) a Bots tab: the bot players in your party, and for each one while it stays in your party a Gambits Rule Set of its job, a party role (tank, melee, mage, ranged) and a range (melee, mid, far), as a squad mate has them (!bots party panel, !bots gambit, !bots set; server lines botopt, botp, bots, botend); (1.39, UnNamedKiller) the Gear view's Weapon type: Main and Sub combos beside Weapons (!squad weapon, cap weapontype), choosing a kind unlocks that slot; the server's lines about a piece put on, taken off or a look changed from the Gear view are kept out of the chat log, and a line that says something went wrong is shown in the Gear view instead; (1.38) a Randomized world's random squad: a mate's Job and Sub lists hold only the jobs fate gave it, and the Jobs row names them (server line fj); (UnNamedKiller) gear locks: a padlock on each Equipment slot (!squad gearlock, cap gearlock, squadsheet:lock), a locked slot is left alone by Auto-equip, and the server's lock lines are kept out of the chat log after a click; (1.37) a card's Settings has Rest in fights (below an MP %, the mate may sit out a fight and rest: !squad restfight, cap restfight), the Camp row has Pull range (!squad camp range, the server's value: camprange), the compact Camp bar keeps one width at the menu's Size so its buttons stay put, Healer MP's tip names you as a White Mage healer; (1.36) the Squad tab has a Ventures button: it loads the venture add-on (the XIFO app's Ventures screen as a window; the launcher copies it but does not start it with the game), shows its window and shuts it again; (1.35) a card's Settings has Position (Normal, Behind enemy, TA partner: where the mate stands in a fight, !squad position), when the server offers it (cap matepos); it takes effect at once; (1.34) every window's text drawn at its Size (the font pushed at the scaled size, as the Gambits window does: sharper at 120 %), themed scrollbars, the launcher's Gambits half opens AND closes the editor and is lit while it is shown, Options > Show Gambits shortcut, the Camp row's groups wrap whole and the monster kinds wrap under Anything; (1.33) the Camp row shows what the camp is doing (Ready, Pulling, Fighting, Paused), "Next pull at" an enemy HP % and "Healer MP" (squad.lua campst), Move camp here keeps the puller and Start / Pause (cap campmove), and an optional compact Camp bar (state, Start / Pause, Move here, Camp off) that follows the server's changes; (1.32) the menu's opacity reaches the cards and panels too, and no layer is laid over another; a theme picked here or in Gambits is in both windows at their next frame; (1.31) the launcher is as high as the menu's buttons, with one outline around both halves, and has the character's theme from its first frame; Sub stands in the second column, where Mode and WS at stand; (1.30) a card's Settings in two columns under a thin line, "Save size"; the Profile's Stats in groups (Role / Mode / Race, Actions, Attributes, Combat; numbers end in line; "Live stats" only when they are read from the mate that is out); the launcher is one control with a Squads half and a Gambits half, and is there only while the character is in the world; (1.29) Jobs is a button of its own on the card again (Job and Sub; the unlocked-job help is their tooltip), Settings keeps its name with a mark for open / closed, one call status at a time (Away, Calling..., Out) with Call and Dismiss in one place, the Rules line says what is expected while a mate is called, Engage is a plain button, the Gear rows are really drawn as one strip in the game (Ashita's cursor position is two numbers); (1.28) one look with the Gambits window: ImGui's own title bar and close button, the same tabs (a smaller kind for choices inside a view), row states and spacing; the commands in groups (Squad, Fight, Camp, Setup) and a clearer Engage button; compact mate cards with the same first row on every card and the rarely changed settings behind Settings; "rules skipped"; the Profile begins with the mate row, its Gear view has clickable slot rows in three groups; (1.27) themes (Classic, Squad, Crimson; Crimson for a new installation, an existing one keeps its look) shared with Gambits per character, Options row (Theme, Size, Opacity), a top row and cards that fit their content, Apply for one mate, the Profile's Stats and Gear views, tooltips that never read a % as a format; (1.26n) the Rules line: the rules a called mate really runs (Gambits Rule Set or default job rules), the selected set and Apply needed; (1.26m) each job's level in the Job and Sub lists (Dugahst); (1.26l) Spells and abilities window on the profile (Frost); (1.26k) the Auto-equip tip names "Squad gets all gear"; (1.26j) Attack my target / Stop; (1.26i) the menu opens again (opacity helper stood below the menu); (1.26h) a click right after a refresh is no longer dropped by the game; (1.26g) opacity, one gear button
 addon.desc    = 'The XI: Forever Offline menu: squad mates, and the dualbox character with his gambits.';
 addon.link    = '';
 
@@ -1014,7 +1014,8 @@ end
 local function openSheet(slot, tab)
     slot = tonumber(slot);
     if slot == nil then return; end
-    if tab == 'stats' or tab == 'gear' or tab == 'pup' then S.sheetTab = tab; end   -- ('pup', 1.53: a Puppetmaster's Automaton view)
+    if tab == 'stats' or tab == 'gear' or tab == 'pup' or tab == 'food' or tab == 'reward' then S.sheetTab = tab; end   -- ('pup', 1.53: a Puppetmaster's Automaton view; 'food', 'reward', 1.55)
+    if X.reward then X.reward.askedSlot = nil; end   -- (1.55) the Rewards view asks again when it is next shown
     S.sheetSlot = slot;
     S.sheetOpen[1] = true;
     S.sheetFresh = true;        -- next frame: put the window in the middle of the screen, in front
@@ -2666,13 +2667,31 @@ function X.mateCard(mate)
         X.fit(52);
         if button('Gear', 'gear' .. slot, 52, 0) then openSheet(slot, 'gear'); end
         tooltip('Opens his profile window on Gear: what he wears, change a piece, lockstyle');
+        -- (1.55) squad bags: this mate's own bag, in the XITrove window (XITrove 0.5.0: /trove bag <slot>). Only in a world
+        -- at level 3 (the server's cap word bags3, D15); in other worlds the bags are not shown anywhere.
+        if X.caps and X.caps.bags3 then
+            X.fit(48);
+            if button('Bag', 'bag' .. slot, 48, 0) then
+                local chat = chatManager();
+                if chat then pcall(function() chat:QueueCommand(1, string.format('/trove bag %d', slot)); end); end
+            end
+            tooltip('Opens ' .. mate.name .. '\'s bag in the XITrove window: put things in, take them out, move them to and from your trove.\n'
+                .. 'Needs the XITrove addon (/addon load xitrove). In this world your mates eat, drink, take medicine, shoot\n'
+                .. 'and wear only what is in their own bags.');
+        end
         X.fit(64);
         if button('Profile', 'sheet' .. slot, 64, 0) then openSheet(slot, 'stats'); end
         tooltip('Opens his profile window: stats, HP/MP/TP, haste and jobs');
         -- (1.26f, the user) the food menu: the game's own menu opens, as for !squad food <slot>
+        -- (1.55) on a server that says food1: the profile window's Food tab instead of the game's menu
         X.fit(52);
-        if button('Food', 'food' .. slot, 52, 0) then enqueue('/say !squad food ' .. slot); end
-        tooltip('Choose what this mate eats. The game opens a menu: "As it comes" (its own pick by job and level) or a food of your choice. A food is unlocked once for about what it costs on the auction house, then it is free for every mate.');
+        if X.caps and X.caps.food1 then
+            if button('Food', 'food' .. slot, 52, 0) then openSheet(slot, 'food'); end
+            tooltip('Opens his profile window on Food: what he eats, what he ate last and how long it lasts.');
+        else
+            if button('Food', 'food' .. slot, 52, 0) then enqueue('/say !squad food ' .. slot); end
+            tooltip('Choose what this mate eats. The game opens a menu: "As it comes" (its own pick by job and level) or a food of your choice. A food is unlocked once for about what it costs on the auction house, then it is free for every mate.');
+        end
         -- (1.29) the button says Settings in both states; the mark after the word says whether they are open
         X.fit(88);
         if button(open and 'Settings v' or 'Settings >', 'more' .. slot, 88, 0, open and 'selected' or nil) then S.more[slot] = not open; end
@@ -5753,6 +5772,602 @@ function X.pupView(slot, d)
         .. (h.later and '' or ' Attachments from after this world\'s era are left out.'), C.faint);
 end
 
+-- ---------------------------------------------------------------- (1.55) the Food view of the profile window
+-- The server's squad_meals.lua (the cap word "food1") answers "!squad food ui <slot> [change]" on squadfood: lines,
+-- which never reach the chat log (text_in below). Asked only while this view is shown; item ids only (the names, the
+-- stats in the tooltips come from the game):
+--   slot|<n>   hdr|l3|pick|mode|gil|min level|level|auto|eating|left|last|lasts|on
+--   k|<kind>|<id>.<price>.<1 = unlocked>,...   (levels 1-2; kind 'given' = foods you gave)
+--   b|<id>.<count>,...  or b|-                  (level 3: the foods in the mate's bag; no b line = it cannot be read)
+--   note|<ok or bad>|<words>   end
+-- A change: pick <id> | auto | unlock <id> | mode <0-2>.
+X.FOOD_RETRY, X.FOOD_REFRESH = 10, 30;   -- seconds: asked again without an answer; read again while the view is shown
+X.FOOD_NOTE_SECS = 12;
+X.FOOD_KIND_LABEL = { attack = 'Fighter food', tank = 'Tank food', ranged = 'Ranged food', mage = 'Mage food',
+    healer = 'Healer food', given = 'Foods you gave' };
+X.FOOD_MODE_LABEL = { ['0'] = 'This one, else whatever is there', ['1'] = 'Only this one', ['2'] = 'Eat nothing' };
+X.FOOD_MODE_HELP = {
+    ['0'] = 'It eats the food you chose while its bag has some, then whatever other food is in its bag.',
+    ['1'] = 'It eats only the food you chose. When that runs out it eats nothing, and says so once.',
+    ['2'] = 'It eats nothing at all, until you choose a food again.',
+};
+X.FOOD_ANY_LABEL = { ['0'] = 'Whatever is in its bag', ['2'] = 'Eat nothing' };
+
+function X.foodNote(slot, ok, text)
+    X.food = X.food or {};
+    X.food.note = { ok = ok == true, text = tostring(text or ''), untilAt = now() + X.FOOD_NOTE_SECS, slot = slot };
+end
+
+-- ask the server: the view (change nil) or one change
+function X.foodAsk(slot, change, delay)
+    X.food = X.food or {};
+    local f = X.food;
+    if f.askedSlot ~= slot then f.note = nil; f.confirm = nil; end
+    enqueue(string.format('/say !squad food ui %d%s', slot, change and (' ' .. change) or ''), delay or 0);
+    f.askedSlot, f.lastAsk = slot, now() + (delay or 0);
+    if change ~= nil then f.changing = true; end
+end
+
+function X.foodChange(slot, change)
+    X.food = X.food or {};
+    X.food.note, X.food.confirm = nil, nil;
+    X.foodAsk(slot, change);
+end
+
+-- one squadfood: line (without the prefix)
+function X.foodLine(text)
+    X.food = X.food or {};
+    local f = X.food;
+    if text == 'end' then
+        local data = f.incoming;
+        f.incoming = nil;
+        f.changing = false;
+        if data == nil then return; end
+        if data.note then X.foodNote(data.slot, data.note.ok, data.note.text); end
+        if data.hdr == nil then return; end   -- (no such mate: only the note)
+        data.at = now();
+        f.data = data;
+        return;
+    end
+    local key, rest = text:match('^(%a+)|(.*)$');
+    if not key then return; end
+    if key == 'slot' then
+        f.incoming = { slot = tonumber(rest), kinds = {}, kindOrder = {} };
+        return;
+    end
+    local data = f.incoming;
+    if data == nil then return; end
+    if key == 'hdr' then
+        local n = {};
+        for field in (rest .. '|'):gmatch('([^|]*)|') do n[#n + 1] = tonumber(field) or 0; end
+        if #n >= 12 then
+            data.hdr = { l3 = n[1] == 1, pick = n[2], mode = n[3], gil = n[4], minLevel = n[5], level = n[6], auto = n[7],
+                eating = n[8], left = n[9], last = n[10], lasts = n[11], on = n[12] == 1 };
+        end
+    elseif key == 'k' then
+        local kind, list = rest:match('^([%w_]+)|(.*)$');
+        if kind then
+            if data.kinds[kind] == nil then
+                data.kinds[kind] = {};
+                data.kindOrder[#data.kindOrder + 1] = kind;
+            end
+            for id, price, mine in list:gmatch('(%d+)%.(%d+)%.(%d)') do
+                local rows = data.kinds[kind];
+                rows[#rows + 1] = { id = tonumber(id), price = tonumber(price), unlocked = mine == '1' };
+            end
+        end
+    elseif key == 'b' then
+        data.bag = data.bag or {};
+        for id, count in rest:gmatch('(%d+)%.(%d+)') do
+            data.bag[#data.bag + 1] = { id = tonumber(id), count = tonumber(count) };
+        end
+    elseif key == 'note' then
+        local ok, words = rest:match('^(%a+)|(.*)$');
+        if ok then data.note = { ok = ok == 'ok', text = words }; end
+    end
+end
+
+-- "2 h 30 min", "25 min", "under a minute"
+function X.foodTime(secs)
+    secs = math.max(0, math.floor(tonumber(secs) or 0));
+    local h, m = math.floor(secs / 3600), math.floor((secs % 3600) / 60);
+    if h > 0 then return m > 0 and string.format('%d h %d min', h, m) or string.format('%d h', h); end
+    if m > 0 then return string.format('%d min', m); end
+    return 'under a minute';
+end
+
+-- one food row in a list: the whole row is clicked; right = the text at the end of the row (price, count)
+function X.foodRow(slot, id, right, selected, tipText, label)
+    local name = label or itemDisplayName(id, 'Item ' .. tostring(id));
+    local hit;
+    if has('Selectable') then
+        hit = imgui.Selectable('##sf' .. tostring(slot) .. '_' .. tostring(id), selected) == true;
+        imgui.SameLine(px(6), 0);
+        local full = contentWidth();
+        local rightX = math.max(px(150), (full > 0 and full or px(360)) - px(110));
+        colorText(selected and C.gold or (C.text or C.dim), fit(name .. (selected and '  (chosen)' or ''), rightX - px(14)));
+        imgui.SameLine(rightX, 0);
+        dimText(right or '');
+    else
+        hit = button(name .. (right and right ~= '' and ('  ' .. right) or ''), 'sf' .. tostring(slot) .. '_' .. tostring(id), 0, 0, selected and 'on' or nil);
+    end
+    if X.hovered() then
+        local stats = id ~= 0 and itemStatsText(id, name) or nil;
+        tooltip((stats and (stats .. '\n\n') or '') .. (tipText or ''));
+    end
+    return hit;
+end
+
+function X.foodView(slot, d)
+    X.food = X.food or {};
+    local f = X.food;
+    local data = f.data;
+    if data ~= nil and data.slot ~= slot then data = nil; end
+    local note = (f.note ~= nil and f.note.slot == slot and now() < f.note.untilAt) and f.note or nil;
+    if data == nil or data.hdr == nil then
+        if f.askedSlot ~= slot or (note == nil and now() - (f.lastAsk or -1000) > X.FOOD_RETRY) then X.foodAsk(slot); end
+        if note then
+            wrapped(note.text, C.warn);
+        else
+            dimText(now() - (f.lastAsk or -1000) < 6 and 'Asking the server...' or 'No answer from the server yet.');
+        end
+        X.fit(64, 10);
+        if button('Reload', 'sfreload0' .. tostring(slot), 64, 0) then X.foodAsk(slot); end
+        return;
+    end
+
+    -- read again now and then while it is shown: a meal eaten, food put in its bag
+    if now() - (f.lastAsk or -1000) > X.FOOD_REFRESH and #S.queue == 0 then X.foodAsk(slot); end
+
+    local h = data.hdr;
+    local who = (d and d.hdr and d.hdr.name) or 'This mate';
+    if not h.on then
+        colorText(C.warn, 'Squad food is switched off on this server.');
+        return;
+    end
+    if note then
+        wrapped(note.text, note.ok and C.good or C.warn);
+        gap(2);
+    end
+    if f.changing and now() - (f.lastAsk or -1000) < 8 then
+        dimText('Sending...');
+    end
+
+    -- what it eats now, and what it ate last (every level)
+    if h.eating ~= 0 and h.left > 0 then
+        colorText(C.gold, 'Eating now');
+        imgui.SameLine(0, 8);
+        colorText(C.text, string.format('%s, %s left', itemDisplayName(h.eating, 'Item ' .. h.eating), X.foodTime(h.left)));
+    elseif h.left >= 0 then
+        colorText(C.gold, 'Eating now');
+        imgui.SameLine(0, 8);
+        dimText(h.level < h.minLevel and string.format('nothing (mates eat from level %d)', h.minLevel) or 'nothing (it eats when the next fight starts)');
+    end
+    if h.last ~= 0 then
+        colorText(C.gold, 'Ate last');
+        imgui.SameLine(0, 8);
+        colorText(C.text, itemDisplayName(h.last, 'Item ' .. h.last) .. (h.lasts > 0 and ('  (one lasts ' .. X.foodTime(h.lasts) .. ')') or ''));
+    end
+    if h.level < h.minLevel then
+        dimText(string.format('%s eats from level %d (now %d).', who, h.minLevel, h.level));
+    end
+    gap(2);
+    if has('Separator') then imgui.Separator(); end
+    gap(2);
+
+    if h.l3 then
+        X.foodBagView(slot, data, h, who);
+    else
+        X.foodListView(slot, data, h, who);
+    end
+    gap(2);
+    X.fit(64, 10);
+    if button('Reload', 'sfreload' .. tostring(slot), 64, 0) then X.foodAsk(slot); end
+    tooltip('Ask the server again (after a meal, or after you gave the squad a food).');
+end
+
+-- levels 1-2: as it comes, the unlocked foods, the locked ones with their price and Unlock
+function X.foodListView(slot, data, h, who)
+    colorText(C.gold, 'Eats');
+    imgui.SameLine(0, 8);
+    if h.pick ~= 0 then
+        colorText(C.text, itemDisplayName(h.pick, 'Item ' .. h.pick));
+        X.fit(96, 10);
+        if button('As it comes', 'sfauto' .. tostring(slot), 96, 0) then X.foodChange(slot, 'auto'); end
+        tooltip(who .. ' picks its own food again, by job and level.');
+    else
+        colorText(C.text, 'as it comes' .. (h.auto ~= 0 and (' (' .. itemDisplayName(h.auto, 'Item ' .. h.auto) .. ' now)') or ''));
+    end
+    dimText('Your gil: ' .. commas(h.gil) .. '. A food is unlocked once for your squad, then it is free for every mate.');
+    gap(2);
+
+    local rows = 0;
+    for _, kind in ipairs(data.kindOrder) do rows = rows + 1 + #data.kinds[kind]; end
+    local open, began = beginChild('##sm_foodlist' .. tostring(slot), 0, math.min(rows, 14) * 24 + 8, true);
+    if open then
+        for _, kind in ipairs(data.kindOrder) do
+            local list = data.kinds[kind];
+            if #list > 0 then
+                heading(X.FOOD_KIND_LABEL[kind] or prettyName(kind));
+                for _, row in ipairs(list) do
+                    local right = row.unlocked and 'unlocked' or (commas(row.price) .. ' gil');
+                    local tip = row.unlocked and ('Click: ' .. who .. ' eats this from the next fight.')
+                        or ('Click to unlock it for ' .. commas(row.price) .. ' gil (asked first).');
+                    if X.foodRow(slot, row.id, right, h.pick == row.id, tip) then
+                        if row.unlocked then
+                            if h.pick ~= row.id then X.foodChange(slot, 'pick ' .. row.id); end
+                        else
+                            X.food.confirm = { slot = slot, id = row.id, price = row.price };
+                        end
+                    end
+                end
+            end
+        end
+    end
+    endChild(began);
+
+    -- the gil is spent only after a second click
+    local c = X.food.confirm;
+    if c and c.slot == slot then
+        local name = itemDisplayName(c.id, 'Item ' .. c.id);
+        if h.gil < c.price then
+            colorText(C.warn, string.format('%s costs %s gil to unlock; you have %s.', name, commas(c.price), commas(h.gil)));
+            X.fit(64, 10);
+            if button('OK', 'sfnogil' .. tostring(slot), 64, 0) then X.food.confirm = nil; end
+        else
+            colorText(C.text, string.format('Unlock %s for %s gil?', name, commas(c.price)));
+            X.fit(72, 10);
+            if button('Unlock', 'sfunlock' .. tostring(slot), 72, 0, 'go') then X.foodChange(slot, 'unlock ' .. c.id); end
+            tooltip('Pays the gil and unlocks it for your whole squad; ' .. who .. ' eats it from the next fight.');
+            X.fit(64, 6);
+            if button('Cancel', 'sfcancel' .. tostring(slot), 64, 0) then X.food.confirm = nil; end
+        end
+    end
+end
+
+-- level 3 (squad bags): the foods in the mate's own bag, with counts, and how it keeps to the chosen one
+function X.foodBagView(slot, data, h, who)
+    local inBag = {};
+    for _, row in ipairs(data.bag or {}) do inBag[row.id] = row.count; end
+
+    colorText(C.gold, 'Eats');
+    imgui.SameLine(0, 8);
+    if h.mode == 2 then
+        colorText(C.warn, 'nothing');
+    elseif h.pick ~= 0 then
+        colorText(C.text, itemDisplayName(h.pick, 'Item ' .. h.pick) .. (inBag[h.pick] and '' or '  (none left in its bag)'));
+    else
+        colorText(C.text, 'whatever food is in its bag');
+    end
+
+    -- the mode: with a chosen food all three; without one, "whatever is there" or nothing
+    local current = tostring(h.mode);
+    if h.pick ~= 0 then
+        X.fit(250, 10);
+        local pick = combo('sfmode' .. tostring(slot), current, { '0', '1', '2' }, 236, X.FOOD_MODE_HELP, nil, X.FOOD_MODE_LABEL);
+        if pick and pick ~= current then X.foodChange(slot, 'mode ' .. pick); end
+    else
+        if current == '1' then current = '0'; end
+        X.fit(200, 10);
+        local pick = combo('sfmodeany' .. tostring(slot), current, { '0', '2' }, 186, X.FOOD_MODE_HELP, nil, X.FOOD_ANY_LABEL);
+        if pick and pick ~= current then X.foodChange(slot, 'mode ' .. pick); end
+    end
+    dimText('Every meal is one food out of ' .. who .. '\'s bag. Nothing is free in this world.');
+    gap(2);
+
+    if data.bag == nil then
+        colorText(C.warn, who .. '\'s bag cannot be read right now.');
+        return;
+    end
+
+    local open, began = beginChild('##sm_foodbag' .. tostring(slot), 0, math.min(#data.bag + 1, 12) * 24 + 8, true);
+    if open then
+        if X.foodRow(slot, 0, '', h.pick == 0 and h.mode ~= 2, 'Click: ' .. who .. ' eats whatever food is in its bag.', 'Whatever is in its bag') then
+            if h.pick ~= 0 or h.mode ~= 0 then X.foodChange(slot, 'auto'); end
+        end
+        for _, row in ipairs(data.bag) do
+            if X.foodRow(slot, row.id, 'x ' .. tostring(row.count), h.pick == row.id and h.mode ~= 2, 'Click: ' .. who .. ' eats this from the next fight.') then
+                if h.pick ~= row.id or h.mode == 2 then X.foodChange(slot, 'pick ' .. row.id); end
+            end
+        end
+    end
+    endChild(began);
+    if #data.bag == 0 then
+        dimText('No food in ' .. who .. '\'s bag. Trade it food, or put some in with its Bag button.');
+    end
+end
+
+-- ---------------------------------------------------------------- (1.55) the Rewards view of the profile window
+-- Level 3 (squad bags) only: the server's squad_rewards.lua (the cap word "reward1") answers
+-- "!squad reward ui <slot> [buy <id>]" on squadreward: lines, which never reach the chat log (text_in below):
+--   slot|<n>   hdr|<1 = level 3>|<gil>|<bag used>|<bag capacity>|<rewards still behind a quest>
+--   r|<id>.<price>.<1 = in its bag>.<1 = it can wear it now>,...   q|<id>~<quest title>^...
+--   note|<ok or bad>|<words>   end
+-- Asked when the view is opened, after a buy and with Reload (not every few seconds: the list can be long).
+X.REWARD_RETRY = 10;
+
+function X.rewardAsk(slot, change)
+    X.reward = X.reward or {};
+    local r = X.reward;
+    if r.askedSlot ~= slot then r.note = nil; r.confirm = nil; r.data = nil; end
+    enqueue(string.format('/say !squad reward ui %d%s', slot, change and (' ' .. change) or ''), 0);
+    r.askedSlot, r.lastAsk = slot, now();
+    if change ~= nil then r.changing = true; end
+end
+
+-- one squadreward: line (without the prefix)
+function X.rewardLine(text)
+    X.reward = X.reward or {};
+    local r = X.reward;
+    if text == 'end' then
+        local data = r.incoming;
+        r.incoming = nil;
+        r.changing = false;
+        if data == nil then return; end
+        if data.note then
+            r.note = { ok = data.note.ok, text = data.note.text, untilAt = now() + X.FOOD_NOTE_SECS, slot = data.slot };
+        end
+        if data.hdr == nil then return; end
+        data.at = now();
+        r.data = data;
+        return;
+    end
+    local key, rest = text:match('^(%a+)|(.*)$');
+    if not key then return; end
+    if key == 'slot' then
+        r.incoming = { slot = tonumber(rest), rows = {}, quest = {} };
+        return;
+    end
+    local data = r.incoming;
+    if data == nil then return; end
+    if key == 'hdr' then
+        local n = {};
+        for field in (rest .. '|'):gmatch('([^|]*)|') do n[#n + 1] = tonumber(field) or 0; end
+        if #n >= 5 then
+            data.hdr = { l3 = n[1] == 1, gil = n[2], used = n[3], capacity = n[4], locked = n[5] };
+        end
+    elseif key == 'r' then
+        -- (1.57) a fifth number, the item's equipment slots as bits, for the part filter (an older server sends four)
+        for id, price, inBag, fits, slotBits in rest:gmatch('(%d+)%.(%d+)%.(%d)%.(%d)%.?(%d*)') do
+            data.rows[#data.rows + 1] = { id = tonumber(id), price = tonumber(price), inBag = inBag == '1', fits = fits == '1',
+                slot = tonumber(slotBits) or 0, order = #data.rows + 1 };
+        end
+    elseif key == 'q' then
+        for id, title in (rest .. '^'):gmatch('(%d+)~([^%^]*)%^') do data.quest[tonumber(id)] = title; end
+    elseif key == 'note' then
+        local ok, words = rest:match('^(%a+)|(.*)$');
+        if ok then data.note = { ok = ok == 'ok', text = words }; end
+    end
+end
+
+-- (1.57, the owner: icons, and the list sorted out by part: weapons, feet ...) the parts of the filter, in the order of
+-- the equipment window; `bits` = item_equipment.slot bits (1 main, 2 sub, 4 ranged, 8 ammo, 16 head, 32 body, 64 hands,
+-- 128 legs, 256 feet, 512 neck, 1024 waist, 2048/4096 ears, 8192/16384 rings, 32768 back)
+X.REWARD_PARTS = {
+    { key = 'all',     label = 'All parts' },
+    { key = 'weapon',  label = 'Weapons',   bits = 1 + 4 },
+    { key = 'sub',     label = 'Shields and grips', bits = 2 },
+    { key = 'ammo',    label = 'Ammo',      bits = 8 },
+    { key = 'head',    label = 'Head',      bits = 16 },
+    { key = 'body',    label = 'Body',      bits = 32 },
+    { key = 'hands',   label = 'Hands',     bits = 64 },
+    { key = 'legs',    label = 'Legs',      bits = 128 },
+    { key = 'feet',    label = 'Feet',      bits = 256 },
+    { key = 'neck',    label = 'Neck',      bits = 512 },
+    { key = 'waist',   label = 'Waist',     bits = 1024 },
+    { key = 'ears',    label = 'Earrings',  bits = 2048 + 4096 },
+    { key = 'rings',   label = 'Rings',     bits = 8192 + 16384 },
+    { key = 'back',    label = 'Back',      bits = 32768 },
+};
+X.REWARD_SORTS = { 'job', 'part', 'level', 'name' };
+X.REWARD_SORT_LABEL = { job = 'Its job first', part = 'By part', level = 'Level', name = 'Name' };
+X.REWARD_SORT_HELP = {
+    job = 'What this mate can wear now first, then the highest level (as before)',
+    part = 'Weapons, then head, body, hands, legs, feet and the rest, as in the equipment window',
+    level = 'Highest level first',
+    name = 'A to Z',
+};
+
+-- the part a row belongs to: the first part of X.REWARD_PARTS whose bits it has. A one-handed weapon (main + sub) is a
+-- weapon, not a shield; a shield or grip is sub only.
+function X.rewardPart(bits)
+    bits = math.floor(tonumber(bits) or 0);
+    -- (plain arithmetic, no bit library: the menu simulation runs on plain Lua too)
+    local function shares(a, b)
+        local v = 1;
+        while v <= a and v <= b do
+            if math.floor(a / v) % 2 == 1 and math.floor(b / v) % 2 == 1 then return true; end
+            v = v * 2;
+        end
+        return false;
+    end
+    for i, part in ipairs(X.REWARD_PARTS) do
+        if part.bits and shares(bits, part.bits) then return part.key, i; end
+    end
+    return nil, #X.REWARD_PARTS + 1;
+end
+
+-- the rows to show: those of the chosen part, in the chosen order (the server sends them in "its job first" order)
+function X.rewardRows(data, partKey, sortKey)
+    local rows = {};
+    for _, row in ipairs(data.rows) do
+        if row.part == nil then row.part, row.partOrder = X.rewardPart(row.slot); end
+        if partKey == 'all' or row.part == partKey then rows[#rows + 1] = row; end
+    end
+    if sortKey ~= 'job' then
+        for _, row in ipairs(rows) do
+            if row.name == nil then row.name = itemDisplayName(row.id, 'Item ' .. tostring(row.id)); end
+            -- (the price is the item's level x 500 gil, squad_rewards.lua R.price)
+            if row.level == nil then row.level = math.floor((row.price or 0) / 500); end
+        end
+        table.sort(rows, function (a, b)
+            if sortKey == 'part' and a.partOrder ~= b.partOrder then return a.partOrder < b.partOrder; end
+            if sortKey == 'name' and a.name ~= b.name then return a.name < b.name; end
+            if sortKey ~= 'name' and a.level ~= b.level then return a.level > b.level; end
+            return a.order < b.order;
+        end);
+    end
+    return rows;
+end
+
+-- one reward row, `width` pixels wide, as one clickable strip: the item's icon, its name, the price (or "in its bag") at
+-- the right. Returns true when clicked. A row the mate cannot wear now is drawn dim.
+function X.rewardRow(slot, row, right, tipText, width)
+    local name = row.name or itemDisplayName(row.id, 'Item ' .. tostring(row.id));
+    local pos = screenPos();
+    if not (pos and has('SetCursorScreenPos') and has('Dummy')) then
+        return X.foodRow('r' .. tostring(slot), row.id, right, false, tipText);
+    end
+    local rowH = math.max(ICON, px(20));
+    local token = U.push(imgui, { { 'ImGuiCol_Button', { 0, 0, 0, 0 } }, { 'ImGuiCol_ButtonHovered', C.hover }, { 'ImGuiCol_ButtonActive', C.rowFill } },
+                         { { 'ImGuiStyleVar_FrameBorderSize', 0 } });
+    local ok, hit = pcall(imgui.Button, '##srw' .. tostring(slot) .. '_' .. tostring(row.id), { width, rowH });
+    U.pop(imgui, token);
+    if not ok then error(hit, 0); end
+    if X.hovered() then
+        local stats = itemStatsText(row.id, name);
+        tooltip((stats and (stats .. '\n\n') or '') .. (tipText or ''));
+    end
+    local iconY = pos[2] + math.floor((rowH - ICON) / 2);
+    seek(pos[1], iconY);
+    local icon = itemIcon(row.id);
+    local drew = false;
+    if icon ~= nil and imgui.Image ~= nil then drew = pcall(imgui.Image, icon.ptr, { ICON, ICON }); end
+    if not drew then fillRect(windowDraw(), pos[1] + 2, iconY + 2, ICON - 4, ICON - 4, { 1, 1, 1, 0.05 }, 4); end
+    local textY = pos[2] + math.max(0, math.floor((rowH - px(13)) / 2));
+    local rightW = px(96);
+    seek(pos[1] + ICON + 6, textY);
+    tint(row.fits and (C.text or C.dim) or C.dim, fit(name, width - ICON - 6 - rightW - 6));
+    seek(pos[1] + width - rightW, textY);
+    tint(row.inBag and C.good or C.dim, fit(right or '', rightW));
+    seek(pos[1], pos[2]);
+    imgui.Dummy({ width, rowH });
+    return hit == true;
+end
+
+function X.rewardView(slot, d)
+    X.reward = X.reward or {};
+    local r = X.reward;
+    local data = r.data;
+    if data ~= nil and data.slot ~= slot then data = nil; end
+    local note = (r.note ~= nil and r.note.slot == slot and now() < r.note.untilAt) and r.note or nil;
+    local who = (d and d.hdr and d.hdr.name) or 'This mate';
+    if data == nil or data.hdr == nil then
+        if r.askedSlot ~= slot or (note == nil and now() - (r.lastAsk or -1000) > X.REWARD_RETRY) then X.rewardAsk(slot); end
+        if note then
+            wrapped(note.text, C.warn);
+        else
+            dimText(now() - (r.lastAsk or -1000) < 6 and 'Asking the server...' or 'No answer from the server yet.');
+        end
+        X.fit(64, 10);
+        if button('Reload', 'srreload0' .. tostring(slot), 64, 0) then X.rewardAsk(slot); end
+        return;
+    end
+
+    local h = data.hdr;
+    if not h.l3 then
+        colorText(C.warn, note and note.text or 'Rewards are not bought in this world.');
+        return;
+    end
+    if note then
+        wrapped(note.text, note.ok and C.good or C.warn);
+        gap(2);
+    end
+    if r.changing and now() - (r.lastAsk or -1000) < 8 then dimText('Sending...'); end
+
+    wrapped('One-time quest rewards (artifact armour and weapons, and other Rare or Ex gear a quest gives) for the quests '
+        .. 'you have completed. A copy goes into ' .. who .. '\'s bag and costs the item\'s level x 500 gil. Not for '
+        .. 'monster drops: those are won again.', C.faint);
+    dimText(string.format('Your gil: %s.   %s\'s bag: %d of %d.', commas(h.gil), who, h.used, h.capacity));
+    gap(2);
+
+    if #data.rows == 0 then
+        dimText('Nothing to buy yet: rewards come with the quests you complete.');
+    else
+        -- (1.57) Part: only the parts that have a row, each with its count. Sort: as the server sends them, or another way.
+        r.part, r.sort = r.part or 'all', r.sort or 'job';
+        local count = {};
+        for _, row in ipairs(data.rows) do
+            if row.part == nil then row.part, row.partOrder = X.rewardPart(row.slot); end
+            count[row.part or '?'] = (count[row.part or '?'] or 0) + 1;
+        end
+        local parts, labels = {}, {};
+        for _, part in ipairs(X.REWARD_PARTS) do
+            local n = part.key == 'all' and #data.rows or (count[part.key] or 0);
+            if n > 0 or part.key == r.part then
+                parts[#parts + 1] = part.key;
+                labels[part.key] = string.format('%s (%d)', part.label, n);
+            end
+        end
+        dimText('Part');
+        imgui.SameLine(0, px(6));
+        local pickPart = combo('srpart' .. tostring(slot), r.part, parts, 150, nil, nil, labels);
+        if pickPart then r.part = pickPart; end
+        imgui.SameLine(0, px(14));
+        dimText('Sort');
+        imgui.SameLine(0, px(6));
+        local pickSort = combo('srsort' .. tostring(slot), r.sort, X.REWARD_SORTS, 120, X.REWARD_SORT_HELP, nil, X.REWARD_SORT_LABEL);
+        if pickSort then r.sort = pickSort; end
+
+        local rows = X.rewardRows(data, r.part, r.sort);
+        local rowH = math.max(ICON, px(20));
+        local open, began = beginChild('##sm_rewards' .. tostring(slot), 0, math.min(math.max(#rows, 1), 12) * (rowH + 4) + 8, true);
+        if open then
+            if #rows == 0 then dimText('No reward of this part yet.'); end
+            local width = math.max(px(200), contentWidth());
+            local worn, lastPart = false, nil;
+            for _, row in ipairs(rows) do
+                -- "Its job first": the mate's own job's pieces first, a line before the rest. "By part": a line per part.
+                if r.sort == 'job' and not row.fits and not worn then
+                    worn = true;
+                    heading('Not for its job and level now');
+                elseif r.sort == 'part' and r.part == 'all' and row.part ~= lastPart then
+                    lastPart = row.part;
+                    local label = 'Other';
+                    for _, part in ipairs(X.REWARD_PARTS) do if part.key == row.part then label = part.label; end end
+                    heading(label);
+                end
+                local right = row.inBag and 'in its bag' or (commas(row.price) .. ' gil');
+                local tip = 'From: ' .. tostring(data.quest[row.id] or 'a quest you completed') .. '.\n'
+                    .. (row.inBag and (who .. ' has one in its bag.') or ('Click to buy it for ' .. commas(row.price) .. ' gil (asked first).'))
+                    .. (row.fits and '' or ('\n' .. who .. ' cannot wear it as its job and level now.'));
+                if X.rewardRow(slot, row, right, tip, width) and not row.inBag then
+                    r.confirm = { slot = slot, id = row.id, price = row.price };
+                end
+            end
+        end
+        endChild(began);
+    end
+    if h.locked > 0 then
+        dimText(string.format('%d more come with other quests.', h.locked));
+    end
+
+    -- the gil is spent only after a second click
+    local c = r.confirm;
+    if c and c.slot == slot then
+        local name = itemDisplayName(c.id, 'Item ' .. c.id);
+        if h.gil < c.price then
+            colorText(C.warn, string.format('%s costs %s gil; you have %s.', name, commas(c.price), commas(h.gil)));
+            X.fit(64, 10);
+            if button('OK', 'srnogil' .. tostring(slot), 64, 0) then r.confirm = nil; end
+        else
+            colorText(C.text, string.format('Buy %s for %s gil into %s\'s bag?', name, commas(c.price), who));
+            X.fit(72, 10);
+            if button('Buy', 'srbuy' .. tostring(slot), 72, 0, 'go') then
+                r.note, r.confirm = nil, nil;
+                X.rewardAsk(slot, 'buy ' .. c.id);
+            end
+            tooltip('Pays the gil; the copy goes straight into ' .. who .. '\'s bag.');
+            X.fit(64, 6);
+            if button('Cancel', 'srcancel' .. tostring(slot), 64, 0) then r.confirm = nil; end
+        end
+    end
+    gap(2);
+    X.fit(64, 10);
+    if button('Reload', 'srreload' .. tostring(slot), 64, 0) then X.rewardAsk(slot); end
+    tooltip('Ask the server again (after you completed a quest).');
+end
+
 local function renderSheet()
     if not imgui or not S.sheetOpen[1] then return; end
     if S.sheetFresh then
@@ -5820,13 +6435,30 @@ local function renderSheet()
         -- the views: the main tabs of this window. (1.53) A Puppetmaster has a third, Automaton, on a server that says
         -- "puppet"; with that view selected, another mate's sheet shows its Stats (the choice itself is kept)
         local pupTab = X.pupOffered(d);
+        local foodTab = X.caps ~= nil and X.caps.food1 == true;   -- (1.55) the Food view, on a server that says food1
+        local rewardTab = X.caps ~= nil and X.caps.reward1 == true;   -- (1.55) the Rewards view: level 3 (squad bags) only
         local view = S.sheetTab;
         if view == 'pup' and not pupTab then view = 'stats'; end
-        if X.tab('Stats', 'sheettabstats', view ~= 'gear' and view ~= 'pup') then S.sheetTab = 'stats'; view = 'stats'; end
+        if view == 'food' and not foodTab then view = 'stats'; end
+        if view == 'reward' and not rewardTab then view = 'stats'; end
+        if X.tab('Stats', 'sheettabstats', view ~= 'gear' and view ~= 'pup' and view ~= 'food' and view ~= 'reward') then S.sheetTab = 'stats'; view = 'stats'; end
         tooltip('Stats, HP/MP/TP, haste, jobs, spells and abilities');
         imgui.SameLine(0, X.sv(4));
         if X.tab('Gear', 'sheettabgear', view == 'gear') then S.sheetTab = 'gear'; view = 'gear'; end
         tooltip('What the mate wears, changing a piece, and its look (lockstyle)');
+        if foodTab then
+            imgui.SameLine(0, X.sv(4));
+            if X.tab('Food', 'sheettabfood', view == 'food') then S.sheetTab = 'food'; view = 'food'; end
+            tooltip('What the mate eats, what it ate last and how long that lasts');
+        end
+        if rewardTab then
+            imgui.SameLine(0, X.sv(4));
+            if X.tab('Rewards', 'sheettabreward', view == 'reward') then
+                if view ~= 'reward' and X.reward then X.reward.askedSlot = nil; end
+                S.sheetTab = 'reward'; view = 'reward';
+            end
+            tooltip('Copies of one-time quest rewards (artifact gear and more) for the quests you completed, bought into its bag');
+        end
         if pupTab then
             imgui.SameLine(0, X.sv(4));
             if X.tab('Automaton', 'sheettabpup', view == 'pup') then S.sheetTab = 'pup'; view = 'pup'; end
@@ -5839,6 +6471,10 @@ local function renderSheet()
             X.gearView(S.sheetSlot, d);
         elseif view == 'pup' then
             X.pupView(S.sheetSlot, d);
+        elseif view == 'food' then
+            X.foodView(S.sheetSlot, d);
+        elseif view == 'reward' then
+            X.rewardView(S.sheetSlot, d);
         else
             X.statsView(d);
         end
@@ -6035,6 +6671,18 @@ ashita.events.register('text_in', 'servermenu_text_in', function (e)
     if pupAt then
         e.blocked = true;
         X.pupLine(text:sub(pupAt + 9));
+        return;
+    end
+    local foodAt = text:find('squadfood:', 1, true);   -- (1.55) the Food view's answer
+    if foodAt then
+        e.blocked = true;
+        X.foodLine(text:sub(foodAt + 10));
+        return;
+    end
+    local rewardAt = text:find('squadreward:', 1, true);   -- (1.55) the Rewards view's answer
+    if rewardAt then
+        e.blocked = true;
+        X.rewardLine(text:sub(rewardAt + 12));
         return;
     end
     if X.muteLock(text) then e.blocked = true; return; end   -- (1.38) gear lock lines after a padlock click

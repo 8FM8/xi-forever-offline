@@ -18,6 +18,7 @@ The world then has two starts to get its map server ready. If it does not, the c
 back, the world starts as it was, and that release is left alone until its owner says to try again
 ("launcher_world.py update --retry") or a newer one is published.
 """
+import contextlib
 import gzip
 import json
 import os
@@ -271,12 +272,44 @@ def check_backup(path):
     return size
 
 
+def _xitrove(cfg, kit, action, run):
+    """(XITrove M3) The kit's own ways of replacing the whole database are not for a world with XITrove history, nor
+    while a restore of XITrove's is unfinished: launcher_trove says no before the first statement (KeepError with its
+    text). Reads only."""
+    import launcher_trove
+    try:
+        launcher_trove.require_replaceable(cfg, kit, action, run)
+    except launcher_trove.TroveRefusal as e:
+        raise KeepError(str(e))
+
+
+@contextlib.contextmanager
+def _xitrove_held(cfg, kit, action, run):
+    """The same question, asked under XITrove's backup-and-restore lock, which is then kept until the replacement has
+    ended (no backup or restore of XITrove's begins in the middle of it)."""
+    import launcher_trove
+    try:
+        held = launcher_trove.replacing_world(cfg, kit, action, run).__enter__()
+    except launcher_trove.TroveRefusal as e:
+        raise KeepError(str(e))
+    try:
+        yield
+    finally:
+        held.__exit__(None, None, None)
+
+
 def restore(cfg, kit, path, log=print, run=subprocess.run):
     """Puts the database back as it was in that copy. The game servers must be stopped and the database running.
-    Only for the kit's own database. The copy is read to its end before anything is changed."""
+    Only for the kit's own database. The copy is read to its end before anything is changed.
+    (XITrove M3) Refused for a world with XITrove history: see launcher_trove.require_replaceable."""
     import launcher_setup as setup
     if not cfg.get("mariadb_dir"):
         raise KeepError("Only a world with the kit's own database can be put back from a copy.")
+    with _xitrove_held(cfg, kit, "restore", run):
+        return _restore(cfg, kit, path, log, run, setup)
+
+
+def _restore(cfg, kit, path, log, run, setup):
     size = check_backup(path)
     folder = backup_folder(kit)
     free = _free(folder)
@@ -317,6 +350,11 @@ def erase_world(cfg, kit, server_dir, log=print, run=subprocess.run, backup=None
     import launcher_setup as setup
     if not cfg.get("mariadb_dir"):
         raise KeepError("Only a world with the kit's own database can be started over here.")
+    with _xitrove_held(cfg, kit, "erase", run):     # (XITrove M3: before the copy is made and before anything is dropped)
+        return _erase_world(cfg, kit, server_dir, log, run, backup, setup)
+
+
+def _erase_world(cfg, kit, server_dir, log, run, backup, setup):
     mdb, port, name = cfg["mariadb_dir"], int(cfg.get("db_port", 3306)), cfg["db_name"]
     if not re.fullmatch(r"\w+", name):
         raise KeepError("The database's name is not one this can start over.")
@@ -625,6 +663,16 @@ def apply(kit, cfg, state, log=print, run=subprocess.run, connect=None, fetch=No
             if not packages[key] or not os.path.isfile(packages[key]):
                 clear_state(kit)
                 raise KeepError(f"The download for {what} is not there any more: the update is looked for again later.")
+    # (XITrove M3) An update is taken back by putting the database back in place (roll_back -> restore), now or after
+    # two starts that did not get ready. For a world with XITrove history that way back is closed, so the update is
+    # not begun: asked here, before the database is saved and before a file or a table is changed.
+    if cfg.get("mariadb_dir"):
+        try:
+            _xitrove(cfg, kit, "update", run)
+        except KeepError as e:
+            clear_state(kit)
+            leave_alone(kit, state, "this world cannot take an update back (XITrove)")
+            raise KeepError(f"Not updated to {what}: {e}")
     places = {"server": (cfg.get("server_dir"), ("settings/network.lua",)), "kit": (kit, ())}
     need = SPARE_BYTES + sum(snapshot_bytes(path, *places[key]) + 2 * os.path.getsize(path) for key, path in packages.items())
     free = _free(kit)
@@ -838,6 +886,12 @@ class Keeper:
             self.waiting = found["waiting"]
             if found["waiting"] or not (found["kit"] or found["server"]):
                 return
+            if self.cfg.get("mariadb_dir"):         # (XITrove M3: see apply(); nobody is warned, the world is not stopped)
+                try:
+                    _xitrove(self.cfg, self.kit, "update", self.run)
+                except KeepError as e:
+                    leave_alone(self.kit, found, "this world cannot take an update back (XITrove)")
+                    raise KeepError(f"Not updated to {tags(found)}: {e}")
             self.say(f"A new release is out ({tags(found)}): downloading it...")
             cache = download(self.kit, found, self.get(), log=self.say)
         except KeepError as e:

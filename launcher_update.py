@@ -509,17 +509,17 @@ def update_server(kit, cfg, release, fetch, log=print, run=None, connect=None):
     os.makedirs(backups, exist_ok=True)
     dump = os.path.join(backups, f"db-before-{release.get('tag_name')}-{time.strftime('%Y%m%d-%H%M%S')}.sql")
     log("Saving your database first...")
+    import launcher_trove                    # (XITrove M3: one dump function - complete with its manifest, or not there)
     dropped = []
     while True:
-        result = run(setup.mariadb_cmd(cfg["mariadb_dir"], "mariadb-dump") + ["-h127.0.0.1", f"-P{cfg.get('db_port', 3306)}",
-                      f"-u{cfg['db_user']}", f"-p{cfg['db_pass']}", "--single-transaction", cfg["db_name"], f"--result-file={dump}"],
-                     capture_output=True, text=True, errors="replace", creationflags=NO_WINDOW,
-                     **({} if IS_WINDOWS else {"env": setup.mariadb_env(cfg["mariadb_dir"])}))
-        if result.returncode == 0:
+        try:
+            launcher_trove.dump_database(cfg, dump, reason=f"before-{release.get('tag_name')}", kit=kit, log=log, run=run)
             break
-        broken = broken_game_table(result.stderr or "", server)
-        if broken is None or broken in dropped or len(dropped) >= 20:
-            raise RuntimeError("Could not save the database, so nothing was changed: " + (result.stderr or "")[-300:])
+        except (RuntimeError, launcher_trove.TroveRefusal) as e:
+            said = str(e)
+            broken = None if isinstance(e, launcher_trove.TroveRefusal) else broken_game_table(said, server)
+            if broken is None or broken in dropped or len(dropped) >= 20:
+                raise RuntimeError("Could not save the database, so nothing was changed: " + said[-300:])
         # (2026-11-30, Unleashable: "Tablespace is missing for a table" on abilities_charges) a game-data table whose
         # file is gone. It holds no player data and the update imports it again from the server's sql folder below,
         # so it is dropped and the save is tried again. A broken player table still stops the update.

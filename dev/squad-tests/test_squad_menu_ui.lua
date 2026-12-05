@@ -2175,5 +2175,190 @@ do
     W.close()
 end
 
+-- ================================================================= 18. the Food view; the Bag button only at squad bags level
+section('18. (1.55) Profile > Food (cap food1, the server\'s squad_meals.lua); Bag only with cap bags3 (D15)')
+do
+    local function food(W, lines)
+        for _, l in ipairs(lines) do W.line('squadfood:' .. l) end
+    end
+    local function said(W, needle, from)
+        for _ = 1, 3 do W.frame(2.5) end   -- (the menu leaves a gap between its /say lines)
+        return W.said(needle, from)
+    end
+
+    -- levels 1-2: no Bag button; Food opens the profile on Food; the lists, a pick, Unlock asked first
+    local W = world({ cfg = 'theme=squad\nbutton_wide=true\n' })
+    W.command('/menu squad'); feed(W, { cap = 'reapply1,food1' }); W.frame()
+    check(W.button('##bag1') == nil, 'level 1-2 (no bags3): no Bag button on the card')
+    local from = #W.sent + 1
+    W.click('Food##food1'); feedSheet(W, 1, { slotLine = true }); W.frame()
+    check(W.said('/say !squad food 1', from) == 0, 'Food: the game\'s menu is not opened')
+    check(W.button('Food##sheettabfood') ~= nil, 'the profile has a Food tab')
+    check(W.text('Asking the server') ~= nil, 'while it waits: Asking the server...')
+    check(said(W, '/say !squad food ui 1', from) == 1, 'the Food view asks the server once: !squad food ui 1')
+    food(W, { 'slot|1', 'hdr|0|0|0|2500|10|75|4413|4413|900|4413|1800|1', 'k|mage|4413.0.1,5718.2000.0', 'k|attack|4438.2000.0', 'k|given|5555.0.1', 'end' })
+    W.frame()
+    check(W.text('Eating now') ~= nil and W.text('Haste Belt 4413, 15 min left') ~= nil, 'what it eats now and how long that lasts')
+    check(W.text('(one lasts 30 min)') ~= nil, 'what it ate last and how long one lasts')
+    check(W.text('as it comes (Haste Belt 4413 now)') ~= nil, 'Eats: as it comes, and what that is now')
+    check(W.text('Mage food') ~= nil and W.text('Fighter food') ~= nil and W.text('Foods you gave') ~= nil, 'the kinds, its own first, and the foods you gave')
+    check(W.text('2,000 gil') ~= nil and W.text('unlocked') ~= nil, 'locked foods with their price, unlocked ones marked')
+    from = #W.sent + 1
+    W.pick = '##sf1_4413'; W.frame(); W.pick = nil
+    check(said(W, '/say !squad food ui 1 pick 4413', from) == 1, 'a click on an unlocked food sends pick')
+    from = #W.sent + 1
+    W.pick = '##sf1_5718'; W.frame(); W.pick = nil; W.frame()
+    check(said(W, 'unlock', from) == 0, 'a click on a locked food pays nothing yet')
+    check(W.text('Unlock Haste Belt 5718 for 2,000 gil?') ~= nil and W.button('Unlock##sfunlock1') ~= nil, 'it asks first, with the price')
+    W.click('Unlock##sfunlock1')
+    check(W.said('/say !squad food ui 1 unlock 5718', from) == 1, 'Unlock sends unlock <id>')
+    food(W, { 'slot|1', 'hdr|0|5718|0|500|10|75|4413|0|0|4413|1800|1', 'k|mage|4413.0.1,5718.0.1', 'note|ok|Haste Belt 5718 is unlocked for your squad (2,000 gil) and Mate1 eats it from now on.', 'end' })
+    W.frame()
+    check(W.text('is unlocked for your squad') ~= nil, 'the server\'s answer is shown in the view')
+    check(W.button('As it comes##sfauto1') ~= nil, 'with a food chosen: As it comes')
+    local e = { message = 'squadfood:end', blocked = false }
+    W.handlers.text_in(e)
+    check(e.blocked == true, 'squadfood: lines stay out of the chat log')
+    check(W.colors == 0 and W.vars == 0 and W.begins == W.ends and #W.over == 0, 'the Food view pops what it pushes, nothing past the edge')
+    W.close()
+
+    -- level 3: the Bag button; the foods in its bag with counts; the mode
+    W = world({ cfg = 'theme=squad\nbutton_wide=true\n' })
+    W.command('/menu squad'); feed(W, { cap = 'reapply1,food1,bags3' }); W.frame()
+    check(W.button('Bag##bag1') ~= nil, 'level 3 (bags3): the Bag button is there')
+    from = #W.sent + 1
+    W.click('Bag##bag1')
+    check(W.said('/trove bag 1', from) == 1, 'Bag opens /trove bag 1')
+    W.click('Food##food2'); feedSheet(W, 2, { slotLine = true }); W.frame()
+    food(W, { 'slot|2', 'hdr|1|4413|0|0|10|75|0|0|-1|0|0|1', 'b|4413.3,4456.1', 'end' })
+    W.frame()
+    check(W.text('Unlock') == nil and W.text('gil') == nil, 'level 3: no unlocking, no gil')
+    check(W.text('x 3') ~= nil and W.text('x 1') ~= nil, 'the foods in its bag with counts')
+    check(W.combos['##sfmode2'] == 'This one, else whatever is there', 'the mode, with a food chosen: ' .. tostring(W.combos['##sfmode2']))
+    from = #W.sent + 1
+    W.openCombo, W.pick = '##sfmode2', 'Only this one'; W.frame(); W.openCombo, W.pick = nil, nil
+    check(said(W, '/say !squad food ui 2 mode 1', from) == 1, 'Only this one sends mode 1')
+    from = #W.sent + 1
+    W.pick = '##sf2_4456'; W.frame(); W.pick = nil
+    check(said(W, '/say !squad food ui 2 pick 4456', from) == 1, 'a food in the bag: pick')
+    from = #W.sent + 1
+    W.pick = '##sf2_0'; W.frame(); W.pick = nil
+    check(said(W, '/say !squad food ui 2 auto', from) == 1, 'Whatever is in its bag: auto')
+    food(W, { 'slot|2', 'hdr|1|0|0|0|10|75|0|0|-1|0|0|1', 'b|-', 'end' })
+    W.frame()
+    check(W.text('No food in') ~= nil and W.combos['##sfmodeany2'] == 'Whatever is in its bag', 'an empty bag: said so; without a chosen food two choices')
+    food(W, { 'slot|2', 'hdr|1|0|0|0|10|75|0|0|-1|0|0|1', 'end' })
+    W.frame()
+    check(W.text('cannot be read right now') ~= nil, 'a bag that cannot be read: said so')
+    check(W.colors == 0 and W.vars == 0 and W.begins == W.ends and #W.over == 0, 'level 3: pops what it pushes, nothing past the edge')
+    W.close()
+
+    -- a server without food1: the Food button opens the game's menu as before, no Food tab
+    W = world({ cfg = 'theme=squad\nbutton_wide=true\n' })
+    W.command('/menu squad'); feed(W); W.frame()
+    from = #W.sent + 1
+    W.click('Food##food1')
+    check(W.said('/say !squad food 1', from) == 1, 'without food1: !squad food 1 (the game\'s menu)')
+    W.click('Profile##sheet1'); feedSheet(W, 1, { slotLine = true }); W.frame()
+    check(W.button('##sheettabfood') == nil and W.button('##bag1') == nil, 'without food1 / bags3: no Food tab, no Bag button')
+    W.close()
+end
+
+-- ================================================================= 19. the Rewards view (squad bags level only)
+section('19. (1.55) Profile > Rewards (cap reward1, the server\'s squad_rewards.lua, D23)')
+do
+    local function reward(W, lines)
+        for _, l in ipairs(lines) do W.line('squadreward:' .. l) end
+    end
+    local function said(W, needle, from)
+        for _ = 1, 3 do W.frame(2.5) end
+        return W.said(needle, from)
+    end
+
+    -- no reward1 (levels 1-2): no Rewards tab
+    local W = world({ cfg = 'theme=squad\nbutton_wide=true\n' })
+    W.command('/menu squad'); feed(W, { cap = 'reapply1,food1' }); W.frame()
+    W.click('Profile##sheet1'); feedSheet(W, 1, { slotLine = true }); W.frame()
+    check(W.button('##sheettabreward') == nil, 'without reward1: no Rewards tab')
+    W.close()
+
+    W = world({ cfg = 'theme=squad\nbutton_wide=true\n' })
+    W.command('/menu squad'); feed(W, { cap = 'reapply1,food1,bags3,reward1' }); W.frame()
+    W.click('Profile##sheet1'); feedSheet(W, 1, { slotLine = true }); W.frame()
+    check(W.button('Rewards##sheettabreward') ~= nil, 'with reward1: a Rewards tab')
+    local from = #W.sent + 1
+    W.click('Rewards##sheettabreward')   -- (W.click waits 7.5 s; the view asks again after 10 s without an answer)
+    local asked = W.said('/say !squad reward ui 1', from)
+    check(asked == 1, 'the Rewards view asks the server once: !squad reward ui 1 (' .. tostring(asked) .. ': ' .. table.concat(W.sent, ' / ', from) .. ')')
+    reward(W, { 'slot|1', 'hdr|1|50000|3|150|120', 'r|16678.20000.0.1,12638.30000.1.0', 'q|16678~The Doorman^12638~The Talekeeper\'s Gift', 'end' })
+    W.frame()
+    check(W.text('Your gil: 50,000') ~= nil, 'gil and bag shown')
+    check(W.text('20,000 gil') ~= nil and W.text('in its bag') ~= nil, 'price, and the one already in its bag')
+    check(W.text('Not for its job and level now') ~= nil, 'the ones it cannot wear now under their own heading')
+    check(W.text('120 more come with other quests') ~= nil, 'how many are still behind a quest')
+    from = #W.sent + 1
+    W.clicks['##srw1_16678'] = true; W.frame(); W.frame()
+    check(said(W, 'buy', from) == 0, 'a click pays nothing yet')
+    check(W.text('Buy Haste Belt 16678 for 20,000 gil') ~= nil and W.button('Buy##srbuy1') ~= nil, 'it asks first, with the price')
+    W.click('Buy##srbuy1')
+    check(said(W, '/say !squad reward ui 1 buy 16678', from) == 1, 'Buy sends buy <id>')
+    reward(W, { 'slot|1', 'hdr|1|30000|4|150|120', 'r|16678.20000.1.1,12638.30000.1.0', 'note|ok|Mate1 now has Razor Axe in its bag (20,000 gil).', 'end' })
+    W.frame()
+    check(W.text('now has Razor Axe in its bag') ~= nil, 'the server\'s answer is shown')
+    from = #W.sent + 1
+    W.clicks['##srw1_12638'] = true; W.frame(); W.frame()
+    check(W.button('Buy##srbuy1') == nil, 'one already in its bag: no Buy')
+    -- too little gil: no Buy, says so
+    reward(W, { 'slot|1', 'hdr|1|100|4|150|0', 'r|13183.3500.0.1', 'q|13183~Waters of the Cheval', 'end' })
+    W.frame()
+    W.clicks['##srw1_13183'] = true; W.frame(); W.frame()
+    check(W.button('Buy##srbuy1') == nil and W.text('you have 100') ~= nil, 'too little gil: no Buy, says so')
+    -- nothing yet
+    reward(W, { 'slot|1', 'hdr|1|100|4|150|127', 'end' })
+    W.frame()
+    check(W.text('Nothing to buy yet') ~= nil, 'nothing bought yet: said so')
+    -- the bag cannot be read: only the note
+    reward(W, { 'slot|1', 'note|bad|Mate1\'s bag cannot be read right now.', 'end' })
+    W.frame()
+    check(W.text('cannot be read right now') ~= nil, 'a bag that cannot be read: said so')
+    local e = { message = 'squadreward:end', blocked = false }
+    W.handlers.text_in(e)
+    check(e.blocked == true, 'squadreward: lines stay out of the chat log')
+    check(W.colors == 0 and W.vars == 0 and W.begins == W.ends and #W.over == 0, 'the Rewards view pops what it pushes, nothing past the edge')
+    W.close()
+
+    -- (1.57, the owner: icons, and sorted out by part) rows as strips with the icon's place; Part and Sort lists
+    W = world({ cfg = 'theme=squad\nbutton_wide=true\n' })
+    W.command('/menu squad'); feed(W, { cap = 'reapply1,food1,bags3,reward1' }); W.frame()
+    W.click('Profile##sheet1'); feedSheet(W, 1, { slotLine = true }); W.frame()
+    W.click('Rewards##sheettabreward')
+    -- Razor Axe (main 1), Fighter's Calligae (feet 256), Fighter's Mask (head 16, not its job), a shield (sub 2),
+    -- a one-handed sword (main + sub 3): a weapon, not a shield
+    reward(W, { 'slot|1', 'hdr|1|900000|3|150|10', 'r|16678.20000.0.1.1,14089.26000.0.1.256,12511.28000.1.0.16,12301.15000.0.1.2,16536.30000.0.1.3',
+        'q|16678~The Doorman^14089~The Talekeeper\'s Truth', 'end' })
+    W.frame()
+    check(W.button('##srw1_16678') ~= nil and W.button('##srw1_14089') ~= nil, 'each reward is one strip (the icon, the name, the price)')
+    check(W.combos['##srpart1'] == 'All parts (5)' and W.combos['##srsort1'] == 'Its job first', 'Part: All parts (5), Sort: Its job first')
+    W.openCombo = '##srpart1'; W.frame()
+    local offered = table.concat(W.offered, ' / ')
+    check(offered:find('Weapons (2)', 1, true) and offered:find('Shields and grips (1)', 1, true) and offered:find('Head (1)', 1, true)
+        and offered:find('Feet (1)', 1, true) and not offered:find('Legs', 1, true),
+          'Part offers only the parts it has, with counts; a one-handed sword is a weapon: ' .. offered)
+    W.pick = 'Feet ('; W.frame(); W.pick = nil; W.openCombo = nil; W.frame()
+    check(W.combos['##srpart1'] == 'Feet (1)' and W.button('##srw1_14089') ~= nil and W.button('##srw1_16678') == nil,
+          'Part Feet: only Fighter\'s Calligae')
+    W.openCombo = '##srpart1'; W.frame(); W.pick = 'All parts'; W.frame(); W.pick = nil; W.openCombo = nil; W.frame()
+    W.openCombo = '##srsort1'; W.frame(); W.pick = 'By part'; W.frame(); W.pick = nil; W.openCombo = nil; W.frame()
+    local order = {}
+    for _, b in ipairs(W.buttons) do local id = b:match('^##srw1_(%d+)$'); if id then order[#order + 1] = id end end
+    check(table.concat(order, ',') == '16536,16678,12301,12511,14089', 'By part: weapons (highest level first), shield, head, feet: ' .. table.concat(order, ','))
+    check(W.text('Head') ~= nil and W.text('Feet') ~= nil, 'By part: a heading per part')
+    from = #W.sent + 1
+    W.click('##srw1_14089')
+    check(W.text('Buy Haste Belt 14089 for 26,000 gil') ~= nil and said(W, 'buy', from) == 0, 'a strip asks first, as before')
+    check(W.colors == 0 and W.vars == 0 and W.begins == W.ends and #W.over == 0, 'pops what it pushes, nothing past the edge')
+    W.close()
+end
+
 io.write(string.format('\npassed %d, failed %d\n', passed, failed))
 os.exit(failed == 0 and 0 or 1)

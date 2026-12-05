@@ -1,0 +1,45 @@
+-- Item types and flags as the game's own item resource files have them (the values Ashita's GetItemById gives
+-- in Type and Flags). Made by C:/xifo-dev/xitrove-m3/scripts/ui11b_item_types.py from the FFXI client's
+-- files on 2026-12-02; the names are labels for the tests, not read from the files. Do not edit by hand.
+return {
+    items = {
+        [4096] = { name = "Fire Crystal", Type = 8, Flags = 0x0204 },
+        [4097] = { name = "Ice Crystal", Type = 8, Flags = 0x0204 },
+        [4098] = { name = "Wind Crystal", Type = 8, Flags = 0x0204 },
+        [4099] = { name = "Earth Crystal", Type = 8, Flags = 0x0204 },
+        [4103] = { name = "Dark Crystal", Type = 8, Flags = 0x0204 },
+        [4238] = { name = "HQ crystal 4238", Type = 8, Flags = 0x7244 },
+        [640] = { name = "Copper Ore", Type = 1, Flags = 0x0004 },
+        [698] = { name = "Ash Log", Type = 1, Flags = 0x0004 },
+        [912] = { name = "Beehive Chip", Type = 1, Flags = 0x0004 },
+        [1126] = { name = "Beastmen's Seal", Type = 1, Flags = 0x7044 },
+        [4148] = { name = "Antidote", Type = 7, Flags = 0x0604 },
+        [4112] = { name = "Potion", Type = 7, Flags = 0x0604 },
+        [4116] = { name = "Hi-Potion", Type = 7, Flags = 0x0604 },
+        [4376] = { name = "Meat Jerky", Type = 7, Flags = 0x060C },
+        [4509] = { name = "Distilled Water", Type = 7, Flags = 0x060C },
+        [4401] = { name = "Moat Carp", Type = 7, Flags = 0x060C },
+        [605] = { name = "Pickaxe", Type = 7, Flags = 0x0404 },
+        [1021] = { name = "Hatchet", Type = 7, Flags = 0x0404 },
+        [4609] = { name = "Scroll of Cure", Type = 7, Flags = 0x068C },
+        [4752] = { name = "Scroll of Fire", Type = 7, Flags = 0x068C },
+        [16385] = { name = "Cesti", Type = 4, Flags = 0x0824 },
+        [16465] = { name = "Bronze Knife", Type = 4, Flags = 0x0824 },
+        [16535] = { name = "Bronze Sword", Type = 4, Flags = 0x0824 },
+        [17318] = { name = "Wooden Arrow", Type = 4, Flags = 0x0804 },
+        [17396] = { name = "Little Worm (bait)", Type = 4, Flags = 0x0804 },
+        [12440] = { name = "Leather Bandana", Type = 5, Flags = 0x0824 },
+        [12568] = { name = "Leather Vest", Type = 5, Flags = 0x0824 },
+        [13446] = { name = "Bronze Ring", Type = 5, Flags = 0x0824 },
+        [3] = { name = "Oak Bed", Type = 10, Flags = 0x0024 },
+        [21] = { name = "Desk", Type = 10, Flags = 0x0024 },
+        [92] = { name = "Tarutaru Stool", Type = 10, Flags = 0x0024 },
+        [216] = { name = "flowerpot 216", Type = 12, Flags = 0x0004 },
+        [572] = { name = "plant/seed 572", Type = 11, Flags = 0x0004 },
+        [513] = { name = "linkshell 513", Type = 6, Flags = 0x7140 },
+    },
+    -- how many items the files have of each type
+    types = { [0] = 6894, [1] = 8494, [2] = 130, [3] = 88, [4] = 5129, [5] = 11776, [6] = 4, [7] = 2246, [8] = 24, [10] = 480, [11] = 8, [12] = 10, [14] = 8, [15] = 10, [16] = 11, [17] = 2, [18] = 3, [19] = 2, [20] = 5, [21] = 2, [22] = 32, [23] = 32, [24] = 64, [25] = 512, [26] = 1, [27] = 36, [28] = 1, [29] = 5, [30] = 1024, [31] = 72, [32] = 6 },
+    -- the types of the items that carry the Scroll flag (0x0080)
+    scrollTypes = { [0] = 892, [7] = 555, [24] = 64, [25] = 512 },
+}

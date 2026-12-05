@@ -1,0 +1,20 @@
+# XITrove restore fence: shared test vectors.
+# One character of one account. Each line: name | record | created | var | expected
+#   record    the token in the trove's record for this character id (warehouse_char.gen), or - for no record
+#   created   same  = the record's creation time is the character's; other = it is an earlier character's with this id
+#   var       the token the character carries ('[WH]gen'), or - for none
+#   expected  what the server's fence says: ok, restored or foreign
+# Read by the launcher tests (dev/trove-tests/test_trove_guard.py: launcher_trove.fence_issues and the replacement
+# guard must agree with `expected`) and by the server tests (scripts/tests/modules/xitrove_vectors.lua: the real C++
+# fence must give `expected`). One file, so the two cannot drift apart.
+never-used            | -   | -     | -   | ok
+matching              | 500 | same  | 500 | ok
+older-copy            | 500 | same  | 499 | restored
+other-trove           | 500 | same  | 777 | restored
+copy-without-token    | 500 | same  | -   | restored
+negative-token        | 500 | same  | -1  | restored
+zero-token            | 500 | same  | 0   | restored
+token-without-record  | -   | -     | 500 | foreign
+earlier-character     | 500 | other | -   | ok
+earlier-char-token    | 500 | other | 500 | foreign
+top-of-range          | 2000000000 | same | 2000000000 | ok

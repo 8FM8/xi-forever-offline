@@ -165,6 +165,50 @@ class BadPassport(PassportError):
     """A passport from a stranger's world holds something this world must not take in."""
 
 
+class TroveBlocked(PassportError):
+    """XITrove's safety rules refused the operation (launcher_trove.TroveRefusal). `code` names the rule. Nothing was
+    changed. It is a PassportError, so every window that shows those shows this one too."""
+
+    def __init__(self, message, code="check"):
+        super().__init__(message)
+        self.code = code
+
+
+# ----- XITrove (M3): an older copy of a character must not undo what the trove knows -----
+def _trove_token(tables):
+    """The '[WH]gen' a passport's character carries (None when it has none): which state of which trove it knows."""
+    block = tables.get("char_vars")
+    if not block or "varname" not in block["cols"] or "value" not in block["cols"]:
+        return None
+    ni, vi = block["cols"].index("varname"), block["cols"].index("value")
+    for row in block["rows"]:
+        if row[ni] == "[WH]gen":
+            return int(_dec(row[vi]))
+    return None
+
+
+def _trove_created(tables):
+    """The creation time of a passport's character as text (None when the file does not carry it)."""
+    value = _cell(tables, "chars", "timecreated")
+    if value is None:
+        return None
+    value = _dec(value)
+    return value.strftime("%Y-%m-%d %H:%M:%S") if isinstance(value, datetime.datetime) else str(value)[:19]
+
+
+def _trove_guard(cur, charid, tables, name, new_on=None, operator=False):
+    """launcher_trove's rule for putting a passport's rows over (or, new_on = account id, as) a character. Called
+    after the row lock and before the first write; raises TroveBlocked and leaves everything as it is."""
+    import launcher_trove as trove
+    try:
+        q = trove.cursor_runner(cur)
+        if new_on is not None:
+            return trove.guard_new(q, charid, new_on, _trove_token(tables), _trove_created(tables), name=name)
+        return trove.guard_replace(q, charid, _trove_token(tables), _trove_created(tables), name=name, operator=operator)
+    except trove.TroveRefusal as e:
+        raise TroveBlocked(str(e), e.code) from e
+
+
 # ----- small database helpers -----
 def connect(cfg):
     """A connection of its own for one passport job (autocommit off; close it when the job is done)."""
@@ -856,8 +900,10 @@ def backup_character(conn, charid):
         conn.rollback()
 
 
-def restore_backup(conn, data):
-    """Puts a backup made by backup_character() back over the same character of the same world."""
+def restore_backup(conn, data, trove_operator=False):
+    """Puts a backup made by backup_character() back over the same character of the same world.
+    XITrove: refused (TroveBlocked) when the character has stored or withdrawn items since the backup was made.
+    trove_operator=True is the operator's offline undo of a load that locked a trove (launcher_trove.py)."""
     passport = unpack(data)
     world = world_identity(conn)
     home = passport.get("home") or {}
@@ -873,6 +919,7 @@ def restore_backup(conn, data):
             raise PassportError(f"{row[0]} is in the game right now. Log out first.")
         layout, squad = local_layout(cur), squad_layout(cur)
         _check_tables(passport, layout, squad)
+        _trove_guard(cur, charid, passport["tables"], row[0], operator=trove_operator)      # (before the first write)
         old = passport.get("format") == OLD_FORMAT          # (a backup from before squads travelled: the squad is not in it)
         mates = None if old else _put_squad(cur, squad, charid, passport.get("squad"), keep_ids=True)
         for table in ONE_ROW + MANY_ROWS:
@@ -944,6 +991,7 @@ def come_home(conn, data, backup_dir=None, strict=False):
         took_squad = bool(away[4]) and passport.get("format") == FORMAT
         if bool(away[4]) and not took_squad:
             raise PassportError("That passport was made by another version of XI: Forever Offline.")
+        _trove_guard(cur, charid, passport["tables"], name_row[0])      # (a visit cannot change the token: this passes)
         before_tables = _read(cur, layout, charid, full=True)
         before_squad = _read_squad(cur, squad, charid)
         before = summary(before_tables)
@@ -1661,6 +1709,7 @@ def load_carry(conn, data, backup_dir=None, stopped=False):
                 raise PassportError(f"A visitor named {name} is in this world, so {name} cannot be loaded now.")
             if not stopped and is_online(cur, charid):
                 raise PassportError(f"{name} is in the game right now. Log out first.")
+            _trove_guard(cur, charid, passport["tables"], name)      # (first here, so a refusal leaves no backup file behind)
     except Exception:
         conn.rollback()
         cur.close()
@@ -1677,6 +1726,7 @@ def load_carry(conn, data, backup_dir=None, stopped=False):
         if here:
             if _one(cur, "SELECT 1 FROM chars WHERE charid = ? FOR UPDATE", (charid,)) is None or (not stopped and is_online(cur, charid)):
                 raise PassportError(f"{name} changed while the file was being read. Try again.")
+            _trove_guard(cur, charid, passport["tables"], name)      # (again under the lock of the transaction that writes)
             mates = _put_squad(cur, squad, charid, passport.get("squad"), keep_ids=True)
             notes = _replace_rows(cur, layout, charid, passport["tables"], mates=mates)
         else:
@@ -1687,6 +1737,7 @@ def load_carry(conn, data, backup_dir=None, stopped=False):
             wanted = int((passport.get("home") or {}).get("charid", 0))
             charid = wanted if 0 < wanted < BOT_CHAR_BASE and not _one(cur, "SELECT 1 FROM chars WHERE charid = ?", (wanted,)) \
                 else _free_id(cur, "chars", "charid", 1, BOT_CHAR_BASE)
+            _trove_guard(cur, charid, passport["tables"], name, new_on=accid)      # (before the character is made)
             cols = layout["chars"]
             values = [_dec(v) for v in passport["tables"]["chars"]["rows"][0]]
             values[cols.index("charname")] = name
@@ -1732,6 +1783,24 @@ def _fingerprint(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def _keep_refused(kit, name, data, mark):
+    """A carry file that XITrove's rules refused is the other PC's only copy of what was played there once the folder
+    file is replaced. Its bytes are kept, unchanged, in this kit's backups folder (once per file: the name carries the
+    start of its fingerprint). Returns the path. It is never loaded by itself; loading it by hand goes through the
+    same rules."""
+    folder = os.path.join(kit, "backups")
+    os.makedirs(folder, exist_ok=True)
+    safe = "".join(c for c in str(name) if c.isalnum()) or "character"
+    path = os.path.join(folder, f"{safe}-not-loaded-{mark[:12]}{CARRY_EXT}")
+    if not os.path.exists(path) or os.path.getsize(path) != len(data):
+        with open(path + ".part", "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(path + ".part", path)
+    return path
+
+
 def _content(conn, charid):
     """A fingerprint of what a character and its squad are right now in this world (to tell whether a session changed it)."""
     passport = unpack(save_carry(conn, charid, stopped=True))
@@ -1740,7 +1809,10 @@ def _content(conn, charid):
 
 def sync_in(conn, folder, kit, log=print):
     """Before the servers start: every carry file in the folder that this PC has not seen yet (another PC saved it) is
-    loaded. Returns how many characters were loaded. One bad file never stops the others."""
+    loaded. Returns how many characters were loaded. One bad file never stops the others.
+    XITrove: a file that would undo what this world's trove knows is refused inside load_carry, before anything is
+    changed. That is said once; the same unchanged file is not tried again at every start, and it is never counted
+    or remembered as loaded. This PC's own copy then goes to the folder at the next stop (sync_out)."""
     state, loaded = _sync_state(kit), 0
     if not os.path.isdir(folder):
         log(f"Character folder not found ({folder}): nothing loaded.")
@@ -1759,6 +1831,8 @@ def sync_in(conn, folder, kit, log=print):
             name = passport["name"]
             if state.get(name, {}).get("mark") == mark:
                 continue                                    # the copy this PC saved or already loaded
+            if state.get(name, {}).get("refused") == mark:
+                continue                                    # XITrove refused this very file before: said then, not tried again
             if int(passport.get("made", 0)) < int(state.get(name, {}).get("made", 0)):
                 log(f"{name}: the copy in the folder is older than the one here (the other PC has not saved yet?) - left alone.")
                 continue
@@ -1771,6 +1845,24 @@ def sync_in(conn, folder, kit, log=print):
             look = done["summary"]
             log(f"{name} arrived from your other PC (level {look.get('level', '?')} {look.get('job', '')})"
                 + ("" if done["new"] else "; the copy that was here is in backups."))
+        except TroveBlocked as e:
+            kept = None
+            try:                                            # the refused file itself is kept (see _keep_refused)
+                kept = _keep_refused(kit, name, data, mark)
+            except OSError as problem:
+                log(f"{filename}: a copy of the refused file could not be kept in backups ({problem}).")
+            log(f"{filename}: NOT loaded from your other PC - the copy on this PC was kept. {e}"
+                + (f" The file from your other PC is kept as backups\\{os.path.basename(kept)}." if kept else ""))
+            if e.code in ("stale", "foreign", "identity"):  # (about this file itself; a locked trove or an unfinished
+                entry = dict(state.get(name, {}))           #  restore is said again at every start until it is dealt with)
+                entry["refused"] = mark
+                if kept:
+                    entry["kept"] = os.path.basename(kept)
+                state[name] = entry
+                try:
+                    _write_sync_state(kit, state)
+                except OSError:
+                    pass
         except (PassportError, OSError, ValueError) as e:
             log(f"{filename}: not loaded ({e})")
     return loaded
@@ -1785,9 +1877,24 @@ def sync_out(conn, folder, kit, log=print):
             data = save_carry(conn, charid, stopped=True)
             passport = unpack(data)
             content = _fingerprint(json.dumps([passport["tables"], passport.get("squad")], sort_keys=True).encode("utf-8"))
-            if state.get(name, {}).get("content") == content and os.path.exists(os.path.join(folder, name + CARRY_EXT)):
+            if state.get(name, {}).get("content") == content and os.path.exists(os.path.join(folder, name + CARRY_EXT)) \
+                    and not state.get(name, {}).get("refused"):
                 continue                                    # nothing happened to it this session
+            # (a file of the other PC that XITrove refused here is replaced by this PC's copy, the one that is valid -
+            #  but never before the refused file itself is safe in this kit's backups: it may be the only copy of what
+            #  was played on the other PC)
             path = os.path.join(folder, name + CARRY_EXT)
+            if state.get(name, {}).get("refused") and os.path.exists(path):
+                with open(path, "rb") as handle:
+                    there = handle.read()
+                if _fingerprint(there) != state.get(name, {}).get("mark"):       # (not this PC's own earlier save)
+                    try:
+                        kept = _keep_refused(kit, name, there, _fingerprint(there))
+                    except OSError as problem:
+                        log(f"{name}: not saved to the character folder - the file from your other PC could not be kept first ({problem}).")
+                        continue
+                    log(f"{name}: the file from your other PC that was not loaded is kept as backups\\{os.path.basename(kept)}; "
+                        "the character folder now gets this PC's copy.")
             with open(path + ".part", "wb") as handle:
                 handle.write(data)
             os.replace(path + ".part", path)

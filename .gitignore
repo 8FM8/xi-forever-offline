@@ -85,6 +85,8 @@
 # the open worlds a launcher lists without being given a link (The Hub first). The kit ships this copy; launchers
 # read the current one from https://xiforever.com/worlds.json, so that is the copy to change when the hub moves
 !/worlds.json
+# (XITrove M3) the one place where the kit decides whether character or warehouse data may be replaced
+!/launcher_trove.py
 # (2026-11-21) used by the launcher but never shipped before: item stacks (Egon's report), character transfer, patch notes page
 !/stack_mode.py
 !/char_import.py
@@ -207,6 +209,7 @@
 !/addons-src/weather/
 !/addons-src/autologin/
 !/addons-src/squadtrade/
+!/addons-src/XITrove/
 # (2026-12-03) squad mates beside you stop holding you up (Kiko)
 !/addons-src/squadpass/
 !/addons-src/craftzilla/
