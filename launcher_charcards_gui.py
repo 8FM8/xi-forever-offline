@@ -338,7 +338,8 @@ class CardScreen(tk.Toplevel):
         # (2026-12-01, the user) the bin: drag a character's card onto it to delete that character (and its squad)
         self.trash = TrashCan(bottom)
         self.trash.pack(side="left")
-        tk.Label(bottom, text="Drag a card onto the bin to delete it.  Right-click a card to rename it.", bg=DARK,
+        tk.Label(bottom, text="Drag a card onto another to move it, or onto the bin to delete it.  Right-click a card to "
+                              "rename it.", bg=DARK,
                  fg="#6f665c", font=(w.UI_FONT, 9)).pack(side="left", padx=(10, 0))
         self.back_btn = w.button(bottom, "Back", self.back, small=True)
         self.steps = []
@@ -408,6 +409,7 @@ class CardScreen(tk.Toplevel):
         waiting = self.second_pick
         self.sub.configure(text=(f"{waiting['name']} opens in the second window with the main character you pick."
                                  if waiting else "Pick a card and you're in: no character list."))
+        self.chars = cc.in_order(self.chars, cc.load_order(cc.HERE, self.app.cfg.get("game_user", "")))
         items = [(c, None, self.picked) for c in self.chars] + [(None, None, lambda _c: self.create())]
         self.lay_out(items)
         seconds = cc.load_second(cc.HERE, self.app.cfg) if _second_ready(self.app) else []
@@ -419,6 +421,31 @@ class CardScreen(tk.Toplevel):
             self.lay_out([(c, None, self.picked_second) for c in seconds], box=row, per_row=6)
         if not self.chars:
             self.sub.configure(text="No characters yet: CREATE A CHARACTER.")
+
+    # (2026-12-04, the user) dragging a card onto another moves it there; onto CREATE A CHARACTER, to the end
+    def card_at(self, x, y, dragged):
+        """The main list's card under the screen point (x, y), other than the dragged one, or None."""
+        for card in self.cards:
+            try:
+                if card is dragged or card.canvas.master is not self.grid_box:
+                    continue
+                left, top = card.canvas.winfo_rootx(), card.canvas.winfo_rooty()
+                if left <= x <= left + card.w and top <= y <= top + card.h:
+                    return card
+            except tk.TclError:
+                pass
+        return None
+
+    def move_card(self, c, target):
+        ids = [x["charid"] for x in self.chars]
+        before = target.c["charid"] if target.c is not None else None
+        ids = cc.moved(ids, c["charid"], before)
+        try:
+            cc.save_order(cc.HERE, self.app.cfg.get("game_user", ""), ids)
+        except OSError:
+            pass
+        self.chars = cc.in_order(self.chars, ids)
+        self.show_list()
 
     # ------------------------------------------------------------ picking a card
     def picked(self, c):
@@ -871,7 +898,7 @@ class Card:
         self.canvas.bind("<Enter>", self.enter)
         self.canvas.bind("<Leave>", self.leave)
         pick = on_pick or screen.picked
-        self.pick, self.ghost, self.press_at = pick, None, None
+        self.pick, self.ghost, self.press_at, self.target = pick, None, None, None
         if render is None and c is not None:     # (2026-12-01) a character's card: click to play, drag onto the bin
             # the small copy that follows the mouse while it is dragged (small, so the bin stays in sight)
             self.small = ImageTk.PhotoImage(lit.resize((self.w * 2 // 5, self.h * 2 // 5)))
@@ -903,7 +930,17 @@ class Card:
                 pass
             tk.Label(self.ghost, image=self.small, bd=0, bg=DARK).pack()
         self.ghost.geometry(f"+{e.x_root + 18}+{e.y_root - self.h * 2 // 5 - 14}")   # above the pointer: the bin stays in sight
-        trash.hot(trash.over(e.x_root, e.y_root))
+        on_bin = trash.over(e.x_root, e.y_root)
+        trash.hot(on_bin)
+        # (2026-12-04) the card it would move in front of lights up (only a main-list card moves)
+        target = None if on_bin or self.canvas.master is not self.screen.grid_box else \
+            self.screen.card_at(e.x_root, e.y_root, self)
+        if target is not self.target:
+            if self.target is not None:
+                self.target.leave()
+            self.target = target
+            if target is not None:
+                target.enter()
 
     def release(self, e):
         start, self.press_at = self.press_at, None
@@ -919,8 +956,13 @@ class Card:
         trash = self.screen.trash
         dropped = trash.over(e.x_root, e.y_root)
         trash.hot(False)
+        target, self.target = self.target, None
+        if target is not None:
+            target.leave()
         if dropped:
             self.screen.ask_delete(self.c)
+        elif target is not None:
+            self.screen.move_card(self.c, target)
 
     def menu(self, e):
         m = tk.Menu(self.canvas, tearoff=0, bg="#16131c", fg="#e8dcc8", activebackground="#3a2f22",

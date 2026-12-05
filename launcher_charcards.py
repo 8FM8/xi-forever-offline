@@ -143,6 +143,49 @@ def refresh(kit, cfg, connect):
     return chars
 
 
+# (2026-12-04, the user: "when i drag a card i can change the order of characters") the order the cards are shown in.
+# Only the screen's order: each card keeps its own slot (the game's charid order), so logging in is not touched.
+ORDER = "charcards-order.json"
+
+
+def load_order(kit, login):
+    """The charids in the order the player put the cards in, or [] (charid order)."""
+    try:
+        with open(os.path.join(kit, ORDER), encoding="utf-8") as f:
+            ids = json.load(f).get(str(login).lower(), [])
+        return [int(i) for i in ids]
+    except (OSError, ValueError, AttributeError, TypeError):
+        return []
+
+
+def save_order(kit, login, ids):
+    path = os.path.join(kit, ORDER)
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            data = {}
+    except (OSError, ValueError):
+        data = {}
+    data[str(login).lower()] = [int(i) for i in ids]
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=1)
+    os.replace(path + ".tmp", path)
+
+
+def in_order(chars, ids):
+    """The characters in the player's order; ones not in it yet (new characters) after them, in charid order."""
+    place = {charid: i for i, charid in enumerate(ids)}
+    return sorted(chars, key=lambda c: (place.get(c.get("charid"), len(place)), c.get("slot", 0)))
+
+
+def moved(ids, charid, before):
+    """ids with charid taken out and put in front of before (None: at the end)."""
+    out = [i for i in ids if i != charid]
+    out.insert(out.index(before) if before in out else len(out), charid)
+    return out
+
+
 def load_second(kit, cfg):
     """The second window's characters (dualbox cards), from the cache; [] when there is no second window."""
     second = cfg.get("game_user2", "")
