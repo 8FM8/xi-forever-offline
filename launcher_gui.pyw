@@ -3067,12 +3067,6 @@ class UpdatesTab(tk.Frame):
             self.build_revamped()
         if not getattr(app, "new_ui", False):              # (2026-11-24, the user) the newer look has it on WORLD > Auction house
             self.build_clear_ah()
-        try:                                                # (2026-12-04, the user) kenny-wong's World monitor
-            import launcher_world_monitor as wmon
-            wmon.build_box(self, app, HERE, {"panel": PANEL, "panel2": PANEL2, "fg": FG, "dim": DIM, "border": BORDER,
-                                             "font": UI_FONT}, save_config_value)
-        except Exception as e:
-            print("world monitor box:", e)
         try:                                                # (2026-11-22, Sunie) the AI hood: only where its switch file is
             import launcher_hood
             if launcher_hood.is_on(HERE):
@@ -4279,6 +4273,13 @@ class App(tk.Tk):
                           command=lambda: self.add_user_item(folder=False)).pack(side="left", padx=(12, 4))
                 tk.Button(bar, text="Add a folder...", relief="flat", bg=PANEL, fg=FG, padx=10,
                           command=lambda: self.add_user_item(folder=True)).pack(side="left", padx=4)
+                if kind == "addon":
+                    try:                               # (2026-12-04, the user: "shouldn't the world monitor be in options")
+                        import launcher_world_monitor as wmon   # kenny-wong's World monitor, beside its add-on
+                        wmon.build_box(page, self, HERE, {"panel": PANEL, "panel2": PANEL2, "fg": FG, "dim": DIM,
+                                                          "border": BORDER, "font": UI_FONT}, save_config_value)
+                    except Exception as e:
+                        print("world monitor box:", e)
         if tp is not None and os.path.exists(os.path.join(HERE, "thirdparty.json")):
             self.build_downloads_page(tabs)
         if self.new_ui:                        # World, Rules, the new bar (launcher_pages.py takes over build_nav, show_subnav, fit_window)
