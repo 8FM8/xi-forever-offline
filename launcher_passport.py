@@ -1043,7 +1043,10 @@ def _delete_character(cur, charid, accid, login):
     for table in ("squad_mate", "squad_unlock"):
         if table_columns(cur, table):
             cur.execute(f"DELETE FROM `{table}` WHERE charid = ?", (charid,))
-    cur.execute("DELETE FROM chars WHERE charid = ? AND accid = ?", (charid, accid))
+    # (2026-12-04) deleted the way the game deletes: the row stays with accid 0, so the next character made here never
+    # gets this number and its leftover variables (launcher_charcards.delete_character)
+    cur.execute("DELETE FROM char_vars WHERE charid = ?", (charid,))
+    cur.execute("UPDATE chars SET accid = 0 WHERE charid = ? AND accid = ?", (charid, accid))
     cur.execute("DELETE FROM accounts WHERE id = ? AND login = ?", (accid, login))
 
 

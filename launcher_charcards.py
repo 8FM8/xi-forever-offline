@@ -678,7 +678,13 @@ def delete_character(conn, charid, logins):
             cur.execute("DELETE FROM squad_mate WHERE charid = ?", (charid,))
         if _has_table(cur, "squad_unlock"):
             cur.execute("DELETE FROM squad_unlock WHERE charid = ?", (charid,))
-        cur.execute("DELETE FROM chars WHERE charid = ? AND accid = ?", (charid, accid))
+        # (2026-12-04, Hurami: a new regular character came out Randomized, its squad's looks "rolled by Fate") the row
+        # used to be deleted, so the next character the game made got the same number (MAX(charid) + 1) and inherited
+        # everything still filed under it: char_vars ([HC]Mode 4, quest timers...) and the rest. Now it is deleted the
+        # way the game deletes one: the row stays with accid 0 (its number is never given again; the login server
+        # frees its name when someone takes it, login_helpers.cpp), and its variables go.
+        cur.execute("DELETE FROM char_vars WHERE charid = ?", (charid,))
+        cur.execute("UPDATE chars SET accid = 0 WHERE charid = ? AND accid = ?", (charid, accid))
         conn.commit()
         return name
     except BaseException:
