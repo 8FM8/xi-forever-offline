@@ -738,3 +738,35 @@ def open_path(path, popen=subprocess.Popen):
         raise RuntimeError("No program to open it with (xdg-open is missing).")
     args = [opener, path] if opener.endswith("xdg-open") else [opener, "open", path]
     popen(args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def ask_in_window(root, title, text, yes="Yes", no="No"):
+    """(2026-12-04, mark devlin: in Game Mode the launcher seemed stuck until PLAY was pressed a second time) Gamescope
+    shows one window at a time, and a separate question box (the update offer) stayed behind the launcher, out of
+    reach. In Game Mode the question is asked inside the launcher's own window instead. Returns True for yes."""
+    import tkinter as tk
+    answer = tk.IntVar(master=root, value=-1)
+    shade = tk.Frame(root, bg="#000000")
+    shade.place(relx=0, rely=0, relwidth=1, relheight=1)
+    box = tk.Frame(shade, bg="#1b1712", highlightbackground="#c9a048", highlightthickness=2)
+    box.place(relx=0.5, rely=0.5, anchor="center", relwidth=0.8)
+    tk.Label(box, text=title, bg="#1b1712", fg="#ffd27a", font=("TkDefaultFont", 16, "bold")).pack(anchor="w", padx=20,
+                                                                                                    pady=(16, 6))
+    tk.Label(box, text=text, bg="#1b1712", fg="#f0e6d2", justify="left", wraplength=int(root.winfo_width() * 0.7) or 800,
+             font=("TkDefaultFont", 12)).pack(anchor="w", padx=20, pady=(0, 12))
+    bar = tk.Frame(box, bg="#1b1712")
+    bar.pack(anchor="e", padx=20, pady=(0, 16))
+    for label, value in ((no, 0), (yes, 1)):
+        tk.Button(bar, text=label, command=lambda v=value: answer.set(v), font=("TkDefaultFont", 13, "bold"),
+                  padx=22, pady=8, bg="#c9a048" if value else "#3a3226", fg="#1b1712" if value else "#f0e6d2",
+                  relief="flat").pack(side="left", padx=(10, 0))
+    shade.lift()
+    try:
+        root.deiconify()
+        root.lift()
+        root.focus_force()
+    except tk.TclError:
+        pass
+    root.wait_variable(answer)
+    shade.destroy()
+    return answer.get() == 1

@@ -1642,6 +1642,12 @@ def fit_window(app):
     if G.linux is not None:     # the Steam Deck's screen is 1280 x 800: never taller (or wider) than the screen
         width = min(width, app.winfo_screenwidth())
         height = min(height, app.winfo_screenheight() - (0 if G.linux.in_game_mode() else 40))
+        if G.linux.in_game_mode():
+            # (2026-12-04, Sunie: on a ROG Ally X in Game Mode the bottom buttons were cut off) the newer look had lost
+            # v0.3.0's fix: exactly the screen's size, at its top left corner, so Gamescope neither stretches nor shifts it
+            app._auto_size = None
+            app.geometry(f"{app.winfo_screenwidth()}x{app.winfo_screenheight()}+0+0")
+            return
     # (2026-11-26, Jaymz: a window made smaller by hand grew again on the CO-OP page and snapped back on the others;
     # Starfret before) A window you have sized yourself keeps that size on every page. Sized by hand = not the size
     # this function set last. A maximised window is left alone too.

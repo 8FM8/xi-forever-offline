@@ -918,6 +918,10 @@ def install_own_addons(kit, ashita_dir):
                         ignore=shutil.ignore_patterns("*.before-*", "*.bak", "* (orig).lua", "jitlog.txt"))
         if src == lua:
             install_free_games(kit, os.path.join(addons, "crystalboy"))
+            # (2026-12-04, Sunie: "you're still shipping the libretro core") the old libretro Crystal Boy's files (its
+            # cb\ scripts and cores\*_libretro.dll) stayed in addons\crystalboy under the Lua one; it needs neither
+            for old in ("cb", "cores"):
+                shutil.rmtree(os.path.join(addons, "crystalboy", old), ignore_errors=True)
         cfg = os.path.join(ashita_dir, "config", "addons", "crystalboy")
         for folder in ("roms", "system", "saves", "states", "claims", "snaps"):
             os.makedirs(os.path.join(cfg, folder), exist_ok=True)
