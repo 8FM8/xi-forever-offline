@@ -1046,7 +1046,7 @@ def _delete_character(cur, charid, accid, login):
     # (2026-12-04) deleted the way the game deletes: the row stays with accid 0, so the next character made here never
     # gets this number and its leftover variables (launcher_charcards.delete_character)
     cur.execute("DELETE FROM char_vars WHERE charid = ?", (charid,))
-    cur.execute("UPDATE chars SET accid = 0 WHERE charid = ? AND accid = ?", (charid, accid))
+    cur.execute("UPDATE chars SET accid = 0, charname = CONCAT('_', charid) WHERE charid = ? AND accid = ?", (charid, accid))
     cur.execute("DELETE FROM accounts WHERE id = ? AND login = ?", (accid, login))
 
 

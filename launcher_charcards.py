@@ -727,7 +727,10 @@ def delete_character(conn, charid, logins):
         # way the game deletes one: the row stays with accid 0 (its number is never given again; the login server
         # frees its name when someone takes it, login_helpers.cpp), and its variables go.
         cur.execute("DELETE FROM char_vars WHERE charid = ?", (charid,))
-        cur.execute("UPDATE chars SET accid = 0 WHERE charid = ? AND accid = ?", (charid, accid))
+        # (2026-12-04, the user: a deleted character's name was still "taken" when renaming another to it) its name goes
+        # too, as the login server does (_<charid>, never a valid name)
+        cur.execute("UPDATE chars SET accid = 0, charname = CONCAT('_', charid) WHERE charid = ? AND accid = ?",
+                    (charid, accid))
         conn.commit()
         return name
     except BaseException:
@@ -749,6 +752,9 @@ def rename_character(conn, charid, new_name, logins):
         if owned is None:
             raise CardEditError("That character isn't on your account.")
         _accid, old = owned
+        # (2026-12-04) a deleted character (accid 0) holds no name: freed the way the login server frees it
+        cur.execute("UPDATE chars SET charname = CONCAT('_', charid) WHERE LOWER(charname) = LOWER(?) AND accid = 0 "
+                    "AND charid <> ?", (new_name, int(charid)))
         cur.execute("SELECT charname FROM chars WHERE LOWER(charname) = LOWER(?) AND charid <> ?", (new_name, int(charid)))
         if cur.fetchone():
             raise CardEditError(f"{new_name} is taken in this world (a character or a bot player has it).")
