@@ -3608,8 +3608,13 @@ M.SUBJECTS = {
     -- takes physical / magic damage at all. Mostly "Its enemy: is not immune to Slow -> Slow". Capability healer1.
     { key = 'IMMUNE',  label = 'Immunity', ops = { { 'is immune to', 'IMMUNE_TO' }, { 'is not immune to', 'NOT_IMMUNE_TO' } },
       default = 'SLOW' },
-    { key = 'DMGIMMUNE', label = 'Damage immunity', ops = { { 'takes no physical damage', 'PHYSICAL_IMMUNE' },
-                                                              { 'takes no magic damage', 'MAGIC_IMMUNE' } } },
+    -- (0.4.14, 2026-12-05, Discord Jaymz: "I expected takes magic dmg / is magic immune") the opposites, when the server's
+    -- catalog describes them (late): "takes physical damage" is any monster not fully immune to it. Not each other's
+    -- opposite: most monsters take both kinds.
+    { key = 'DMGIMMUNE', label = 'Damage', ops = { { 'takes no physical damage (immune)', 'PHYSICAL_IMMUNE' },
+                                                     { 'takes no magic damage (immune)', 'MAGIC_IMMUNE' },
+                                                     { 'takes physical damage', 'PHYSICAL_TAKES', late = true },
+                                                     { 'takes magic damage', 'MAGIC_TAKES', late = true } } },
     -- (job expansion) the advanced conditions: offered only with "More conditions" ticked (a saved rule with one is
     -- always shown)
     { key = 'SKILLCHAIN', label = 'Skillchain', ops = { { 'a magic burst is possible', 'MB_AVAILABLE' },
@@ -3772,8 +3777,10 @@ M.COND_LABELS = {
     NOT_IN_ROLE_HEALER = { 'Party role is not Healer' },
     IMMUNE_TO          = { 'Immune to', 'immunity' },
     NOT_IMMUNE_TO      = { 'Not immune to', 'immunity' },
-    PHYSICAL_IMMUNE    = { 'Takes no physical damage' },
-    MAGIC_IMMUNE       = { 'Takes no magic damage' },
+    PHYSICAL_IMMUNE    = { 'Takes no physical damage (immune)' },
+    MAGIC_IMMUNE       = { 'Takes no magic damage (immune)' },
+    PHYSICAL_TAKES     = { 'Takes physical damage' },     -- (0.4.14)
+    MAGIC_TAKES        = { 'Takes magic damage' },
 }
 
 local ROMAN = { I = true, II = true, III = true, IV = true, V = true, VI = true }

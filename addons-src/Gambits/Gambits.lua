@@ -21,7 +21,7 @@ share codes).
 
 addon.name    = 'Gambits'
 addon.author  = 'XI: Forever Offline'
-addon.version = '0.4.13'
+addon.version = '0.4.16' -- (0.4.16, 2026-12-05) "takes physical / magic damage" conditions (squad_editor.lua); 0.4.14-0.4.15 are the bags work
 addon.desc    = 'Gambits: Rule Sets for your squad mates (Target -> Conditions -> Action).'
 addon.link    = ''
 

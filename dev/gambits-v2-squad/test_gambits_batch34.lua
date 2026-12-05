@@ -282,6 +282,25 @@ do
     local catH, whyH = catalogFor('jmfsoh')
     check(catH ~= nil and catH.conds.IMMUNE_TO ~= nil and catH.conds.IMMUNE_TO.kind == 'i' and catH.conds.MAGIC_IMMUNE ~= nil,
         'the Healer catalog parses with the immunity kind (i): ' .. tostring(whyH))
+
+    -- (2026-12-05, Discord Jaymz) "takes physical / magic damage": listed only with the map server that knows them
+    -- (SquadDmgTakeEngine; a server without them does not list them, so the editor does not offer them)
+    if catH ~= nil and catH.conds.PHYSICAL_TAKES == nil then
+        local oldTake = rawget(_G, 'SquadDmgTakeEngine')
+        SquadDmgTakeEngine = function() return 1 end
+        local catT, whyT = catalogFor('jmfsoh')
+        local serverHasThem = io.open(GAMBITS, 'rb'):read('*a'):find('PHYSICAL_TAKES', 1, true) ~= nil
+        if serverHasThem then
+            check(catT ~= nil and catT.conds.PHYSICAL_TAKES ~= nil and catT.conds.MAGIC_TAKES ~= nil,
+                'with that map server the catalog lists PHYSICAL_TAKES / MAGIC_TAKES: ' .. tostring(whyT))
+            local takeRow = { on = true, target = 'TARGET', cond = 'MAGIC_TAKES', kind = 'family', name = 'FIRE' }
+            local tw = M.encode_rule(takeRow)
+            check(problems(G.decodeRule(tw, 1)) == '' and M.check_draft({ name = 'X', job = 'BLM', rules = { takeRow } }, catT) == nil,
+                'a "takes magic damage" rule passes both checks: ' .. tw)
+        end
+        SquadDmgTakeEngine = oldTake
+        check(catH.conds.PHYSICAL_TAKES == nil, 'without it they are not listed')
+    end
     SquadHealerEngine = oldHealer
 
     local hpRow = { on = true, target = 'SELF', cond = 'PARTY_COUNT', arg = 'AT_LEAST.3.HPLT40', kind = 'family', name = 'CURAGA' }

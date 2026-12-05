@@ -2175,5 +2175,49 @@ do
     W.close()
 end
 
+-- ================================================================= 20. (1.58) Ready HP and the Opener spell
+section('20. (1.58) Camp: Ready HP (cap readyhp) and the Opener spell list (cap pullspell, the list in parts)')
+do
+    local function feedCamp(W, caps2)
+        feed(W, { cap = false })
+        W.line('squadpanel:camp|1|2|0|3'); W.line('squadpanel:campst|1|0|idle|3|0|0')
+        W.line('squadpanel:cap|reapply1,campmove,pullopener')
+        if caps2 then W.line('squadpanel:cap2|' .. caps2) end
+        W.line('squadpanel:end')
+    end
+    local W = world()
+    W.command('/menu squad'); feedCamp(W, 'campwait,readyhp,pullspell')
+    W.line('squadpanel:campreadyhp|60|0'); W.line('squadpanel:pullopen|2'); W.line('squadpanel:pullspell|0')
+    W.line('squadpanel:pullspells|1/2|23=dia;230=bio'); W.line('squadpanel:pullspells|2/2|369=foe_requiem_ii')
+    W.frame(); W.frame(1.2)
+    check(W.combos['##campreadyhp'] == '60%', 'Ready HP shows the server\'s 60%')
+    check(W.combos['##camppullspell'] == 'Auto', 'Opener Spell: the spell list, on Auto')
+    local n = #W.sent + 1
+    W.openCombo, W.pick = '##campreadyhp', 'No wait'; W.frame(); W.openCombo, W.pick = nil, nil
+    for _ = 1, 3 do W.frame(2.5) end
+    check(W.said('!squad camp readyhp 0', n) == 1, 'No wait sends readyhp 0')
+    n = #W.sent + 1
+    W.openCombo, W.pick = '##camppullspell', 'Foe Requiem II'; W.frame(); W.openCombo, W.pick = nil, nil
+    for _ = 1, 3 do W.frame(2.5) end
+    check(W.said('!squad camp opener spell foe_requiem_ii', n) == 1, 'a spell from the second part, named as the server knows it')
+    W.line('squadpanel:pullspell|369'); W.frame()
+    check(W.combos['##camppullspell'] == 'Foe Requiem II', 'the server\'s choice is shown')
+    -- a part without its first one is not taken; a new full list replaces the old one
+    W.line('squadpanel:pullspells|2/2|999=stray'); W.frame()
+    W.line('squadpanel:pullspells|1/1|23=dia'); W.line('squadpanel:pullspell|0'); W.frame()
+    W.openCombo = '##camppullspell'; W.frame(); W.openCombo = nil
+    W.line('squadpanel:pullspells|0/0|'); W.frame()
+    check(W.combos['##camppullspell'] == 'Auto', 'no spells: Auto only')
+    -- Opener Ranged: no spell list; an older server (no cap words): neither
+    W.line('squadpanel:pullopen|1'); W.combos = {}; W.frame()
+    check(W.combos['##camppullspell'] == nil and W.combos['##campopener'] == 'Ranged', 'the list follows Opener (Ranged: none)')
+    W.close()
+    local O = world()
+    O.command('/menu squad'); feedCamp(O, nil)
+    O.line('squadpanel:pullopen|2'); O.frame(); O.frame(1.2)
+    check(O.combos['##campreadyhp'] == nil and O.combos['##camppullspell'] == nil, 'an older server: no Ready HP, no spell list')
+    O.close()
+end
+
 io.write(string.format('\npassed %d, failed %d\n', passed, failed))
 os.exit(failed == 0 and 0 or 1)
