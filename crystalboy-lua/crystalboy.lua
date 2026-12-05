@@ -18,7 +18,17 @@ local Input   = require('input');
 local Cartridges = require('cartridges');
 local Audio = require('audio');
 local XIFO = require('xifo');
-local Keys = require('keys');      -- (XI: Forever Offline) /cb keys: the controls window (keys.lua)      -- (XI: Forever Offline) rewards, old saves (xifo.lua)
+-- (XI: Forever Offline) /cb keys: the controls window (keys.lua). (2026-12-04, FalconX51: v0.4.13 shipped without
+-- keys.lua and the whole Crystal Boy stopped at login) without it the Crystal Boy still runs, with its usual keys.
+local keys_ok, Keys = pcall(require, 'keys');
+if not keys_ok or type(Keys) ~= 'table' then
+    Keys = {
+        draw = function() end,
+        open = function() print('[crystalboy] The controls window (keys.lua) is missing: update the launcher.'); end,
+        waiting = function() return false; end,
+        press = function() return false; end,
+    };
+end
 --=====================================================================
 -- Diagnostics: one report per context per session.
 --=====================================================================
