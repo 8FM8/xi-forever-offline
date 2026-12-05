@@ -1,0 +1,172 @@
+<img src="world_monitor/icon-128.png" width="96" height="96" align="right" alt="">
+
+# XIFO World Monitor
+
+**See your whole offline world at a glance.** A local web page for [XI: Forever Offline](https://github.com/Hurami89/xi-forever-offline)
+that shows what is happening while you play: hundreds of bot adventurers and what each one is doing, every notorious
+monster and its timers, your server's programs and performance, the local AI, and every in-game command.
+
+![Bots tab: 390 bot players online, where they are on the map, and what each is doing](docs/screenshots/bots.png)
+
+It runs on your own PC at `http://127.0.0.1:8870/` and refreshes itself every few seconds. Nothing outside this PC can
+open it.
+
+## What you can see
+
+### Bots
+
+Who is online, by nation, region and area, on a map of Vana'diel. San d'Oria, Bastok, Windurst and Jeuno each tint
+their lands and regions, with each city drawn as its nation's crest, and your region has a gold ring. Pick an area to
+open its own game map beside the list, with every bot (and you) where it really stands, coloured by what it is doing;
+click a dot to open that bot. Each bot shows its level, jobs, HP, gil and what
+it is doing: hunting, in a bot party, on a quest, crafting, fishing, at the auction house, or in your party. A news
+feed follows their lives: levels, ranks, linkshells and deaths. While nobody plays, the tab shows the database
+instead: every bot's level, jobs and last area.
+
+### NMs
+
+![NMs tab: the world map by nation, Yhoator Jungle's area map with its NMs, one NM's details and the live NM log](docs/screenshots/nms.png)
+
+Every notorious monster on Vana'diel's map and on each area's own map, filtered by expansion and by how it spawns.
+For each NM: its level, family, drops and steal, how it spawns, and live from the game whether it is up, its HP, its
+respawn timer and its lottery cooldown. The NM log lists spawns, kills (and who killed them), drops, despawns and
+placeholder rolls, and says why an NM left or how it came. Your checklist of beaten NMs and drops marks itself when
+you, your squad or your pet kill an NM, and each NM's card keeps its whole kill and drop history.
+
+- **The game's own maps.** The area maps are the pictures your game client shows. With an XIPivot map pack such as
+  Remapster's 2048 x 2048 maps, they are the pack's maps, the same as the game's map screen.
+- **Zoom and drag.** The area map zooms with the mouse wheel (up to 8x) or the - / + buttons and moves by dragging;
+  NM marks and names keep their size.
+- **Where you are.** While you are logged in, the maps show your region, your area's card and a "You" mark at your
+  spot on the area's map, on the right floor (worked out from your height in many-floored areas).
+
+### Server
+
+![Server tab: the five server programs with Start, Stop and Restart, and the map server's CPU against bots online](docs/screenshots/server.png)
+
+The five server programs and the database, each with Start / Stop / Restart, and buttons for the whole server. When
+the launcher window holds the server (it runs it with administrator rights), the buttons ask the launcher to do it.
+The map server's CPU and memory over time against the number of bots online, with an estimate of how many bots your
+PC can run.
+
+### English and Japanese names
+
+The **EN / JA** button in the top bar chooses which language game names come first in: items, areas, regions and
+the expansion logos are shown in both (the maps' region labels in the chosen language), for players who read English but play the Japanese client, or the other way round.
+The page's own words stay English. NM names stay English: the client keeps monster names in its own language only.
+
+### Local AI
+
+![Local AI tab: Ollama running with its loaded model, graphics card memory, and every AI answer over time](docs/screenshots/ai.png)
+
+Ollama, its models and their memory use on your graphics card, every AI answer while you played (who asked, how long
+it took, reading and writing speed), and your squad's party chat. **Start Ollama** and **Stop Ollama** buttons, a
+**Load** picker to load any installed model ahead of play, and **Unload** to free a model's graphics memory.
+
+### Commands
+
+Every `!` command of the server by GM level, where it comes from (LSB, Phoenix, XIFO) and how to use it. Pick one of
+your characters to see what it can use.
+
+## A plain XIFO server and the add-on
+
+The monitor works with a plain XI: Forever Offline server. Its live data comes from its own
+[server add-on](server-addon/README.md), which the monitor installs into the game server when it starts:
+
+| | Plain XIFO | Plain XIFO + add-on |
+|---|:-:|:-:|
+| Bots from the database (online, levels, jobs, gil, last area), news | yes | yes |
+| NM list, maps, drops, saved NM timers, your checklist | yes | yes |
+| Commands, server programs and performance, local AI | yes | yes |
+| Live NM state (up, HP, place, respawn, cooldown) and the NM log, where you are on the NM maps | no | yes |
+| Live bots: positions on the map, HP/MP, level, party, what each is doing | no | yes |
+
+When a feed is missing, the tab that needs it says why. `python tools/install_server_addon.py <server> --status`
+lists what a server writes.
+
+## Run it
+
+**Prerequisite:** XI: Forever Offline installed, server and client.
+
+**From the desktop:** make the icon once, then double-click it:
+
+```sh
+python tools/make_desktop_shortcut.py          # a "World monitor" icon on your desktop (--remove takes it away)
+```
+
+The icon opens the page if the monitor is already running. Otherwise it starts the monitor in the background (no
+console window) and opens the page when it answers. The monitor keeps running after you close the page. Its log is
+the kit's `logs/world_monitor.log`, and a problem shows in a message box.
+
+**From the launcher:** if your launcher has an **Open World monitor** button (World page), it starts the monitor from
+a `world-monitor/` folder inside the kit, or from the folder named by `world_monitor_dir` in the kit's `config.json`.
+
+**By hand:**
+
+```sh
+python world_monitor.py                       # opens the page in your browser
+python world_monitor.py --no-browser --port 8870 --kit C:\FFXISOLO
+```
+
+### Where it finds things
+
+Run the monitor on the PC where the game server runs: it reads the server's folder, its logs and its database there.
+
+**The kit** (the folder with XI: Forever Offline's launcher and its `config.json`). The monitor keeps its log, caches
+and your NM checklist and kill history (`nm_checklist.json`, `nm_history.json`) there, and finds it by itself in
+this order:
+
+1. `--kit`
+2. `XIFO_KIT`
+3. the folder above this one
+4. a kit folder beside this one
+5. `C:\FFXISOLO`
+
+**The game server**: `server_dir` in the kit's `config.json`, the folder the launcher starts the server from (the
+launcher's setup writes it). It works the same for the ready-built server download and a server you build yourself,
+wherever it is. The database is `db_port` there, and the map pictures come from your game client (`ffxi_client_dir`).
+
+**The server add-on**: at every start the monitor installs or updates its [server add-on](server-addon/README.md) in
+that server folder (`--no-addon` skips it). It is plain Lua, so nothing needs building: restart the map server once
+afterwards so it loads. If `server_dir` is not a game server folder, the page says so.
+
+## Updates
+
+The page tells you when a newer World monitor is out: a green notice at the top with what's new, **Update now** and
+**Later**. The monitor asks GitHub at most once a day. **Update now** downloads the new version, keeps the files it
+replaces in the kit's `logs/world_monitor_updates/`, restarts the monitor and reloads the page. Your NM checklist,
+kill history, logs and settings are not touched. A git checkout is only told: update it with `git pull`.
+
+When the server add-on is new or has changed, restart the map server once so it loads it (the map server reads its Lua
+only when it starts). The page says so until you do.
+
+## Project layout
+
+| Path | What |
+|---|---|
+| `world_monitor.py` | the web server and the World tab's data |
+| `world_monitor_*.py` | one module per part: `nms`, `maps`, `items`, `commands`, `perf`, `ai`, `ollama`, `control`, `features` (which live feeds a server writes), `addon` (installs the server add-on), `update` (newer versions from GitHub), `paths` (where the kit is) |
+| `world_monitor/` | the page: plain HTML, CSS and JavaScript modules, no build step |
+| `server-addon/` | the Lua the monitor installs into the game server: `world_status.lua`, `party_feed.lua`, `nm_status.lua`, `nm_events.lua` |
+| `start_world_monitor.pyw` | what the desktop icon runs: open the page, starting the monitor first when it is not running |
+| `tools/` | data makers (`make_nm_data.py`, `make_map_table.py`, `make_regions.py`), the add-on installer, the icon and desktop shortcut (`make_icon.py` from `art/icon-source.png`, `make_desktop_shortcut.py`), `make_release.py` (publishes a version), the test runner |
+| `tests/` | one script per part |
+| `docs/screenshots/` | the pictures in this README |
+
+## Tests
+
+```sh
+python tools/run_tests.py [<game server folder>]
+python tests/test_world_monitor_nms.py        # one file
+```
+
+The tests need no running server. Some also check a real game server folder when it is given (or `XIFO_SERVER`), and a
+few use Node to test the page's DOM-free modules.
+They pass with the kit as it is. Checks of launcher parts a kit may not have (the launcher's World monitor button,
+a world's stop request) run only when the kit has them, and print a "skipped" line otherwise.
+
+## License
+
+GNU GPL v3 (see `LICENSE`). Final Fantasy XI and its pictures belong to Square Enix. The monitor reads the map
+pictures from your own game client and ships none of them. The screenshots above show those pictures as the page
+draws them.

@@ -213,6 +213,7 @@
 # (2026-12-03) squad mates beside you stop holding you up (Kiko)
 !/addons-src/squadpass/
 !/addons-src/craftzilla/
+!/addons-src/worldmonitor/
 
 # ---- server modules (copies kept with the kit) ----
 !/squad-behavior/
@@ -306,6 +307,10 @@ drawdistance.json
 !/launcher_vanasync.py
 /vanasync/**/__pycache__/
 /vanasync/.pytest_cache/
+# (2026-12-04) kenny-wong's World monitor (GPL v3), carried in the kit; launcher_world_monitor.py runs it
+!/world-monitor/
+/world-monitor/**/__pycache__/
+!/launcher_world_monitor.py
 
 # (2026-11-29) a copy of a Square Enix game file, used only to make the Forever crab texture
 /art-src/forever-crab/*.DAT.original

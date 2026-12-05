@@ -1,0 +1,1303 @@
+"""World monitor: the NMs tab. Every notorious monster of the server, where it spawns, its level and how it spawns,
+with its state now when the server runs.
+
+Where the data comes from:
+  * world_monitor/nm_data.json (made by tools/make_nm_data.py from the server's zone data and scripts):
+    each NM's kind (how it spawns), level, family, jobs, mob ids, spawn areas, retail times and placeholders.
+  * <server>/settings/main.lua (the launcher's RULES), else settings/default/main.lua: Timed NM wait, lottery chance
+    and cooldown, Land Kings on a timer, NM timers between sessions, which expansions are on.
+  * <server>/log/nm_status.json, written every 10 s by the server (modules/custom/late/nm_status.lua) while this tab
+    asks for it: which NMs are up (HP, position, level), the respawn time of the others and lottery cooldowns.
+    The tab asks by writing the time into <server>/log/nm_status.want.
+  * <server>/log/nm_events.jsonl, appended by the server (modules/custom/late/nm_events.lua) whether or not the tab is
+    open: one line per NM spawn, death (and who killed it), despawn and placeholder roll. Only its end is read.
+  * the database's server variables kept by modules/custom/late/nm_timers.lua: "[NMT]<id>" (> 0 when it is due,
+    -1 waiting its turn, -2 up), "[NML]<id>" and "[NMC]<id>" (lottery cooldown ends), "[NMT]beat" (last save). They
+    say when an NM comes while the server is off.
+
+The NM checklist (2026-12-03) is the player's own: which NMs they have beaten, how many times, and which of each
+NM's drops they got. It is kept in <kit>/nm_checklist.json (not tracked by git, so a kit update never replaces it),
+keyed "<zone>:<name>" so it survives a new nm_data.json. The game and its database are never changed.
+"""
+import datetime
+import hashlib
+import json
+import os
+import re
+import threading
+import time
+
+import world_monitor_paths as paths
+
+HERE = paths.HERE
+DATA_FILE = os.path.join(HERE, "world_monitor", "nm_data.json")
+CHECKLIST_NAME = "nm_checklist.json"   # in the kit folder: your own marks, kept when the monitor is updated
+# (2026-12-05) every NM kill and drop the NM log has seen, kept for good (the log itself is cut at 1 MB): in the kit
+# folder, beside the checklist
+HISTORY_NAME = "nm_history.json"
+HISTORY_SHOWN = 200   # the newest kills / drops an NM's card is sent
+KILLS_MOST = 99999
+LIVE_STALE_S = 30           # the server writes every 10 s while asked
+
+# the kinds, in the order the page lists them, and which are out in the open world
+KINDS = ["king", "timed", "condition", "lottery", "forcepop", "linked", "quest", "system", "other", "voidwalker",
+         "battlefield", "instance", "unused"]
+OPEN_WORLD = {"king", "timed", "condition", "lottery", "forcepop", "linked", "quest", "system", "other"}
+# The releases, in order: (id, English name, Japanese name, RULES switch, release in Japan as precise as could be
+# checked). An NM came with its area's expansion unless the zone data tags its monster with later content
+# ("content: wotg" on a template in an original area, say), which then counts.
+EXPANSIONS = [
+    ("orig", "Original", "ファイナルファンタジーXI", None, "16 May 2002"),
+    ("rotz", "Rise of the Zilart", "ジラートの幻影", "ENABLE_ROTZ", "17 Apr 2003"),
+    ("cop", "Chains of Promathia", "プロマシアの呪縛", "ENABLE_COP", "Sep 2004"),
+    ("toau", "Treasures of Aht Urhgan", "アトルガンの秘宝", "ENABLE_TOAU", "20 Apr 2006"),
+    ("wotg", "Wings of the Goddess", "アルタナの神兵", "ENABLE_WOTG", "22 Nov 2007"),
+    ("acp", "A Crystalline Prophecy", "石の見る夢", "ENABLE_ACP", "Apr 2009"),
+    ("amk", "A Moogle Kupo d'Etat", "戦慄！モグ祭りの夜", "ENABLE_AMK", "2009"),
+    ("asa", "A Shantotto Ascension", "シャントット帝国の陰謀", "ENABLE_ASA", "2009"),
+    ("abyssea", "Abyssea", "禁断の地アビセア", "ENABLE_ABYSSEA", "2010"),
+    ("soa", "Seekers of Adoulin+", "アドゥリンの魔境", "ENABLE_SOA", "2013"),
+    ("rov", "Rhapsodies of Vana'diel", "ヴァナ・ディールの星唄", "ENABLE_ROV", "May 2015"),
+    ("tvr", "The Voracious Resurgence", "蝕世のエンブリオ", "ENABLE_TVR", "2020"),
+]
+# NMs and areas that a version update added after their expansion came out (2026-12-03), each checked in BG-Wiki's
+# "The History of Final Fantasy XI" page for that year: (date, what the update added, that page). The Added line shows
+# these over the expansion's date: an NM's own entry first, else its area's (not for an NM tagged with later content,
+# which keeps that content's date). The NM still counts under its expansion for the filters, because that is what a
+# player needs to own. Vrtra, say, is in an Original area, so the area's date said 2002 although the wyrm came in 2004.
+# The three kings (Nidhogg, King Behemoth, Aspidochelone) come from the Japanese "FFXI shi" history instead: BG-Wiki
+# claims both Jul and Dec 2003, the Japanese page puts them in Dec 2003 with the Abjurations, and all three drop
+# Abjurations, which came then. Fafnir and Adamantoise keep Zilart's date: their areas are reached through Zilart
+# areas, and the Japanese page has "many HNMs in the new areas" in Zilart's pre-patch (15 Apr 2003).
+# Not dated here because nothing clear was found: Taisaijin ("later on in 2005"), Serket in Ghoyu's Reverie.
+# A row is (key, date, what it added) and, when it was not checked in BG-Wiki's page for that year, its source.
+_HISTORY = "https://www.bg-wiki.com/ffxi/The_History_of_Final_Fantasy_XI/%s"
+UPDATES = {row[0]: (row[1], row[2], row[3] if len(row) > 3 else _HISTORY % row[1][-4:]) for row in [
+    ("hnm", "12 Sep 2002", "high-level NMs such as Behemoth"),
+    ("serket", "19 Dec 2002", "Serket"),
+    ("lv75", "16 Dec 2003", "the four gods of the sky and Kirin"),
+    ("kings", "16 Dec 2003", "the upper HNMs Nidhogg, King Behemoth and Aspidochelone", "https://wikiwiki.jp/online/Past3"),
+    ("dynamis", "26 Feb 2004", "Dynamis in San d'Oria, Bastok, Windurst and Jeuno"),
+    ("dynamis2", "22 Apr 2004", "Dynamis - Beaucedine and Dynamis - Xarcabard"),
+    ("wyrms", "7 Oct 2004", "the three wyrms Jormungand, Tiamat and Vrtra"),
+    ("altaieu", "24 Feb 2005", "Al'Taieu"),
+    ("lumoria", "21 Apr 2005", "the Grand Palace of Hu'Xzoi and the Aegis relic quest"),
+    ("limbus", "11 Oct 2005", "Limbus: Temenos and Apollyon"),
+    ("dreamland", "13 Dec 2005", "Dreamland Dynamis and the battle The Wyrmking Descends"),
+    ("tavnazia", "20 Feb 2006", "Dynamis - Tavnazia"),
+    ("alzadaal", "25 Jul 2006", "the Ruins of Alzadaal and new Besieged leaders"),
+    ("salvage", "19 Dec 2006", "Salvage"),
+    ("nyzul", "8 Mar 2007", "Nyzul Isle Investigation"),
+    ("einherjar", "6 Jun 2007", "Einherjar"),
+    ("znm", "10 Jun 2008", "Zeni NMs and Dark Ixion"),
+    ("northlands", "21 Jul 2009", "the amphiptere family"),
+]}
+AREA_ADDED = {
+    185: "dynamis", 186: "dynamis", 187: "dynamis", 188: "dynamis",
+    134: "dynamis2", 135: "dynamis2",
+    33: "altaieu", 34: "lumoria", 37: "limbus", 38: "limbus",
+    39: "dreamland", 40: "dreamland", 41: "dreamland", 42: "tavnazia",
+    73: "salvage", 74: "salvage", 75: "salvage", 76: "salvage", 77: "nyzul", 78: "einherjar",
+}
+NM_ADDED = {key: update for update, keys in [
+    ("hnm", ["127:Behemoth"]),
+    ("serket", ["200:Serket"]),
+    ("kings", ["127:King Behemoth", "128:Aspidochelone", "154:Nidhogg"]),
+    ("lv75", ["130:Byakko", "130:Genbu", "130:Seiryu", "130:Suzaku", "178:Kirin"]),
+    ("wyrms", ["5:Jormungand", "7:Tiamat", "190:Vrtra", "190:Pey", "190:Iruci", "190:Airi"]),
+    ("lumoria", ["24:Amaltheia"]),
+    ("dreamland", ["29:Jormungand bv2", "29:Ouryu bv2", "29:Tiamat bv2", "29:Vrtra bv2", "29:Iruci", "29:Airi"]),
+    ("alzadaal", ["62:Gurfurlur the Menacing", "54:Medusa"]),
+    ("znm", ["51:Vulpangue", "65:Chamrosh", "72:Cheese Hoarder Gigiroon", "51:Iriz Ima", "52:Lividroot Amooshah",
+             "65:Iriri Samariri", "72:Armed Gears", "51:Gotoh Zha the Redolent", "52:Dea", "51:Tinnin",
+             "61:Brass Borer", "61:Claret", "72:Ob", "61:Anantaboga", "62:Reacton", "62:Dextrose", "68:Nosferatu",
+             "61:Khromasoul Bhurborlor", "62:Achamoth", "61:Sarameya", "54:Velionis", "54:Lil Apkallu", "68:Chigre",
+             "72:Wulgaru", "54:Zareehkl the Jubilant", "79:Verdelet", "79:Mahjlaef the Paintorn",
+             "79:Experimental Lamia", "54:Nuhn", "79:Tyger", "68:Pandemonium Warden",
+             "81:Dark Ixion", "82:Dark Ixion", "84:Dark Ixion", "89:Dark Ixion", "91:Dark Ixion", "95:Dark Ixion",
+             "96:Dark Ixion"]),
+    ("northlands", ["136:Amphiptere"]),
+] for key in keys}
+
+
+def added_by_update(nm, key, own_content):
+    """The version update that added an NM after its expansion came out, as {date, update, source}, or None: its own
+    entry, else its area's when it has no content tag of its own."""
+    update = NM_ADDED.get(key) or (None if own_content else AREA_ADDED.get(nm["zone"]))
+    if not update:
+        return None
+    date, what, source = UPDATES[update]
+    return {"date": date, "update": what, "source": source}
+
+
+# The filters group NMs by when they came out (the user's choice, 2026-12-03): an NM a version update added counts
+# under the newest full expansion out by then (Vrtra, 7 Oct 2004: Chains of Promathia). The 2009 add-on scenarios are
+# left out, as only their years are known.
+ERAS = ["orig", "rotz", "cop", "toau", "wotg", "abyssea", "soa", "rov", "tvr"]
+MONTHS = {m: i + 1 for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
+                                           "Dec"])}
+
+
+def day_of(text):
+    """'16 May 2002', 'Sep 2004' or '2010' as (year, month, day), a missing month or day counting as the first."""
+    parts = text.split()
+    day = int(parts[0]) if len(parts) == 3 else 1
+    month = MONTHS[parts[-2]] if len(parts) >= 2 else 1
+    return int(parts[-1]), month, day
+
+
+def era_of(date, need):
+    """The expansion an NM added on this date counts under: the newest full expansion out by then, never older than
+    the one it needs."""
+    released = {key: day_of(when) for key, _, _, _, when in EXPANSIONS}
+    era = max((k for k in ERAS if released[k] <= day_of(date)), key=ERAS.index, default="orig")
+    order = [key for key, _, _, _, _ in EXPANSIONS]
+    return era if order.index(era) >= order.index(need) else need
+
+
+EXPANSION_ID = {en: key for key, en, _, _, _ in EXPANSIONS}
+EXPANSION_SETTING = {en: setting for _, en, _, setting, _ in EXPANSIONS if setting}
+CONTENT_TAGS = {key for key, _, _, _, _ in EXPANSIONS}
+SETTINGS = {"NM_TIMED_RESPAWN": 1.0, "NM_LOTTERY_CHANCE": 1.0, "NM_LOTTERY_COOLDOWN": 1.0, "LAND_KINGS_TIMED": 0,
+            "NM_TIMER_MODE": 1, "ENABLE_ROTZ": 1, "ENABLE_COP": 1, "ENABLE_TOAU": 1, "ENABLE_WOTG": 1, "ENABLE_ABYSSEA": 1, "ENABLE_SOA": 1, "ENABLE_VOIDWALKER": 1, "ENABLE_ACP": 1, "ENABLE_AMK": 1, "ENABLE_ASA": 1,
+            "ENABLE_ROV": 1, "ENABLE_TVR": 1, "ENABLE_VOIDWATCH": 1, "ENABLE_FIELD_MANUALS": 1, "ENABLE_GROUNDS_TOMES": 1,
+            "RESTRICT_CONTENT": 0}
+
+
+# ---------------------------------------------------------------- settings and data (tested)
+def parse_settings(texts):
+    """The NM settings from settings files' text, the first file that sets a value wins (local, then default)."""
+    out = dict(SETTINGS)
+    for key in SETTINGS:
+        for text in texts:
+            m = re.search(r"^\s*%s\s*=\s*(-?[0-9.]+)" % key, text, re.M)
+            if m:
+                out[key] = float(m.group(1))
+                break
+    return out
+
+
+def stat_multiplier(server):
+    """map.NM_STAT_MULTIPLIER (settings/map.lua, else the default): the map server multiplies an NM's base stats by it,
+    kept to 0.1..2 (anything else counts as 1), as mobutils.cpp does."""
+    for name in (os.path.join("settings", "map.lua"), os.path.join("settings", "default", "map.lua")):
+        try:
+            with open(os.path.join(server, name), "r", encoding="utf-8", errors="replace") as f:
+                m = re.search(r"^\s*NM_STAT_MULTIPLIER\s*=\s*(-?[0-9.]+)", f.read(), re.M)
+        except OSError:
+            continue
+        if m:
+            value = float(m.group(1))
+            return value if 0.1 <= value <= 2.0 else 1.0
+    return 1.0
+
+
+def drop_multiplier(server):
+    """map.DROP_RATE_MULTIPLIER (settings/map.lua, else the default; RULES "Monster item drops"): the map server
+    multiplies every drop roll's chance by it (mob_entity.cpp DropItems). A hardcore character can carry its own."""
+    for name in (os.path.join("settings", "map.lua"), os.path.join("settings", "default", "map.lua")):
+        try:
+            with open(os.path.join(server, name), "r", encoding="utf-8", errors="replace") as f:
+                m = re.search(r"^\s*DROP_RATE_MULTIPLIER\s*=\s*(-?[0-9.]+)", f.read(), re.M)
+        except OSError:
+            continue
+        if m:
+            return max(0.0, float(m.group(1)))
+    return 1.0
+
+
+# Treasure Hunter: a drop's chance (in 1/10000) is replaced by its bracket's chance at the TH level
+# (scripts/combat/basic/treasure_hunter.lua, from https://forum.square-enix.com/ffxi/threads/56550)
+TH_TABLE = [
+    [2400, 1500, 1000, 500, 100, 50, 10],
+    [4800, 3000, 1200, 600, 150, 75, 20],
+    [5600, 4000, 1500, 700, 200, 100, 30],
+    [6000, 4250, 1650, 750, 225, 120, 35],
+    [6400, 4500, 1800, 800, 250, 140, 40],
+    [6666, 4750, 1900, 850, 300, 160, 45],
+    [6800, 5000, 2000, 900, 350, 180, 50],
+    [6900, 5250, 2100, 950, 400, 200, 60],
+    [7050, 5500, 2250, 1050, 475, 230, 70],
+    [7200, 5750, 2400, 1150, 550, 260, 80],
+    [7350, 6000, 2650, 1250, 650, 300, 90],
+    [7400, 6250, 2800, 1350, 750, 350, 100],
+    [7600, 6500, 2950, 1550, 825, 400, 115],
+    [7800, 6750, 3100, 1750, 900, 450, 130],
+    [8000, 7000, 3250, 2000, 1000, 500, 150],
+]
+TH_BRACKETS = [2400, 1500, 1000, 500, 100, 50, 0]
+
+
+def drop_chance(rate, multiplier=1.0, th=0):
+    """The chance in % a kill drops an item (or a group) of zone data rate `rate` (per mille: common = 150), as the
+    map server rolls it: Treasure Hunter's bracket chance, times map.DROP_RATE_MULTIPLIER, at most 100."""
+    base = max(0, min(10000, int(rate * 10)))
+    if base in (0, 10000):
+        return 100.0 if base else 0.0
+    bracket = next(k for k, lo in enumerate(TH_BRACKETS) if base >= lo)
+    return round(min(100.0, TH_TABLE[max(0, min(14, th))][bracket] * multiplier / 100.0), 2)
+
+
+def read_settings(server):
+    texts = []
+    for name in (os.path.join("settings", "main.lua"), os.path.join("settings", "default", "main.lua")):
+        try:
+            with open(os.path.join(server, name), "r", encoding="utf-8", errors="replace") as f:
+                texts.append(f.read())
+        except OSError:
+            pass
+    return parse_settings(texts)
+
+
+def nm_settings(settings):
+    """The RULES behind the NM times, sent with the list and with each live answer: (1.17.0) the page asks for the
+    list again when they differ, so a page left open never shows the old times after a server restart."""
+    return {k: settings[k] for k in ("NM_TIMED_RESPAWN", "NM_LOTTERY_CHANCE", "NM_LOTTERY_COOLDOWN", "LAND_KINGS_TIMED",
+                                     "NM_TIMER_MODE")}
+
+
+def zone_on(zone, settings):
+    """True when the area is part of this server: it is open and its expansion is switched on."""
+    key = EXPANSION_SETTING.get(zone.get("exp"))
+    return bool(zone.get("open")) and (key is None or settings.get(key, 1) != 0)
+
+
+def content_on(tag, settings):
+    """A monster tagged with content (rotz, wotg...) is loaded unless RESTRICT_CONTENT is on and its ENABLE_ switch is
+    off (luautils::IsContentEnabled)."""
+    if not tag:
+        return True
+    return not (settings.get("RESTRICT_CONTENT", 0) and not settings.get("ENABLE_%s" % tag.upper(), 1))
+
+
+def load_data(path=DATA_FILE):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {"zones": {}, "nms": []}
+
+
+# ---------------------------------------------------------------- how an NM spawns, in words (tested)
+def dur(s):
+    s = int(round(s))
+    if s <= 0:
+        return "0"
+    if s < 60:
+        return "%d s" % s
+    if s < 3600:
+        return "%d min" % round(s / 60)
+    h, m = divmod(round(s / 60), 60)
+    if s >= 172800:
+        return "%g d" % round(s / 86400, 1)
+    if s >= 86400 and m == 0 and h % 24 == 0:
+        return "%d d" % (h // 24)
+    return "%d h" % h if m == 0 else "%d h %d min" % (h, m)
+
+
+def span(r):
+    if not r:
+        return None
+    lo, hi = dur(r[0]), dur(r[1])
+    return lo if lo == hi else "%s to %s" % (lo, hi)
+
+
+def scaled_timer(r, settings):
+    """Timed NM wait: setRespawnTime multiplies an NM's wait by NM_TIMED_RESPAWN, never under a minute."""
+    rate = settings["NM_TIMED_RESPAWN"]
+    if not r or rate <= 0 or rate == 1:
+        return r
+    return [max(60, r[0] * rate), max(60, r[1] * rate)]
+
+
+def lottery_chance(c, settings):
+    rate = settings["NM_LOTTERY_CHANCE"]
+    if rate < 0:
+        return 100
+    return min(100, max(1, c * rate))
+
+
+# the area script functions that can spawn a linked NM, in words (make_nm_data.py time.zoneFns)
+ZONE_FN_WORDS = {"onGameHour": "checked every game hour", "onZoneWeatherChange": "when the weather changes",
+                 "onInitialize": "when the area starts", "onZoneIn": "when a player enters the area",
+                 "onZoneTick": "checked every few seconds", "onTriggerAreaEnter": "when a player walks into a spot",
+                 "onGameDay": "at the start of each game day", "onConquestUpdate": "at a conquest update"}
+
+
+def describe(nm, settings):
+    """{"retail": how it spawns on retail, "yours": with your RULES, "notes": [...], "kept": True when its timer or
+    cooldown survives a server restart (nm_timers.lua), "ph": a lottery NM's placeholders [{"name", "lvl"}]}"""
+    k, t = nm["kind"], nm.get("time") or {}
+    cd_rate = settings["NM_LOTTERY_COOLDOWN"]
+    retail = yours = ""
+    ph = []
+    notes, kept = [], False
+    if k == "king":
+        retail = "every 21 to 24 h, in 30-minute windows"
+        timed = bool(settings["LAND_KINGS_TIMED"])
+        yours = "every 21 to 24 h" if timed else "called at its ??? with the item (Land Kings on a timer is off)"
+        kept = timed
+    elif k == "lottery":
+        parts_r, parts_y, phs = [], [], []
+        for sl in t.get("slots", []):
+            cd = sl.get("cooldown") or 0
+            parts_r.append("%d%% a kill, cooldown %s" % (sl["chance"], dur(cd) if cd else "none"))
+            cd_left = cd * cd_rate if cd_rate >= 0 else cd
+            cd_yours = dur(cd_left) if cd_left else "none"
+            chance = lottery_chance(sl["chance"], settings)
+            parts_y.append("%g%% a kill, cooldown %s" % (chance, cd_yours))
+            phs += [p.replace("_", " ") for p in sl.get("ph", [])]
+            # (2026-12-05) when the roll comes (spawn_slot.cpp): only a kill in the slot opens it, and the slot
+            # rolls when it respawns, after the killed monster's own respawn wait
+            if sl.get("wait"):
+                notes.append("each kill of its placeholder makes the spot roll %s later, when it respawns"
+                             % span(sl["wait"]))
+            again = sl.get("respawn")
+            if again:
+                if chance >= 100 and cd_left <= again:
+                    notes.append("after its own kill it is back %s later: it wins every roll and its cooldown is over"
+                                 " by then" % dur(again))
+                elif cd_left > again:
+                    notes.append("after its own kill a placeholder comes back %s later; it can win again once its"
+                                 " cooldown is over" % dur(again))
+                else:
+                    notes.append("after its own kill the spot rolls again %s later" % dur(again))
+        for c in t.get("calls", []):
+            ch, cd = c.get("chance"), c.get("cooldown")
+            parts_r.append("%s a kill, cooldown %s" % ("%g%%" % ch[0] if ch else "?%", span(cd) if cd else "?"))
+            cd_yours = span([cd[0] * cd_rate, cd[1] * cd_rate]) if cd and cd_rate >= 0 else (span(cd) if cd else "?")
+            parts_y.append("%s a kill, cooldown %s" % ("%g%%" % lottery_chance(ch[0], settings) if ch else "?%", cd_yours))
+            phs.append(c["ph"].replace("_", " "))
+            if c.get("night"):
+                notes.append("night only")
+            if c.get("day"):
+                notes.append("day only")
+        retail = "; ".join(dict.fromkeys(parts_r)) or "chance set in its script"
+        yours = "; ".join(dict.fromkeys(parts_y)) or retail
+        # (2026-12-05) the placeholders are their own field (the card's Placeholder line, the list's column)
+        lvls = nm.get("ph_lvl") or {}
+        ph = [{"name": p, "lvl": lvls.get(p.replace(" ", "_"))} for p in sorted(set(phs)) if p != nm["name"]]
+        kept = True
+    elif k in ("timed", "condition"):
+        if t.get("serverVar"):
+            retail = yours = "back %s after its death" % span(t["timer"])
+            notes.append("timer kept in a server variable")
+            kept = True
+        elif isinstance(t.get("timer"), list):
+            retail, yours = span(t["timer"]), span(scaled_timer(t["timer"], settings))
+            kept = True
+        elif t.get("timer") == "script":
+            retail = yours = "set by its script"
+            kept = True
+        elif t.get("data"):
+            retail = yours = "%s (zone data)" % dur(t["data"])
+            kept = t["data"] >= 300
+        else:
+            retail = yours = "respawns like a normal monster"
+        if isinstance(t.get("first"), list):
+            notes.append("first spawn after a fresh start: %s" % span(scaled_timer(t["first"], settings)))
+    elif k == "forcepop":
+        pops = t.get("pops") or []
+        if pops:
+            p = pops[0]
+            what = [i.replace("_", " ").lower() for i in p.get("items", [])]
+            what += ["%s (key item)" % i.replace("_", " ").lower() for i in p.get("kis", [])]
+            retail = "at %s%s" % (p["npc"].replace("_", " "), (": %s" % ", ".join(what[:3])) if what else "")
+        else:
+            retail = "from an NPC or ??? in the area"
+        yours = retail
+        if t.get("popVar"):
+            notes.append("can be called again %s after its death" % span(t["popVar"]))
+    elif k == "voidwalker":
+        retail = "sensed with an Abyssite (Assai Nybaem, Ru'Lude Gardens): /heal in the area, then follow it"
+        yours = retail if settings.get("ENABLE_VOIDWALKER", 1) != 0 else "never spawns: Voidwalker is off (ENABLE_VOIDWALKER)"
+    elif k == "system":
+        retail = yours = t.get("system", "")
+    elif k == "linked":
+        by = t.get("by") or []
+        # (2026-12-03) what in the area's script calls it, when nm_how.json has no words for it
+        when = [ZONE_FN_WORDS[f] for f in dict.fromkeys(t.get("zoneFns") or []) if f in ZONE_FN_WORDS]
+        if by:
+            retail = "spawned by %s" % ", ".join(by)
+        elif when:
+            retail = "spawned by its area's script, %s" % " or ".join(when)
+        elif t.get("zoneScript"):
+            retail = "spawned by its area's script"
+        else:
+            retail = "spawned by another script (a quest, mission, ??? or monster)"
+        yours = retail
+    else:
+        retail = yours = {"battlefield": "inside a battlefield", "instance": "inside instanced content",
+                          "quest": "during a quest or mission", "other": "scripted: what calls it was not traced",
+                          "unused": "never spawns"}.get(k, "")
+    # (2026-12-03) how it really comes out, read from its scripts by hand (tools/nm_how.json); a
+    # {wait:lo-hi} in it is a setRespawnTime wait, which Timed NM wait scales
+    if nm.get("how"):
+        def waits(scale):
+            return re.sub(r"\{wait:(\d+)-(\d+)\}", lambda m: span(scale([int(m.group(1)), int(m.group(2))])), nm["how"])
+
+        retail, yours = waits(lambda r: r), waits(lambda r: scaled_timer(r, settings))
+    if nm.get("note"):
+        notes.append(nm["note"])
+    notes += nm.get("cond") or []
+    if len(nm.get("ids") or []) > 1:
+        notes.append("%d spawn points" % len(nm["ids"]))
+    return {"retail": retail, "yours": yours, "notes": notes, "kept": kept, "ph": ph}
+
+
+# ---------------------------------------------------------------- the state now (tested)
+def parse_live(text, now):
+    """log/nm_status.json -> {"ok", "time", "age", "stale", "by_id": {id: [up, hpp, x, z, respawn, cooldown, lvl]}}"""
+    try:
+        d = json.loads(text)
+    except ValueError as e:
+        return {"ok": False, "reason": "the live NM file could not be read: %s" % e}
+    by_id = {}
+    for r in d.get("nms") or []:
+        if isinstance(r, list) and len(r) >= 8:
+            by_id[int(r[0])] = (list(r[1:9]) + [0])[:8]   # (max HP: from nm_status.lua 2026-12-03 on)
+    age = max(0, int(now - (d.get("time") or 0)))
+    return {"ok": True, "time": d.get("time"), "every": d.get("every") or 10, "age": age, "stale": age > LIVE_STALE_S,
+            "by_id": by_id}
+
+
+# ---------------------------------------------------------------- the NM log (tested)
+# <server>/log/nm_events.jsonl, appended by the server (modules/custom/late/nm_events.lua, 2026-12-03): one JSON object
+# a line for each NM spawn, death (with who killed it), despawn (why: "dawn" for a night-only NM sent away by day) and
+# placeholder roll. Only the end is read.
+EVENTS_TAIL_BYTES = 256 * 1024
+EVENT_KINDS = ("spawn", "death", "despawn", "ph", "drop")
+
+
+def parse_events(text, since=0, limit=200):
+    """Lines of nm_events.jsonl -> the newest events after `since` (at most `limit`, oldest first). A torn or broken
+    line is skipped."""
+    out = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(ev, dict) and ev.get("e") in EVENT_KINDS and isinstance(ev.get("t"), (int, float)) \
+                and ev["t"] > since:
+            out.append(ev)
+    return out[-limit:]
+
+
+def read_events(server, since=0, limit=200):
+    """The end of the server's NM log -> (events, None) or ([], why there is none)."""
+    path = os.path.join(server, "log", "nm_events.jsonl")
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - EVENTS_TAIL_BYTES))
+            text = f.read().decode("utf-8", errors="replace")
+    except OSError:
+        return [], "no NM log yet: it starts when the map server runs with nm_events.lua (restart the server once)"
+    if size > EVENTS_TAIL_BYTES:
+        text = text.split("\n", 1)[-1]   # (the first line may be cut in half)
+    return parse_events(text, since, limit), None
+
+
+def read_all_events(server):
+    """Every event of the NM log, the older file (nm_events.jsonl.1) first, and the files' (size, time) signature."""
+    texts, sig = [], []
+    for name in ("nm_events.jsonl.1", "nm_events.jsonl"):
+        path = os.path.join(server, "log", name)
+        try:
+            st = os.stat(path)
+            with open(path, "rb") as f:
+                texts.append(f.read().decode("utf-8", errors="replace"))
+            sig.append((st.st_size, st.st_mtime_ns))
+        except OSError:
+            sig.append(None)
+    return parse_events("\n".join(texts), 0, 10 ** 9), tuple(sig)
+
+
+def events_signature(server):
+    """The NM log files' (size, time): the history is read again only when they change."""
+    sig = []
+    for name in ("nm_events.jsonl.1", "nm_events.jsonl"):
+        try:
+            st = os.stat(os.path.join(server, "log", name))
+            sig.append((st.st_size, st.st_mtime_ns))
+        except OSError:
+            sig.append(None)
+    return tuple(sig)
+
+
+def read_live(server, now):
+    try:
+        with open(os.path.join(server, "log", "nm_status.json"), "r", encoding="utf-8") as f:
+            return parse_live(f.read(), now)
+    except OSError:
+        return {"ok": False, "reason": "no live NM file yet"}
+
+
+def ask_live(server, now):
+    """Asks the server for the live NM file for the next minute (nm_status.lua reads this)."""
+    folder = os.path.join(server, "log")
+    try:
+        if os.path.isdir(folder):
+            with open(os.path.join(folder, "nm_status.want"), "w", encoding="utf-8") as f:
+                f.write("%d\n" % int(now))
+    except OSError:
+        pass
+
+
+def parse_saved(rows):
+    """server_variables rows (name, value) -> {"beat": t, "timer": {id: v}, "cooldown": {id: end}}"""
+    out = {"beat": 0, "timer": {}, "cooldown": {}}
+    for name, value in rows:
+        value = int(value or 0)
+        if name == "[NMT]beat":
+            out["beat"] = value
+            continue
+        m = re.match(r"^\[(NMT|NML|NMC)\](\d+)$", name or "")
+        if not m:
+            continue
+        mid = int(m.group(2))
+        if m.group(1) == "NMT":
+            out["timer"][mid] = value
+        elif value > 0:
+            out["cooldown"][mid] = max(value, out["cooldown"].get(mid, 0))
+    return out
+
+
+def id_state(mid, live, saved, now, mode, server_up):
+    """One mob id's state: {"s": state, "left": seconds, "src": "live" / "saved", ...}. States:
+    up, respawn (its timer runs), cooldown (a lottery NM's placeholder may not roll it yet), ready (a lottery NM
+    whose cooldown is over), down (not up, nothing running), waiting (its turn will come after its partner's),
+    unknown (nothing is known)."""
+    row = live.get("by_id", {}).get(mid) if live.get("ok") and not live.get("stale") and server_up is not False else None
+    if row is not None:
+        up, hpp, x, z, respawn, cooldown, lvl, maxhp = row
+        if up:
+            return {"s": "up", "hpp": hpp, "x": x, "z": z, "lvl": lvl, "maxhp": maxhp, "src": "live"}
+        if respawn > 0:
+            return {"s": "respawn", "left": respawn, "src": "live"}
+        if cooldown > 0:
+            return {"s": "cooldown", "left": cooldown, "src": "live"}
+        if saved["timer"].get(mid) == -1:
+            return {"s": "waiting", "src": "live"}
+        return {"s": "down", "src": "live"}
+    # (the server is off, or the live file is not there yet): the saved timers
+    beat = saved.get("beat") or 0
+    paused = mode == 1 and beat > 0 and server_up is False
+    value = saved["timer"].get(mid)
+    if value is not None and value > 0:
+        left = value - (beat if paused else now)
+        return {"s": "respawn", "left": max(0, left), "src": "saved", "paused": paused}
+    if value == -2:
+        return {"s": "up", "src": "saved"}
+    if value == -1:
+        return {"s": "waiting", "src": "saved"}
+    end = saved["cooldown"].get(mid)
+    if end:
+        left = end - (beat if paused else now)
+        if left > 0:
+            return {"s": "cooldown", "left": left, "src": "saved", "paused": paused}
+    return {"s": "unknown", "src": "saved"}
+
+
+STATE_ORDER = {"up": 0, "respawn": 1, "cooldown": 2, "ready": 3, "waiting": 4, "down": 5, "unknown": 6}
+
+
+def nm_state(nm, states):
+    """An NM's state from its mob ids' states: up when any is up, else the one coming first. A lottery NM that is
+    not up with no cooldown running is "ready" (its placeholder may roll it)."""
+    best = None
+    for s in states:
+        if best is None:
+            best = s
+            continue
+        rank, best_rank = STATE_ORDER[s["s"]], STATE_ORDER[best["s"]]
+        if rank < best_rank or (rank == best_rank and s.get("left", 0) < best.get("left", 0)):
+            best = s
+    best = dict(best or {"s": "unknown"})
+    if nm["kind"] == "lottery" and best["s"] in ("down", "unknown") and best.get("src") == "live":
+        best["s"] = "ready"
+    if best["s"] == "up":
+        best["count"] = sum(1 for s in states if s["s"] == "up")
+    return best
+
+
+# ---------------------------------------------------------------- an NM's details (tested)
+JOB_NAMES = ["WAR", "MNK", "WHM", "BLM", "RDM", "THF", "PLD", "DRK", "BST", "BRD", "RNG", "SAM", "NIN", "DRG", "SMN",
+             "BLU", "COR", "PUP", "DNC", "SCH", "GEO", "RUN"]
+SLOTS = [(1, "main"), (2, "sub"), (4, "ranged"), (8, "ammo"), (16, "head"), (32, "body"), (64, "hands"), (128, "legs"),
+         (256, "feet"), (512, "neck"), (1024, "waist"), (6144, "earring"), (24576, "ring"), (32768, "back")]
+
+
+def job_text(mask):
+    if not mask:
+        return ""
+    if mask & 0x3FFFF == 0x3FFFF:      # every job of the era (WAR to PUP)
+        return "All jobs"
+    return " / ".join(j for k, j in enumerate(JOB_NAMES) if mask & (1 << k))
+
+
+def slot_text(mask):
+    return next((name for bit, name in SLOTS if mask & bit), "")
+
+
+def item_name(slug):
+    """bounding_boots -> Bounding Boots (the item tables only have the lower-case name)"""
+    return " ".join(w[:1].upper() + w[1:] for w in slug.replace("_", " ").split(" "))
+
+
+def item_info(slug, items):
+    """An item's card line: name, Japanese name, kind, Rare / Ex, level, jobs, slot, and whether it is a key drop
+    (equipment, a weapon or a Rare item: what players hunt the NM for)."""
+    row = items.get(slug)
+    if row is None:
+        return {"slug": slug, "name": item_name(slug), "kind": "item", "key": False}
+    iid, ja, kind, rare, ex, lvl, jobs, slot = row
+    return {"slug": slug, "id": iid, "name": item_name(slug), "ja": ja, "kind": kind, "rare": bool(rare),
+            "ex": bool(ex), "lvl": lvl, "jobs": job_text(jobs), "slot": slot_text(slot),
+            "key": kind in ("equip", "weapon") or bool(rare)}
+
+
+def wiki_links(name):
+    page = name.replace(" ", "_")
+    return {"bgwiki": "https://www.bg-wiki.com/ffxi/%s" % page, "ffxiclopedia": "https://ffxiclopedia.fandom.com/wiki/%s" % page}
+
+
+PHOTO_API = "https://ffxiclopedia.fandom.com/api.php?action=query&prop=pageimages&pithumbsize=360&format=json&titles=%s"
+PHOTO_HOST = "https://static.wikia.nocookie.net/"
+PHOTO_KEEP_MISSING_S = 7 * 86400   # a page with no photo is asked again after a week
+
+
+def photo_source(name, cache_file, opener=None, now=None):
+    """Where the NM's photo is: FFXIclopedia's page picture (pictures there are CC BY-SA). The World monitor only asks
+    the wiki's API which picture it is (sending the NM's name); the page's browser loads the picture itself, as on the
+    wiki. Answers are kept in cache_file. Returns {"src", "page"} or None (no picture, or the internet is away)."""
+    import urllib.parse
+    import urllib.request
+    now = time.time() if now is None else now
+    try:
+        with open(cache_file, "r", encoding="utf-8") as f:
+            cache = json.load(f)
+    except (OSError, ValueError):
+        cache = {}
+    hit = cache.get(name)
+    if hit is not None and (hit.get("src") or now - hit.get("at", 0) < PHOTO_KEEP_MISSING_S):
+        return {"src": hit["src"], "page": hit["page"]} if hit.get("src") else None
+    open_url = opener or (lambda url: urllib.request.urlopen(
+        urllib.request.Request(url, headers={"User-Agent": "XIFO-World-Monitor/1.0"}), timeout=8))
+    try:
+        with open_url(PHOTO_API % urllib.parse.quote(name.replace(" ", "_"))) as res:
+            pages = (json.loads(res.read()).get("query") or {}).get("pages") or {}
+    except Exception:
+        return None          # (offline: ask again next time)
+    src = next((p.get("thumbnail", {}).get("source") for p in pages.values() if p.get("thumbnail")), None)
+    if src and not src.startswith(PHOTO_HOST):
+        src = None           # (only pictures from the wiki's own picture server are shown)
+    page = "https://ffxiclopedia.fandom.com/wiki/%s" % urllib.parse.quote(name.replace(" ", "_"))
+    cache[name] = {"src": src, "page": page, "at": int(now)}
+    try:
+        os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+        with open(cache_file + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(cache, f)
+        os.replace(cache_file + ".tmp", cache_file)
+    except OSError:
+        pass
+    return {"src": src, "page": page} if src else None
+
+
+# ---------------------------------------------------------------- the NM checklist (tested)
+def nm_key(nm):
+    """An NM's checklist key: "<zone>:<name>" (unique in nm_data.json, and kept when the file is made again)."""
+    return "%d:%s" % (nm["zone"], nm["name"])
+
+
+def drop_slugs(nm):
+    """Every item an NM can drop, alone or as one of a group, in the order of its drop list."""
+    out = []
+    for dr in nm.get("drops") or []:
+        for slug in ([dr[0]] if dr[0] else [k for k, _ in dr[2]]):
+            if slug not in out:
+                out.append(slug)
+    return out
+
+
+def clean_entry(body, nm, old=None, today=None):
+    """A checklist entry from what the page sent ({"kills": n, "drops": [slug, ...]}) for this NM, or None when there
+    is nothing left to keep (no kills, no drops). Drops must be this NM's own; a drop got means the NM was beaten at
+    least once. "first" is the day of the first kill, "last" the day the kills last went up. Raises ValueError for a
+    body that is not one."""
+    if not isinstance(body, dict):
+        raise ValueError("not an entry")
+    kills = body.get("kills", 0)
+    if isinstance(kills, bool) or not isinstance(kills, int) or not 0 <= kills <= KILLS_MOST:
+        raise ValueError("kills must be a whole number from 0 to %d" % KILLS_MOST)
+    drops = body.get("drops", [])
+    if not isinstance(drops, list) or not all(isinstance(s, str) for s in drops):
+        raise ValueError("drops must be a list of item names")
+    own = drop_slugs(nm)
+    bad = [s for s in drops if s not in own]
+    if bad:
+        raise ValueError("%s does not drop %s" % (nm["name"], ", ".join(bad)))
+    drops = [s for s in own if s in drops]
+    if drops and kills == 0:
+        kills = 1
+    if kills == 0:
+        return None
+    old = old or {}
+    today = today or datetime.date.today().isoformat()
+    entry = {"kills": kills, "drops": drops, "first": old.get("first") or today, "last": old.get("last") or today}
+    if kills > (old.get("kills") or 0):
+        entry["last"] = today
+    return entry
+
+
+def load_checklist(path):
+    """{key: entry} from the checklist file; an empty list when it is missing or unreadable."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    nms = d.get("nms") if isinstance(d, dict) else None
+    return {k: v for k, v in nms.items() if isinstance(v, dict)} if isinstance(nms, dict) else {}
+
+
+def save_checklist(path, entries):
+    """Writes the whole checklist (a temporary file, then a rename: a crash never leaves half a file)."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"version": 1, "nms": dict(sorted(entries.items()))}, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+# ---------------------------------------------------------------- kill and drop history (2026-12-05, tested)
+def load_history(path):
+    """{"t": newest event kept, "nms": {key: {"kills": [[t, by, who, mine]], "drops": [[t, item id, to, mine]]}}}, or
+    None when there is no history file yet (the first run then reads the whole log in)."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(d, dict) or not isinstance(d.get("nms"), dict):
+        return None
+    return {"t": int(d.get("t") or 0), "nms": {k: v for k, v in d["nms"].items() if isinstance(v, dict)}}
+
+
+def save_history(path, hist):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"version": 1, "t": hist["t"], "nms": dict(sorted(hist["nms"].items()))}, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def mine_of(ev):
+    """1 when the event is yours: its "mine" field, or for a death logged before that field, killed by you."""
+    if "mine" in ev:
+        return 1 if ev.get("mine") else 0
+    return 1 if ev.get("who") == "you" else 0
+
+
+def add_history(hist, events, key_of):
+    """Adds the NM log's kills and drops that the history does not hold yet (from its newest second on; rows already
+    kept for that second are not added twice). key_of(mob id) -> the NM's checklist key or None. Returns the new
+    rows as [(key, "kill" / "drop", row)]."""
+    top = hist.get("t", 0)
+    kept = {}   # (key, kind, row) -> how many rows of the newest second were kept already
+    for key, rec in hist["nms"].items():
+        for kind, rows in (("kill", rec.get("kills") or []), ("drop", rec.get("drops") or [])):
+            for row in rows:
+                if row and row[0] == top:
+                    k = (key, kind, tuple(row))
+                    kept[k] = kept.get(k, 0) + 1
+    new = []
+    for ev in events:
+        if ev.get("e") not in ("death", "drop") or ev["t"] < top:
+            continue
+        key = key_of(ev.get("id"))
+        if key is None:
+            continue
+        if ev["e"] == "death":
+            kind, row = "kill", [int(ev["t"]), str(ev.get("by") or ""), str(ev.get("who") or ""), mine_of(ev)]
+        else:
+            kind, row = "drop", [int(ev["t"]), int(ev.get("item") or 0), str(ev.get("to") or ""), mine_of(ev)]
+        k = (key, kind, tuple(row))
+        if kept.get(k):
+            kept[k] -= 1
+            continue
+        rec = hist["nms"].setdefault(key, {"kills": [], "drops": []})
+        rec.setdefault("kills", [])
+        rec.setdefault("drops", [])
+        rec["kills" if kind == "kill" else "drops"].append(row)
+        hist["t"] = max(hist.get("t", 0), row[0])
+        new.append((key, kind, row))
+    return new
+
+
+def kill_day(t):
+    """The local day (YYYY-MM-DD) of a log time."""
+    return datetime.date.fromtimestamp(t).isoformat()
+
+
+def mark_from_history(entries, new, nm_of_key, slug_of_item, backfill=False):
+    """Marks the checklist from your new kills and drops (rows with mine = 1): each kill counts one more (on the
+    first read of the whole log, the larger of your own count and the log's), first / last are the days of the
+    kills, and a drop of the NM's own items is ticked. Returns the keys changed."""
+    kills, drops = {}, {}
+    for key, kind, row in new:
+        if not row[3]:
+            continue
+        if kind == "kill":
+            kills.setdefault(key, []).append(row[0])
+        else:
+            slug = slug_of_item(row[1])
+            if slug:
+                drops.setdefault(key, set()).add(slug)
+    changed = []
+    for key in sorted(set(kills) | set(drops)):
+        nm = nm_of_key(key)
+        if nm is None:
+            continue
+        old = dict(entries.get(key) or {})
+        times = kills.get(key, [])
+        count = (old.get("kills") or 0)
+        count = max(count, len(times)) if backfill else count + len(times)
+        own = drop_slugs(nm)
+        got = set(old.get("drops") or []) | {d for d in drops.get(key, set()) if d in own}
+        count = min(KILLS_MOST, max(count, 1 if got else 0))
+        if count == 0:
+            continue
+        days = [kill_day(t) for t in times] or [datetime.date.today().isoformat()]
+        entry = {"kills": count, "drops": [d for d in own if d in got],
+                 "first": min([old["first"]] + days) if old.get("first") else min(days),
+                 "last": max([old["last"]] + days) if old.get("last") else max(days)}
+        if entry != old:
+            entries[key] = entry
+            changed.append(key)
+    return changed
+
+
+class Nms:
+    def __init__(self, server, db=None, maps=None, data_path=DATA_FILE, checklist_path=None):
+        self.server = server
+        self.db = db
+        self.maps = maps
+        self.data_path = data_path
+        self.checklist_path = checklist_path or paths.kit_file(CHECKLIST_NAME)
+        self.checklist_lock = threading.Lock()
+        # (2026-12-05) the kill and drop history beside the checklist, and the log signature it was last read at
+        self.history_path = os.path.join(os.path.dirname(self.checklist_path), HISTORY_NAME)
+        self.history_sig = None
+        self.history_stamp = ""
+        self.history = None
+        self.data, self.data_at = None, 0
+        self.places = {}     # zone -> placements (cached: they need the map pictures)
+        self.places_key = None   # (2.11.1) what the kept placements were worked out from (places_signature)
+        self.places_lock = threading.Lock()
+        self.db_retry_at = 0  # after a failed database read, the next try waits (a refused connect takes seconds)
+        self.db_error = None
+
+    def _data(self):
+        try:
+            at = os.path.getmtime(self.data_path)
+        except OSError:
+            at = 0
+        if self.data is None or at != self.data_at:
+            self.data, self.data_at, self.places, self.places_key = load_data(self.data_path), at, {}, None
+        return self.data
+
+    # (2.11.1) An area's placements take 0.3 s to work out (up to 3 s: every floor's picture is decoded and scored),
+    # 60 s for all of them, and a region's cards waited for all its areas: kept on disk beside the map pictures, so
+    # they are worked out once, not after every start. They depend only on the NM data, the map table and the client.
+    PLACES_FORMAT = 1
+
+    def places_path(self):
+        return os.path.join(self.maps.cache_dir, "places.json") if self.maps else None
+
+    def places_signature(self):
+        h = hashlib.sha1(b"%d|" % self.PLACES_FORMAT)
+        try:
+            with open(self.data_path, "rb") as f:
+                h.update(f.read())
+        except OSError:
+            h.update(b"-")
+        h.update(json.dumps(self.maps.table if self.maps else None, sort_keys=True, default=str).encode("utf-8"))
+        h.update(("|%s|%s" % (self.maps.game if self.maps else "", bool(self.maps and self.maps.available()))).encode("utf-8"))
+        return h.hexdigest()
+
+    def _load_places(self):
+        """The kept placements, when they were worked out from the same data (once per data change)."""
+        if self.places_key is not None:
+            return
+        self.places_key = self.places_signature()
+        try:
+            with open(self.places_path(), "r", encoding="utf-8") as f:
+                kept = json.load(f)
+        except (OSError, ValueError, TypeError):
+            return
+        if kept.get("key") == self.places_key:
+            self.places.update({int(z): v for z, v in (kept.get("zones") or {}).items()})
+
+    def _save_places(self):
+        path = self.places_path()
+        if not path:
+            return
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump({"key": self.places_key, "zones": {str(z): v for z, v in self.places.items()}}, f,
+                          separators=(",", ":"))
+            os.replace(path + ".tmp", path)
+        except OSError:
+            pass
+
+    def warm_places(self, pause=0.01):
+        """Works out every area's placements and makes its map pictures, once, in the background (at start). The
+        decoded pictures of each area are let go when it is done, so the whole world is never held in memory."""
+        if not (self.maps and self.maps.available()):
+            return 0
+        self._data()
+        with self.places_lock:
+            self._load_places()
+        zones = sorted({nm["zone"] for nm in self._data().get("nms") or []})
+        made = 0
+        for zone in zones:
+            had = set(self.maps.decoded)
+            if zone not in self.places:
+                self.area(zone, save=False)
+                made += 1
+            for m in self.maps.maps_of(zone):
+                self.maps.png(m["file"])
+            for key in set(self.maps.decoded) - had:
+                self.maps.decoded.pop(key, None)
+            if made and made % 20 == 0:
+                with self.places_lock:
+                    self._save_places()
+            time.sleep(pause)       # (lets the page's requests in between)
+        if made:
+            with self.places_lock:
+                self._save_places()
+        return made
+
+    def catalogue(self):
+        """Every NM with its words, without the spawn areas (the page asks for those per area)."""
+        settings = read_settings(self.server)
+        d = self._data()
+        zones = {}
+        for zid, z in (d.get("zones") or {}).items():
+            row = dict(z)
+            row["on"] = zone_on(z, settings)
+            row["maps"] = len(self.maps.maps_of(int(zid))) if self.maps else 0
+            zones[zid] = row
+        nms = []
+        for i, nm in enumerate(d.get("nms") or []):
+            row = {k: nm.get(k) for k in ("zone", "name", "kind", "lvl", "species", "jobs", "ids", "cond", "big")}
+            row["has_how"] = bool(nm.get("how"))   # (2026-12-03) hand-written spawn words: the NM log's spawn lines use them
+            row["i"] = i
+            row["key"] = nm_key(nm)
+            row["on"] = zones.get(str(nm["zone"]), {}).get("on", False)
+            row["area_exp"] = EXPANSION_ID.get(zones.get(str(nm["zone"]), {}).get("exp"), "orig")
+            row["need"] = nm["content"] if nm.get("content") in CONTENT_TAGS else row["area_exp"]
+            row["exp"] = row["need"]
+            added = added_by_update(nm, row["key"], nm.get("content") in CONTENT_TAGS)
+            if added:
+                row["added"] = added
+                row["exp"] = era_of(added["date"], row["need"])
+            row["placed"] = bool(nm.get("spawn"))
+            row.update(describe(nm, settings))
+            if not content_on(nm.get("content"), settings):
+                name = next((en for key, en, _, _, _ in EXPANSIONS if key == nm["content"]), nm["content"])
+                row["on"] = False
+                row["yours"] = "not on your server: %s content is off, so the server leaves it out" % name
+            nms.append(row)
+        game_ok = bool(self.maps and self.maps.available())
+        expansions = [{"id": key, "en": en, "ja": ja, "date": date, "on": setting is None or settings.get(setting, 1) != 0,
+                       "logo": game_ok and self.maps.logo(key) is not None} for key, en, ja, setting, date in EXPANSIONS]
+        return {"kinds": KINDS, "open_world": sorted(OPEN_WORLD), "zones": zones, "nms": nms, "expansions": expansions,
+                # (2.10.8) the world map's PNG (kept on disk), not its decoded picture: decoding it took 0.2 s
+                "world_file": self.maps.WORLD if game_ok and self.maps.png(self.maps.WORLD) else None,
+                # (2.25.0) the game's Near East map, for Aht Urhgan's map
+                "east_file": self.maps.EAST if game_ok and self.maps.png(self.maps.EAST) else None,
+                "settings": nm_settings(settings), "maps_ok": game_ok,
+                # (2.16.0) a mark of the HD map packs in use, for the picture addresses
+                "map_v": self.maps.version() if game_ok and hasattr(self.maps, "version") else "game"}
+
+    def saved(self):
+        empty = {"beat": 0, "timer": {}, "cooldown": {}}
+        if self.db is None:
+            return empty, None
+        if time.time() < self.db_retry_at:
+            return empty, self.db_error
+        try:
+            rows = self.db.query("SELECT name, value FROM server_variables WHERE name LIKE '[NM%'")
+            self.db_error = None
+            return parse_saved(rows), None
+        except Exception as e:
+            self.db_retry_at = time.time() + 30
+            problem = getattr(self.db, "problem", None)
+            self.db_error = problem(e) if problem else "database not reachable: %s" % e
+            return empty, self.db_error
+
+    def live_states(self, server_up, now=None):
+        """The state of every NM that has one: {"states": {index: state}, "live": ..., "saved_ok": ...}"""
+        now = time.time() if now is None else now
+        if server_up is not False:
+            ask_live(self.server, now)
+        live = read_live(self.server, now)
+        saved, db_error = self.saved()
+        settings = read_settings(self.server)
+        mode = int(settings["NM_TIMER_MODE"])
+        states = {}
+        counts = {s: 0 for s in STATE_ORDER}
+        for i, nm in enumerate(self._data().get("nms") or []):
+            st = nm_state(nm, [id_state(mid, live, saved, now, mode, server_up) for mid in nm.get("ids") or []])
+            counts[st["s"]] += 1
+            if st["s"] != "unknown":
+                states[i] = st
+        info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every")}
+        if server_up is False:
+            info["reason"] = "the server is stopped"
+        return {"states": states, "counts": counts, "live": info, "server_up": server_up, "db_error": db_error,
+                "mode": mode, "beat": saved.get("beat"), "now": int(now), "settings": nm_settings(settings)}
+
+    def _id_keys(self):
+        """{mob id: the NM's checklist key} and {key: NM}"""
+        nms = self._data().get("nms") or []
+        keys, by_key = {}, {}
+        for nm in nms:
+            key = nm_key(nm)
+            by_key.setdefault(key, nm)
+            for mid in nm.get("ids") or []:
+                keys.setdefault(int(mid), key)
+        return keys, by_key
+
+    def _slug_of_item(self):
+        """item id -> its slug in nm_data.json's items"""
+        out = {}
+        for slug, row in (self._data().get("items") or {}).items():
+            if isinstance(row, list) and row:
+                out.setdefault(row[0], slug)
+        return out
+
+    def item_name(self, item_id, slugs=None):
+        """An item's name from its id: the client's own when it is there, else from nm_data.json, else "Item #id"."""
+        reader = getattr(self, "items", None)
+        client = reader.text(item_id) if reader is not None and item_id else None
+        if client:
+            return client["name"]
+        slug = (slugs if slugs is not None else self._slug_of_item()).get(item_id)
+        return item_name(slug) if slug else "Item #%d" % item_id
+
+    def sync_history(self):
+        """Reads new kills and drops from the NM log into the history (nm_history.json) and marks your checklist
+        from yours. Cheap when the log has not changed. Returns a stamp that changes with the history."""
+        sig = events_signature(self.server)
+        if sig == self.history_sig:
+            return self.history_stamp
+        if not any(sig):
+            # (no NM log at all, as a server that never ran the add-on: nothing is written, so the first real log
+            # is still read in whole and counted against your own marks, never on top of them)
+            self.history_sig = sig
+            return self.history_stamp
+        with self.checklist_lock:
+            hist = load_history(self.history_path)
+            # (a history that has seen nothing yet counts as none: its first kills are counted against your marks)
+            backfill = hist is None or (not hist["t"] and not any(
+                (r.get("kills") or r.get("drops")) for r in hist["nms"].values()))
+            hist = hist or {"t": 0, "nms": {}}
+            events, sig = read_all_events(self.server)
+            keys, by_key = self._id_keys()
+            new = add_history(hist, events, lambda mid: keys.get(int(mid)) if isinstance(mid, (int, float)) else None)
+            try:
+                if new or backfill:
+                    save_history(self.history_path, hist)
+                if new:
+                    slugs = self._slug_of_item()
+                    entries = load_checklist(self.checklist_path)
+                    if mark_from_history(entries, new, by_key.get, slugs.get, backfill):
+                        save_checklist(self.checklist_path, entries)
+            except OSError:
+                return self.history_stamp   # (the kit folder is not writable: try again next time)
+            self.history_sig = sig
+            rows = sum(len(r.get("kills") or []) + len(r.get("drops") or []) for r in hist["nms"].values())
+            self.history_stamp = "%d:%d" % (hist["t"], rows)
+            self.history = hist
+        return self.history_stamp
+
+    def history_of(self, nm):
+        """An NM's kills and drops, newest first (at most HISTORY_SHOWN of each), with item names."""
+        self.sync_history()
+        rec = (self.history or load_history(self.history_path) or {"nms": {}})["nms"].get(nm_key(nm)) or {}
+        slugs = self._slug_of_item()
+        kills = sorted(rec.get("kills") or [], key=lambda r: -r[0])
+        drops = sorted(rec.get("drops") or [], key=lambda r: -r[0])
+        return {"kills": [{"t": t, "by": by, "who": who, "mine": bool(mine)} for t, by, who, mine in kills[:HISTORY_SHOWN]],
+                "drops": [{"t": t, "item": iid, "slug": slugs.get(iid), "name": self.item_name(iid, slugs), "to": to,
+                           "mine": bool(mine)} for t, iid, to, mine in drops[:HISTORY_SHOWN]],
+                "kill_count": len(kills), "mine_count": sum(1 for r in kills if r[3]), "drop_count": len(drops)}
+
+    def events(self, since=0, limit=200):
+        """The NM log after `since`: each event with the NM's index in the list (i, None for a mob nm_data.json does
+        not have) and its name as the list writes it; a placeholder's event names its NM. Oldest first."""
+        nms = self._data().get("nms") or []
+        index = {}
+        for i, nm in enumerate(nms):
+            for mid in nm.get("ids") or []:
+                index.setdefault(int(mid), i)
+        raw, why = read_events(self.server, since, limit)
+        out, slugs = [], None
+        for ev in raw:
+            nm_id = ev.get("nm") if ev["e"] == "ph" else ev.get("id")
+            i = index.get(int(nm_id)) if isinstance(nm_id, (int, float)) else None
+            fallback = ev.get("nmname") if ev["e"] == "ph" else ev.get("name")
+            row = {"t": int(ev["t"]), "e": ev["e"], "i": i, "zone": ev.get("zone"),
+                   "name": nms[i]["name"] if i is not None else str(fallback or "?").replace("_", " ")}
+            for key in ("by", "who", "roll", "lvl", "why", "up", "idle", "to", "mine"):
+                if ev.get(key) not in (None, ""):
+                    row[key] = ev[key]
+            if ev["e"] == "ph":
+                row["ph"] = str(ev.get("name") or "").replace("_", " ")
+            if ev["e"] == "drop":
+                slugs = slugs or self._slug_of_item()
+                row["item"] = self.item_name(int(ev.get("item") or 0), slugs)
+            out.append(row)
+        # (2026-12-05) the history stamp: the page reads the checklist and the open NM's history again when it changes
+        try:
+            stamp = self.sync_history()
+        except Exception as e:  # (the log still shows without it)
+            print("[nms] history: %s" % e)
+            stamp = self.history_stamp
+        return {"events": out, "reason": why, "now": int(time.time()), "history": stamp}
+
+    def detail(self, i):
+        """One NM's details for its card: HP / MP, behaviour, drops (with each item's name, rate and whether it is a
+        key drop) and what can be stolen. None for an unknown index."""
+        nms = self._data().get("nms") or []
+        if not (0 <= i < len(nms)):
+            return None
+        nm = nms[i]
+        items = self._data().get("items") or {}
+        reader = getattr(self, "items", None)
+
+        def info(slug):
+            # (2026-12-03) with the client's own name and description when the client is there
+            row = item_info(slug, items)
+            client = reader.text(row["id"]) if reader is not None and row.get("id") else None
+            if client:
+                row["name"], row["desc"], row["icon"] = client["name"], client["desc"], True
+            return row
+
+        out = {"i": i, "hp": nm.get("hp"), "mp": nm.get("mp"), "behave": nm.get("behave") or [],
+               "detects": nm.get("detects") or [], "steal": [info(k) for k in nm.get("steal") or []],
+               "drops": [], "links": wiki_links(nm["name"]), "jobs": [j.upper() for j in nm.get("jobs") or []],
+               "job_default": bool(nm.get("job_default"))}
+        if nm.get("stat"):
+            rate = stat_multiplier(self.server)
+            out["stat"] = {"names": ["STR", "DEX", "VIT", "AGI", "INT", "MND", "CHR"], "lvl": nm.get("lvl"),
+                           "lo": [int(v * rate) for v in nm["stat"]["lo"]], "hi": [int(v * rate) for v in nm["stat"]["hi"]],
+                           "ranks": nm["stat"].get("ranks", "").upper(), "rate": rate}
+        # (2026-12-05) each chance as on retail ("rate") and on this world ("yours": Monster item drops in RULES,
+        # without Treasure Hunter; "th": with TH1 to TH4)
+        mult = drop_multiplier(self.server)
+        out["drop_rate"] = mult
+
+        def chances(rate, share=1.0):
+            return {"rate": round(rate / 10.0 * share, 2), "yours": round(drop_chance(rate, mult) * share, 2),
+                    "th": [round(drop_chance(rate, mult, th) * share, 2) for th in range(1, 5)]}
+
+        for dr in nm.get("drops") or []:
+            if dr[0]:
+                out["drops"].append(dict(info(dr[0]), **chances(dr[1])))
+            else:
+                total = sum(w for _, w in dr[2]) or 1
+                group = [dict(info(k), **chances(dr[1], w / total)) for k, w in dr[2]]
+                out["drops"].append(dict({"group": True, "items": group}, **chances(dr[1])))
+        out["drops"].sort(key=lambda d: (not d.get("key"), -d["rate"]))
+        out["history"] = self.history_of(nm)
+        return out
+
+    def checklist(self):
+        """{"nms": {key: {"kills", "drops", "first", "last"}}}: the NMs you marked beaten."""
+        self.sync_history()
+        with self.checklist_lock:
+            return {"nms": load_checklist(self.checklist_path), "history": self.history_stamp}
+
+    def mark(self, body):
+        """Saves one NM's checklist entry from the page: {"key", "kills", "drops"}. Returns {"key", "entry"} (entry
+        None when the NM is no longer marked). Raises ValueError for an unknown NM or a bad entry."""
+        if not isinstance(body, dict) or not isinstance(body.get("key"), str):
+            raise ValueError("no NM key")
+        nm = next((n for n in self._data().get("nms") or [] if nm_key(n) == body["key"]), None)
+        if nm is None:
+            raise ValueError("no such NM: %s" % body["key"])
+        with self.checklist_lock:
+            entries = load_checklist(self.checklist_path)
+            entry = clean_entry(body, nm, entries.get(body["key"]))
+            if entry is None:
+                entries.pop(body["key"], None)
+            else:
+                entries[body["key"]] = entry
+            save_checklist(self.checklist_path, entries)
+        return {"key": body["key"], "entry": entry}
+
+    def photo(self, i):
+        """{"src", "page"} of the NM's photo on FFXIclopedia (see photo_source), or None."""
+        nms = self._data().get("nms") or []
+        if not (0 <= i < len(nms)):
+            return None
+        return photo_source(nms[i]["name"], paths.kit_file("logs", "world_monitor_photos.json"))
+
+    def floor_heights(self, zone):
+        """(2.17.0) The heights of an area's NM spawns by the floor the pictures put them on: {map: [y, ...]}, for
+        placing a player on its floor (world_monitor_maps.place_players). Empty for an area without NMs or maps."""
+        if not self.maps or len(self.maps.maps_of(int(zone))) < 2:
+            return {}
+        places = self.area(int(zone))["spawns"]
+        ys = {}
+        for i, nm in enumerate(self._data().get("nms") or []):
+            if nm["zone"] == int(zone):
+                for sp in nm.get("spawn") or []:
+                    ys[(i, sp["id"])] = sp.get("y")
+        out = {}
+        for pl in places:
+            y = ys.get((pl["i"], pl["id"]))
+            if pl.get("map") is not None and y is not None:
+                out.setdefault(pl["map"], []).append(y)
+        return out
+
+    def area(self, zone, save=True):
+        """One area's maps and where each of its NMs spawns on them (pixels on the 512 x 512 picture)."""
+        import world_monitor_maps as wm
+        zone = int(zone)
+        maps = self.maps.maps_of(zone) if self.maps else []
+        self._data()
+        with self.places_lock:
+            self._load_places()
+        if zone not in self.places:
+            out = []
+            # (the floor of each spawn area from the pictures, then put right by the heights: wm.by_height)
+            spawns = [(i, sp) for i, nm in enumerate(self._data().get("nms") or []) if nm["zone"] == zone
+                      for sp in nm.get("spawn") or []]
+            ranked = [{"y": sp.get("y"), "scores": self.maps.scores(zone, [tuple(p) for p in sp.get("area") or [sp["at"]]])
+                       if self.maps else []} for i, sp in spawns]
+            floors = wm.by_height(ranked)
+            for (i, sp), idx in zip(spawns, floors):
+                pts = sp.get("area") or [sp["at"]]
+                m = next((mm for mm in maps if mm["map"] == idx), None)
+                if m is None:
+                    out.append({"i": i, "id": sp["id"], "map": None})
+                    continue
+                px = [wm.to_pixel(m, p[0], p[1]) for p in pts]
+                cx, cy = sum(p[0] for p in px) / len(px), sum(p[1] for p in px) / len(px)
+                out.append({"i": i, "id": sp["id"], "map": idx, "c": [round(cx, 1), round(cy, 1)],
+                            "grid": wm.grid(cx, cy),
+                            "poly": [[round(a, 1), round(b, 1)] for a, b in px] if sp.get("area") else None})
+            with self.places_lock:
+                self.places[zone] = out
+                if save:
+                    self._save_places()
+        return {"zone": zone, "maps": maps, "spawns": self.places[zone]}

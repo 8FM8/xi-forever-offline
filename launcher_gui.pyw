@@ -3067,6 +3067,12 @@ class UpdatesTab(tk.Frame):
             self.build_revamped()
         if not getattr(app, "new_ui", False):              # (2026-11-24, the user) the newer look has it on WORLD > Auction house
             self.build_clear_ah()
+        try:                                                # (2026-12-04, the user) kenny-wong's World monitor
+            import launcher_world_monitor as wmon
+            wmon.build_box(self, app, HERE, {"panel": PANEL, "panel2": PANEL2, "fg": FG, "dim": DIM, "border": BORDER,
+                                             "font": UI_FONT}, save_config_value)
+        except Exception as e:
+            print("world monitor box:", e)
         try:                                                # (2026-11-22, Sunie) the AI hood: only where its switch file is
             import launcher_hood
             if launcher_hood.is_on(HERE):
@@ -4906,6 +4912,7 @@ class App(tk.Tk):
         self.stinkshell_tick()
         self.companion_tick()
         self.vanasync_tick()
+        self.world_monitor_tick()
         self.after(1000, self.lights)
 
     def companion_tick(self):
@@ -4950,6 +4957,18 @@ class App(tk.Tk):
                           log=lambda text: self.q.put(("log", text)))
         except Exception as e:
             print("vanasync:", e)
+
+    def world_monitor_tick(self):
+        """(2026-12-04, the user) kenny-wong's World monitor (launcher_world_monitor.py): runs while the world is up and
+        the worldmonitor add-on or SETTINGS' "Run the World monitor with the world" is on. Checked every 5 seconds."""
+        if getattr(self, "_stink_count", 0) % 5:
+            return
+        try:
+            import launcher_world_monitor as wmon
+            wmon.tick(self.__dict__.setdefault("world_monitor_state", {}), HERE, self.cfg, self.ashita,
+                      self.cfg.get("ashita_boot", core.DEFAULT_BOOT), self.running, log=lambda text: self.q.put(("log", text)))
+        except Exception as e:
+            print("world monitor:", e)
 
     def stop_companions(self):
         for proc in list(getattr(self, "companions", {}).values()):
@@ -5552,6 +5571,14 @@ class App(tk.Tk):
                 self.say(f"House rule applied: {what}")
         except Exception as e:
             self.say(f"Could not apply the house rules ({e}) - starting anyway.")
+
+        try:                                                  # (2026-12-04) kenny-wong's World monitor: its server add-on
+            import launcher_world_monitor as wmon             # goes in before the map server reads its modules
+            said = wmon.prepare(HERE, self.cfg, self.ashita, self.cfg.get("ashita_boot", core.DEFAULT_BOOT))
+            if said:
+                self.say(said)
+        except Exception as e:
+            self.say(f"World monitor: {e}")
 
         self.procs.clear()
         for n in core.SERVERS:
@@ -6307,6 +6334,11 @@ class App(tk.Tk):
         if ah is not None:
             core.kill_tree(ah)   # (the packaged exe: the starter and the real helper both)
             self.ah_proc = None
+        try:                     # (2026-12-04) the World monitor closes with the world
+            import launcher_world_monitor as wmon
+            wmon.stop(self.__dict__.setdefault("world_monitor_state", {}))
+        except Exception:
+            pass
         for p in self.procs.values():
             try:
                 if p.poll() is None:

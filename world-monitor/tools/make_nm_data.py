@@ -1,0 +1,652 @@
+"""Makes world_monitor/nm_data.json: every notorious monster of the server with how it spawns, its level, family, jobs,
+mob ids and where it spawns, for the World monitor's NMs tab. Needs PyYAML (pip install pyyaml), dev only:
+
+    python tools/make_nm_data.py <server folder>
+
+Read from the server's zone data (data/zones/*/mobs.yaml for the NMs, their spawns, levels and spawn slots,
+regions.yaml for the spawn areas) and scripts (each NM's script for its timer, placeholders' xi.mob.phOnDespawn calls
+for script lotteries, ??? NPCs for force pops, quests, battlefields, Garrison, Besieged). Kinds:
+    king (Land Kings), voidwalker (sensed with an Abyssite and /heal), lottery (a placeholder rolls it), timed (its own respawn timer), condition (a timer plus time of
+    day, weather or moon), forcepop (called at a ??? or NPC), linked (another monster or the area's script spawns it),
+    system (Garrison, Besieged, Mimics), battlefield, instance, quest, other (scripted, not traced), unused.
+Times are written as the zone data and scripts give them (retail). world_monitor_nms.py applies the player's RULES
+(NM_TIMED_RESPAWN, NM_LOTTERY_CHANCE, NM_LOTTERY_COOLDOWN, LAND_KINGS_TIMED) when the page shows them.
+Run again whenever the server's zone data changes.
+"""
+import glob
+import json
+import math
+import os
+import re
+import struct
+import sys
+
+import yaml
+
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # this project
+sys.path.insert(0, ROOT_DIR)
+import world_monitor_paths as paths  # noqa: E402  (the kit's config.json server_dir)
+# (2026-12-03) build_mobdb_data.py stayed in the kit when the monitor moved out: found through the kit folder
+if paths.KIT:
+    sys.path.insert(1, paths.KIT)
+import build_mobdb_data as mobdb  # noqa: E402  (species attributes with the modules' patches)
+ROOT = sys.argv[1] if len(sys.argv) > 1 else (paths.server_dir() or ".")
+OUT = os.path.join(ROOT_DIR, "world_monitor", "nm_data.json")
+# (2026-12-03) how each script-spawned NM comes out, written by hand from its scripts: copied into the records
+HOW = {k: v for k, v in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "nm_how.json"),
+                                       encoding="utf-8")).items() if not k.startswith("_")}
+P = lambda *a: os.path.join(ROOT, *a)
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def norm(s):
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+# ---------- interval evaluation of respawn expressions ----------
+class I:
+    def __init__(self, lo, hi=None):
+        self.lo, self.hi = lo, lo if hi is None else hi
+
+    def _o(self, o):
+        return o if isinstance(o, I) else I(o)
+
+    def __add__(self, o): o = self._o(o); return I(self.lo + o.lo, self.hi + o.hi)
+    __radd__ = __add__
+
+    def __sub__(self, o): o = self._o(o); return I(self.lo - o.hi, self.hi - o.lo)
+    def __rsub__(self, o): return self._o(o) - self
+
+    def __mul__(self, o):
+        o = self._o(o); v = [self.lo * o.lo, self.lo * o.hi, self.hi * o.lo, self.hi * o.hi]
+        return I(min(v), max(v))
+    __rmul__ = __mul__
+
+    def __truediv__(self, o): o = self._o(o); return I(self.lo / o.hi, self.hi / o.lo)
+
+
+def R(a, b=None):
+    a, b = (a if isinstance(a, I) else I(a)), (b if b is None or isinstance(b, I) else I(b))
+    return I(a.lo, b.hi) if b is not None else I(1, a.hi)
+
+
+def ev(expr, consts=None):
+    e = expr.strip()
+    e = re.sub(r"\bmath\.random(Int)?\s*\(", "R(", e)
+    e = re.sub(r"\butils\.random\s*\(", "R(", e)
+    for k, v in (consts or {}).items():
+        e = re.sub(r"\b%s\b" % re.escape(k), str(v), e)
+    if not re.fullmatch(r"[0-9R(),.+\-*/ \t]+", e):
+        return None
+    try:
+        v = eval(e, {"R": R, "__builtins__": {}})
+    except Exception:
+        return None
+    v = v if isinstance(v, I) else I(v)
+    return [int(v.lo), int(v.hi)]
+
+
+def fn_body(src, name):
+    m = re.search(r"entity\.%s\s*=\s*function[^\n]*\n(.*?)\nend\b" % name, src, re.S)
+    return m.group(1) if m else ""
+
+
+def call_args(text, start):
+    """Splits the arguments of the call whose '(' is at text[start]."""
+    depth, cur, out, i = 0, "", [], start
+    while i < len(text):
+        c = text[i]
+        if c in "({[":
+            depth += 1
+            if depth > 1:
+                cur += c
+        elif c in ")}]":
+            depth -= 1
+            if depth == 0:
+                out.append(cur.strip())
+                return out
+            cur += c
+        elif c == "," and depth == 1:
+            out.append(cur.strip()); cur = ""
+        else:
+            cur += c
+        i += 1
+    return out
+
+
+# the script folder names drop apostrophes ("RuLude", "Ranperres"): put them back for the page
+POSSESSIVE = {"Balgas": "Balga's", "Behemoths": "Behemoth's", "Carpenters": "Carpenters'", "Crawlers": "Crawlers'",
+              "Dragons": "Dragon's", "Ghoyus": "Ghoyu's", "Ifrits": "Ifrit's", "Ranperres": "Ranperre's",
+              "Delkfutts": "Delkfutt's", "Ordelles": "Ordelle's", "Sealions": "Sealion's"}
+
+
+def area_name(script):
+    words = re.sub(r"([a-z])([A-Z])", r"\1'\2", script.replace("_", " ")).split(" ")
+    return " ".join(POSSESSIVE.get(w, w) for w in words)
+
+
+# ---------- an NM's base stats, as the map server works them out (src/map/utils/mobutils.cpp CalculateMobStats) ----------
+# [stat] = family rank part + main job grade part + sub job grade part (the sub job part halved, or by the rank's own
+# formula below level 50 in Original / Zilart areas: CheckSubJobZone). Ranks a..g = 1..7; jobs default to WAR / WAR.
+# The settings' NM_STAT_MULTIPLIER is applied by world_monitor_nms.py. Equipment-like mods are not counted.
+RANK = {"a": 1, "b": 2, "c": 3, "d": 4, "e": 5, "f": 6, "g": 7, "none": 0}
+STATS = ["str", "dex", "vit", "agi", "int", "mnd", "chr"]
+
+
+def f32(x):
+    """The C++ code works in float: round to it after each step, so floor() lands where the server's does."""
+    return struct.unpack("<f", struct.pack("<f", x))[0]
+
+
+def base_to_rank(rank, lvl):
+    """GetBaseToRank: (base, per 100 levels) by rank, integer maths."""
+    table = {1: (5, 50), 2: (4, 45), 3: (4, 40), 4: (3, 35), 5: (3, 30), 6: (2, 25), 7: (2, 20)}
+    if rank not in table:
+        return 0
+    base, per = table[rank]
+    return base + ((lvl - 1) * per) // 100
+
+
+# GetSubJobStats: by rank, the divisor's (start, slope, offset) in four level bands (<= 30, <= 40, <= 45 or 46, more)
+# and the floor of the first band. Copied from mobutils.cpp; G's last band divides by 2.
+SUB_BANDS = {
+    1: (46, 2.0, [(4.0, 0.225, 30), (3.25, 0.073, 30), (2.55, 0.001, 41), (2.7, 0.001, 45)]),
+    2: (45, 2.0, [(3.1, 0.075, 32), (3.1, 0.075, 32), (2.5, 0.025, 40), (2.35, 0.04, 44)]),
+    3: (45, 2.0, [(4.5, 0.15, 26), (3.28, 0.001, 30), (2.6, 0.025, 40), (2.1, 0.2, 49)]),
+    4: (45, 1.0, [(5.0, 0.05, 21), (3.2, 0.001, 29), (3.5, 0.08, 32), (3.25, 0.045, 32)]),
+    5: (45, 1.0, [(3.8, 0.1, 32), (3.8, 0.15, 32), (2.7, 0.075, 40), (2.7, 0.05, 45)]),
+    6: (46, 1.0, [(4.0, 0.15, 35), (4.0, 0.15, 30), (3.0, 0.1125, 40), (3.0, 0.07, 40)]),
+    7: (46, 1.0, [(4.0, 0.15, 35), (4.0, 0.2, 31), (2.5, 0.09, 40), None]),
+}
+
+
+def sub_job_stat(rank, level, stat):
+    if rank not in SUB_BANDS:
+        return int(f32(stat / 2.0))
+    third_end, low_floor, bands = SUB_BANDS[rank]
+    band = 0 if level <= 30 else 1 if level <= 40 else 2 if level <= third_end else 3
+    if bands[band] is None:
+        return int(math.floor(stat / 2))
+    start, slope, offset = bands[band]
+    value = math.floor(f32(stat / f32(f32(start) - f32(f32(slope) * (level - offset)))))
+    if band == 0:
+        value = max(value, low_floor)
+    return int(value)
+
+
+def mob_stats(ranks, grades, mjob, sjob, lvl, sub_zone):
+    """[STR, DEX, VIT, AGI, INT, MND, CHR] at a level (the sub job level is the main job's)."""
+    out = []
+    for k, stat in enumerate(STATS):
+        family = base_to_rank(ranks[k], lvl)
+        main = base_to_rank(grades.get(mjob, {}).get(stat, 0), lvl)
+        sub_rank = grades.get(sjob, {}).get(stat, 0)
+        sub = base_to_rank(sub_rank, lvl)
+        sub = sub_job_stat(sub_rank, lvl, sub) if sub_zone and lvl < 50 else sub // 2
+        out.append(family + main + sub)
+    return out
+
+
+def level_range(entries):
+    lo = hi = None
+    for _, s in entries:
+        lv = s.get("level")
+        if isinstance(lv, list) and lv:
+            lo = lv[0] if lo is None else min(lo, lv[0])
+            hi = lv[-1] if hi is None else max(hi, lv[-1])
+        elif isinstance(lv, int):
+            lo = lv if lo is None else min(lo, lv)
+            hi = lv if hi is None else max(hi, lv)
+    return [lo, hi] if lo is not None else None
+
+
+def hull(points):
+    """Convex hull of [(x, z)] (monotone chain), as integers, at most 12 corners."""
+    pts = sorted(set(points))
+    if len(pts) <= 2:
+        return [list(p) for p in pts]
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lower, upper = [], []
+    for p in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    for p in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    out = lower[:-1] + upper[:-1]
+    if len(out) > 12:
+        step = len(out) / 12.0
+        out = [out[int(i * step)] for i in range(12)]
+    return [list(p) for p in out]
+
+
+def spawn_place(sid, s, regions):
+    """{"id", "at": [x, z]} for a fixed spot, or {"id", "area": [[x, z], ...]} for a spawn area. None when unplaced."""
+    at = s.get("at")
+    if isinstance(at, list) and len(at) >= 3:
+        if abs(at[0]) < 2 and abs(at[2]) < 2:
+            return None  # (1, 1, 1): placed by a script
+        return {"id": sid, "at": [round(at[0]), round(at[2])], "y": round(at[1])}
+    names = s.get("region") or []
+    poly = []
+    for name in (names if isinstance(names, list) else [names]):
+        poly += (regions.get(name) or {}).get("poly") or []
+    pts = [(round(p[0]), round(p[2])) for p in poly if isinstance(p, list) and len(p) >= 3]
+    if not pts:
+        return None
+    ys = [p[1] for p in poly if isinstance(p, list) and len(p) >= 3]
+    return {"id": sid, "area": hull(pts), "y": round(sum(ys) / len(ys))}
+
+
+def local_consts(src):
+    return {m.group(1): m.group(2) for m in re.finditer(r"local\s+(\w+)\s*=\s*([0-9][0-9 *+]*)\s*(?:--|\n)", src)}
+
+
+# ---------- zones ----------
+enum = yaml.safe_load(read(P("data", "enums", "zone.yaml")))["values"]
+scriptName, enabled = {}, set()
+for m in re.finditer(r"VALUES \((\d+),'([^']*)',(\d+),'([^']+)'\)", read(P("sql", "zone_settings.sql"))):
+    zid = int(m.group(1)); scriptName[zid] = m.group(4)
+    if m.group(2) and int(m.group(3)) != 0:
+        enabled.add(zid)
+
+
+def expansion(zid, name):
+    n = name.lower()
+    if n.startswith("abyssea"):
+        return "Abyssea"
+    if zid >= 256:
+        return "Seekers of Adoulin+"
+    if n.endswith("_s") or 80 <= zid <= 99 or "[s]" in n:
+        return "Wings of the Goddess"
+    if 46 <= zid <= 79:
+        return "Treasures of Aht Urhgan"
+    if 1 <= zid <= 44 and zid != 15:
+        return "Chains of Promathia"
+    if zid in ZILART:
+        return "Rise of the Zilart"
+    return "Original"
+
+
+# Areas Rise of the Zilart added (the server data has no expansion tag per area): Kuzotz and Vollbow (Altepa, Rabao,
+# Cape Teriggan, Valley of Sorrows, Quicksand Caves, Kuftal and Gustav Tunnels), Li'Telor and Tu'Lia (Zi'Tah,
+# Ro'Maeve, Hall of the Gods, Ru'Aun Gardens and the Zilart palaces), Norg, the Temple of Uggalepih, Den of Rancor,
+# Ifrit's Cauldron, the Boyahda Tree, Dragon's Aery, the avatar cloisters, the Labyrinth of Onzozo and the mission arenas.
+ZILART = {113, 114, 121, 122, 125, 128, 130, 153, 154, 159, 160, 163, 168, 174, 177, 178, 179, 180, 181, 201, 202,
+          203, 205, 207, 208, 209, 211, 212, 213, 247, 251, 252}
+
+
+
+KINGS = {"Fafnir", "Nidhogg", "Adamantoise", "Aspidochelone", "Behemoth", "King_Behemoth"}
+
+quest_text = ""
+for f in glob.glob(P("scripts", "quests", "**", "*.lua"), recursive=True) + glob.glob(P("scripts", "missions", "**", "*.lua"), recursive=True):
+    quest_text += read(f) + "\n"
+bf_text = {}
+for f in glob.glob(P("scripts", "battlefields", "**", "*.lua"), recursive=True):
+    z = os.path.basename(os.path.dirname(f))
+    bf_text[z] = bf_text.get(z, "") + read(f) + "\n"
+
+garrisonBoss = {}
+for m in re.finditer(r"\[xi\.zone\.(\w+)\]\s*=\s*\{[^}]*?mobBoss\s*=\s*'([^']+)'", read(P("scripts", "globals", "garrison_data.lua")), re.S):
+    garrisonBoss[m.group(1).lower()] = m.group(2)
+
+nms, kinds_seen = [], {}
+used_items = set()
+# drop rates in tenths of a percent (data/enums/drop_rate.yaml: always 1000, very_common 240, ... ultra_rare 1)
+DROP_RATE = {k: int(v) for k, v in re.findall(r"^\s+(\w+):\s+(\d+)", read(P("data", "enums", "drop_rate.yaml")), re.M)}
+# for the stats: species attributes (with the modules' patches, as build_mobdb_data.py reads them), job grades and the
+# areas CheckSubJobZone lists (read from mobutils.cpp itself)
+SPECIES = mobdb.species_table(ROOT)
+GRADES = {job: {s: RANK.get(str(g).lower(), 0) for s, g in (row or {}).items()}
+          for job, row in ((yaml.safe_load(read(P("data", "grades.yaml"))) or {}).get("grades", {}).get("jobs") or {}).items()}
+_mobutils = read(P("src", "map", "utils", "mobutils.cpp"))
+_subzones = _mobutils[_mobutils.find("auto CheckSubJobZone("):]
+SUB_JOB_ZONES = {z.lower() for z in re.findall(r"ZoneId::(\w+)", _subzones[:_subzones.find("\n}\n")]) if z != "Unknown"}
+zones = {}
+for folder, zid in enum.items():
+    yf = P("data", "zones", folder, "mobs.yaml")
+    if not os.path.exists(yf):
+        continue
+    # (2026-12-05) with the patches of the modules modules/init.txt loads (RFC 7396, as the server merges them): a
+    # module can change a slot's chance or cooldown, a respawn or the drops (Valkurm Emperor's one-hour cooldown)
+    d = mobdb.load_merged(ROOT, ["zones", folder, "mobs.yaml"]) or {}
+    templates = d.get("templates") or {}
+    spawns = d.get("spawns") or {}
+    slots = d.get("slots") or []
+    zscript = scriptName.get(zid) or folder
+    zones[zid] = {"name": area_name(zscript), "exp": expansion(zid, folder), "open": zid in enabled}
+    zdir = P("scripts", "zones", zscript)
+    ztype = (yaml.safe_load(read(P("data", "zones", folder, "zone.yaml"))) or {}).get("type") or []
+    ids = read(os.path.join(zdir, "IDs.lua"))
+    regions = mobdb.load_merged(ROOT, ["zones", folder, "regions.yaml"]).get("regions") or {}
+    keyName = {m.group(1): m.group(2) for m in re.finditer(r"(\w+)\s*=\s*Get(?:FirstID|TableOfIDs)\(\s*'([^']+)'", ids)}
+
+    spawnOf = {}  # template -> [spawn entries]
+    for sid, s in spawns.items():
+        if isinstance(s, dict) and s.get("template"):
+            spawnOf.setdefault(s["template"], []).append((int(sid), s))
+    templateOfId = {sid: s.get("template") for sid, s in spawns.items() if isinstance(s, dict)}
+
+    def respawn_of(mid):
+        """A spawn's respawn wait in seconds: its own spawn attributes, else its template's (None when neither sets it)."""
+        s = spawns.get(mid) or spawns.get(str(mid)) or {}
+        own = ((s.get("attributes") or {}).get("spawn") or {}).get("respawn")
+        if own is not None:
+            return own
+        tm = templates.get(s.get("template")) or {}
+        return ((tm.get("attributes") or {}).get("spawn") or {}).get("respawn")
+
+    def spawn_attr(tm, entries):
+        a = ((tm.get("attributes") or {}).get("spawn") or {})
+        types, respawn, window = set(a.get("type") or []), a.get("respawn"), a.get("window")
+        for _, s in entries:
+            sa = ((s.get("attributes") or {}).get("spawn") or {})
+            types |= set(sa.get("type") or [])
+            respawn = sa.get("respawn", respawn)
+            window = sa.get("window", window)
+        return sorted(types) or ["normal"], respawn, window
+
+    # placeholder (phOnDespawn) calls and other references in this zone
+    phCalls, popRefs, mobSpawnRefs = {}, {}, {}
+    for f in glob.glob(os.path.join(zdir, "mobs", "*.lua")):
+        src = read(f); caller = os.path.basename(f)[:-4]
+        consts = local_consts(src)
+        for m in re.finditer(r"xi\.mob\.phOnDespawn\s*\(", src):
+            a = call_args(src, m.end() - 1)
+            if len(a) < 4:
+                continue
+            target = re.findall(r"ID\.mob\.(\w+)", a[1])
+            chance, cooldown = ev(a[2], consts), ev(a[3], consts)
+            params = a[4] if len(a) > 4 else ""
+            for key in target:
+                nm = keyName.get(key)
+                if nm:
+                    phCalls.setdefault(nm, []).append({"ph": caller, "chance": chance, "cooldown": cooldown,
+                                                       "night": "nightOnly" in params, "day": "dayOnly" in params,
+                                                       "immediate": "immediate" in params})
+        for m in re.finditer(r"SpawnMob\s*\(\s*ID\.mob\.(\w+)", src):
+            nm = keyName.get(m.group(1))
+            if nm and nm != caller:
+                mobSpawnRefs.setdefault(nm, set()).add(caller)
+    for f in glob.glob(os.path.join(zdir, "npcs", "*.lua")):
+        src = read(f); npc = os.path.basename(f)[:-4]
+        if not re.search(r"popFromQM|SpawnMob", src):
+            continue
+        items = sorted(set(re.findall(r"xi\.item\.(\w+)", src)))
+        kis = sorted(set(re.findall(r"xi\.ki\.(\w+)", src)))
+        for key in set(re.findall(r"ID\.mob\.(\w+)", src)):
+            nm = keyName.get(key)
+            if nm:
+                popRefs.setdefault(nm, []).append({"npc": npc, "items": items[:4], "kis": kis[:3]})
+    refsBy = {}  # NM name -> set of 'npcs' / 'mobs' / 'zone'
+    nameKeys = {}
+    for k, v in keyName.items():
+        nameKeys.setdefault(v, set()).add(k)
+    for f in glob.glob(os.path.join(zdir, "**", "*.lua"), recursive=True):
+        if os.path.basename(f) == "IDs.lua":
+            continue
+        src = read(f)
+        rel = os.path.relpath(f, zdir).replace(os.sep, "/")
+        where = "npcs" if rel.startswith("npcs/") else "mobs" if rel.startswith("mobs/") else "zone"
+        for key in set(re.findall(r"ID\.mob\.(\w+)", src)):
+            nm = keyName.get(key)
+            if nm and not (where == "mobs" and rel == "mobs/%s.lua" % nm):
+                refsBy.setdefault(nm, set()).add(where)
+    zone_src = read(os.path.join(zdir, "Zone.lua"))
+    zone_refs = {keyName.get(k) for k in re.findall(r"ID\.mob\.(\w+)", zone_src)}
+    # (2026-12-03) which of the area script's functions name each NM (onGameHour, onZoneWeatherChange...)
+    zone_fns = {}
+    for fm in re.finditer(r"zoneObject\.(\w+)\s*=\s*function(.*?)\nend\b", zone_src, re.S):
+        for k in set(re.findall(r"ID\.mob\.(\w+)", fm.group(2))):
+            if keyName.get(k):
+                zone_fns.setdefault(keyName[k], []).append(fm.group(1))
+
+    # slot lotteries
+    slotInfo = {}
+    phLevels = {}   # NM template -> placeholder template -> [[lo, hi], ...] of its slot mates
+    for sl in slots:
+        members = (sl or {}).get("members") or {}
+        for mid, md in members.items():
+            md = md or {}
+            if md.get("chance"):
+                t = templateOfId.get(mid) or templateOfId.get(str(mid))
+                phs, waits = [], []
+                for oid in members:
+                    if oid != mid:
+                        pt = templateOfId.get(oid) or templateOfId.get(str(oid))
+                        if pt and pt != templateOfId.get(mid):
+                            phs.append(pt)
+                            # (2026-12-05) the slot mate's own level, for the NM card's Placeholder line
+                            lv = level_range([(oid, spawns.get(oid) or spawns.get(str(oid)) or {})])
+                            if lv:
+                                phLevels.setdefault(t, {}).setdefault(pt, []).append(lv)
+                            if respawn_of(oid):
+                                waits.append(respawn_of(oid))
+                if t:
+                    # (2026-12-05) "wait": how long after a placeholder's kill the slot comes back and rolls (the
+                    # placeholder's own respawn); "respawn": the same after the NM's own kill
+                    info = {"chance": md.get("chance"), "cooldown": md.get("cooldown") or 0, "ph": phs}
+                    if waits:
+                        info["wait"] = [min(waits), max(waits)]
+                    if respawn_of(mid):
+                        info["respawn"] = respawn_of(mid)
+                    slotInfo.setdefault(t, []).append(info)
+
+    garrisonIds = set()
+    boss = garrisonBoss.get(folder)
+    if boss:
+        for sid, _ in spawnOf.get(boss, []):
+            garrisonIds |= set(range(sid - 8, sid + 1))
+
+    for name, tm in templates.items():
+        if not isinstance(tm, dict):
+            continue
+        entries = spawnOf.get(name, [])
+        types, respawn, window = spawn_attr(tm, entries)
+        notorious = "notorious" in (tm.get("type") or [])
+        src = read(os.path.join(zdir, "mobs", name + ".lua"))
+        init, desp = fn_body(src, "onMobInitialize"), fn_body(src, "onMobDespawn")
+        consts = local_consts(src)
+        timer = None
+        # (2026-12-03) any receiver, as Odqan's twins (odqan2:setRespawnTime(respawnTime)), and a local set in the same
+        # function (local respawnTime = math.randomInt(7200, 18000))
+        # Another receiver counts only with a real range: a placeholder given back its own timer
+        # (ph:setRespawnTime(GetMobRespawnTime(...)), as Noble Mold) is not the NM's timer.
+        for m in re.finditer(r"\b(\w+):setRespawnTime\s*\(", desp):
+            arg = call_args(desp, m.end() - 1)[0]
+            lm = re.search(r"local\s+%s\s*=\s*([^\n]+)" % re.escape(arg), desp) if re.fullmatch(r"\w+", arg) else None
+            if lm:
+                arg = re.sub(r"\s*--.*$", "", lm.group(1))
+            value = ev(arg, consts)
+            if m.group(1) == "mob" or value:
+                timer = value or "script"
+                break
+        first = None
+        m = re.search(r"\bmob:setRespawnTime\s*\(", init)
+        if m:
+            first = ev(call_args(init, m.end() - 1)[0], consts) or "script"
+        popVar = None
+        m = re.search(r"SetServerVariable\(\s*'\[POP\][^']*'\s*,\s*GetSystemTime\(\)\s*\+\s*([^)]+)\)", desp)
+        if m:
+            popVar = ev(m.group(1), consts)
+        timedByData = (respawn or 0) >= 3600 and "normal" in types and not entries == []
+        if not notorious and not (isinstance(timer, list) and timer[0] >= 3600) and not timedByData:
+            continue
+        if not entries:
+            continue  # a template nothing places
+
+        # (every spawn at [1, 1, 1]: a script places it, as Voidwatch NMs; a respawn in the zone data alone is not a timer)
+        unplaced = all(isinstance(e.get("at"), list) and abs(e["at"][0]) < 2 and abs(e["at"][2]) < 2 for _, e in entries)
+
+        cond = []
+        if "at_night" in types: cond.append("night only")
+        if "at_evening" in types: cond.append("evening only")
+        if "weather" in types: cond.append("in its weather")
+        if "fog" in types: cond.append("in fog")
+        if "moonphase" in types: cond.append("by moon phase")
+        if window: cond.append("Vana'diel %02d:00-%02d:00" % (window.get("start", 0), window.get("end", 0)))
+
+        rec = {"zone": zid, "name": name.replace("_", " "), "ids": [sid for sid, _ in entries], "types": types,
+               "cond": cond, "species": tm.get("species") or "", "jobs": ((tm.get("attributes") or {}).get("jobs") or [])[:2],
+               "lvl": level_range(entries), "spawn": [p for p in (spawn_place(sid, s, regions) for sid, s in entries) if p]}
+        # (2026-12-03) the details: HP / MP when the zone data sets them, behaviour, drops and steal
+        attrs = tm.get("attributes") or {}
+        stats = attrs.get("stats") or {}
+        for key in ("hp", "mp"):
+            if stats.get(key):
+                rec[key] = stats[key]
+        behave = [k for k in ("aggressive", "links", "true_detection") if (attrs.get("behaviors") or {}).get(k)]
+        if behave:
+            rec["behave"] = behave
+        if attrs.get("detects"):
+            rec["detects"] = attrs["detects"]
+        loot = tm.get("loot") or {}
+        drops = []
+        for dr in loot.get("drops") or []:
+            dr = dr or {}
+            chance = dr.get("chance")
+            rate = DROP_RATE.get(chance, chance if isinstance(chance, (int, float)) else 0)
+            if dr.get("item"):
+                drops.append([dr["item"], rate])
+                used_items.add(dr["item"])
+            elif isinstance(dr.get("one_of"), dict):
+                drops.append([None, rate, [[k, w] for k, w in dr["one_of"].items()]])
+                used_items.update(dr["one_of"])
+        if drops:
+            rec["drops"] = drops
+        if loot.get("steal"):
+            rec["steal"] = loot["steal"] if isinstance(loot["steal"], list) else [loot["steal"]]
+            used_items.update(rec["steal"])
+        # (2026-12-03) jobs and base stats: the species' attributes (ecosystem > family > species) under the template's
+        merged = mobdb.merge_attrs((SPECIES.get(tm.get("species")) or (None, {}))[1], attrs)
+        jobs = [str(j).lower() for j in (merged.get("jobs") or [])][:2]
+        rec["jobs"] = (jobs + ["war", "war"])[:2] if jobs else ["war", "war"]
+        rec["job_default"] = not jobs
+        letters = merged.get("stats") or {}
+        ranks = [RANK.get(str(letters.get(s, "c")).lower(), 3) for s in STATS]
+        if rec["lvl"]:
+            sub_zone = folder.replace("_", "").lower() in SUB_JOB_ZONES
+            rec["stat"] = {"lo": mob_stats(ranks, GRADES, rec["jobs"][0], rec["jobs"][1], rec["lvl"][0], sub_zone),
+                           "hi": mob_stats(ranks, GRADES, rec["jobs"][0], rec["jobs"][1], rec["lvl"][1], sub_zone),
+                           "ranks": "".join("?abcdefg"[r] for r in ranks)}
+        if tm.get("content") and tm.get("content") != "none":
+            rec["content"] = tm["content"]  # the content it came with (rotz, wotg, abyssea, rov...), over its area's
+        if not notorious:
+            rec["big"] = True  # not marked notorious: an hour or more between spawns
+        if name in KINGS and folder in ("dragons_aery", "valley_of_sorrows", "behemoths_dominion"):
+            kind = "king"
+            rec["time"] = {"window": [75600, 86400]}
+        elif "xi.voidwalker." in src:
+            # (2026-12-03) Voidwalker NMs: sensed with an Abyssite (Assai Nybaem, Ru'Lude Gardens) and /heal, placed
+            # by voidwalker.lua (their spawns are at [1, 1, 1]); main.ENABLE_VOIDWALKER switches it
+            kind = "voidwalker"
+            rec["time"] = {}
+        elif "dynamis" in ztype or "instanced" in ztype or re.search(r"dynamis|limbus|temenos|apollyon|nyzul|salvage|einherjar|hazhalm|walk_of_echoes|remnants", folder):
+            kind = "instance"
+            rec["time"] = {}
+        elif name in slotInfo or name in phCalls or "phList" in src or "lottery" in types:
+            kind = "lottery"
+            rec["time"] = {"slots": slotInfo.get(name, []), "calls": phCalls.get(name, [])}
+            # (2026-12-05) each placeholder's level: a slot mate's own, a script placeholder's from all its spawns
+            phLv = {p: [min(r[0] for r in rs), max(r[1] for r in rs)] for p, rs in phLevels.get(name, {}).items()}
+            for c in rec["time"]["calls"]:
+                lv = level_range(spawnOf.get(c["ph"], []))
+                if lv and c["ph"] not in phLv:
+                    phLv[c["ph"]] = lv
+            if phLv:
+                rec["ph_lvl"] = phLv
+        elif popVar is not None:
+            kind = "timed"
+            rec["time"] = {"timer": popVar, "data": None, "first": None, "serverVar": True}
+        elif timer is not None or (respawn and "normal" in types and not set(types) & {"scripted", "windowed"} and not unplaced) or (
+                "scripted" in types and first is not None):
+            kind = "timed" if not cond else "condition"
+            rec["time"] = {"timer": timer, "data": respawn, "first": first}
+        elif cond and not set(types) & {"scripted"} and not unplaced:
+            kind = "condition"
+            rec["time"] = {"data": respawn}
+        elif name in popRefs:
+            kind = "forcepop"
+            rec["time"] = {"pops": popRefs[name], "popVar": popVar}
+        elif zscript in bf_text:
+            kind = "battlefield"
+            rec["time"] = {}
+        elif any(sid in garrisonIds for sid, _ in entries) or ("scripted" in types and re.search(
+                r"^(Theoyagudo|Demisahagin|Halforc|Hobgoblin|Metaquadav|Gigas|Contantican|Antican|Orcish|Yagudo|Goblin|Quadav|Sahagin|Tonberry|Demon|Mamool_Ja|Troll|Lamia|Kindred)_"
+                r"(Warrior|Monk|White_Mage|Black_Mage|Red_Mage|Thief|Paladin|Dark_Knight|Beastmaster|Bard|Ranger|Samurai|Ninja|Dragoon|Summoner)$", name)):
+            kind = "system"
+            rec["time"] = {"system": "Conquest Garrison wave"}
+        elif name == "Mimic" or name.startswith("Mimic_"):
+            kind = "system"
+            rec["time"] = {"system": "Treasure chest or coffer Mimic"}
+        elif "Besieged" in name or (folder == "al_zahbi" and "scripted" in types):
+            kind = "system"
+            rec["time"] = {"system": "Besieged"}
+        elif "npcs" in refsBy.get(name, ()):
+            kind = "forcepop"
+            rec["time"] = {"pops": [], "popVar": popVar, "loose": True}
+        elif name in mobSpawnRefs or name in zone_refs or refsBy.get(name):
+            kind = "linked"
+            rec["time"] = {"by": sorted(x.replace("_", " ") for x in mobSpawnRefs.get(name, []))[:4], "zoneScript": name in zone_refs}
+            if zone_fns.get(name):
+                rec["time"]["zoneFns"] = zone_fns[name]
+        elif re.search(r"\b%s\b" % re.escape(name), quest_text):
+            kind = "quest"
+            rec["time"] = {}
+        elif not src and "scripted" in types:
+            kind = "unused"
+            rec["time"] = {}
+        elif "normal" in types and not set(types) & {"scripted", "windowed"} and not unplaced:
+            kind = "timed"
+            rec["time"] = {"timer": None, "data": respawn, "first": first}
+        else:
+            kind = "other"
+            rec["time"] = {}
+        rec["kind"] = kind
+        for key, value in HOW.get("%d:%s" % (zid, rec["name"]), {}).items():
+            if key in ("how", "note"):
+                rec[key] = value
+        if popVar and kind != "forcepop":
+            rec["time"]["popVar"] = popVar
+        nms.append(rec)
+
+nms.sort(key=lambda n: (n["zone"], n["name"]))
+used = {n["zone"] for n in nms}
+
+# the items NMs drop or have stolen: [id, Japanese name, kind (equip / weapon / item), rare, ex, level, jobs, slot]
+equip = {}
+for m in re.finditer(r"VALUES \((\d+),'([^']*)',(\d+),(\d+),(\d+),\d+,\d+,\d+,(\d+),", read(P("sql", "item_equipment.sql"))):
+    equip[m.group(2)] = (int(m.group(3)), int(m.group(5)), int(m.group(6)))
+items = {}
+for m in re.finditer(r"VALUES \((\d+),\d+,'([^']*)','[^']*','([^']*)',@(\w+),\d+,([^,]*),", read(P("sql", "item_basic.sql"))):
+    slug = m.group(2)
+    if slug not in used_items:
+        continue
+    flags = m.group(5)
+    kind = {"EQUIPMENT_TYPE": "equip", "WEAPON_TYPE": "weapon"}.get(m.group(4), "item")
+    lvl, jobs, slot = equip.get(slug, (0, 0, 0))
+    items[slug] = [int(m.group(1)), m.group(3), kind, int("FLAG_RARE" in flags), int("FLAG_EX" in flags), lvl, jobs, slot]
+with open(OUT, "w", encoding="utf-8", newline="\n") as f:
+    f.write('{"note": "Made by tools/make_nm_data.py from the server zone data and scripts. Do not edit.",\n')
+    f.write(' "zones": {\n')
+    f.write(",\n".join('  "%d": %s' % (z, json.dumps(zones[z], ensure_ascii=True)) for z in sorted(used)))
+    f.write('\n },\n "items": {\n')
+    f.write(",\n".join('  "%s": %s' % (k, json.dumps(items[k], ensure_ascii=True)) for k in sorted(items)))
+    f.write('\n },\n "nms": [\n')
+    f.write(",\n".join("  " + json.dumps(n, ensure_ascii=True, separators=(",", ":")) for n in nms))
+    f.write("\n]}\n")
+from collections import Counter
+print("%d NMs in %d areas -> %s (%d KB)" % (len(nms), len(used), OUT, os.path.getsize(OUT) // 1024))
+print(Counter(n["kind"] for n in nms))

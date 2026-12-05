@@ -106,6 +106,10 @@ song that plays and who made it.
   menu's gear locks and weapon types, and squad gear fixes.
 - **K-Andy**: bot players' navigation (shared combat spots, staggered follow formation, smooth movement).
 - **Dallan**: the Chocobo Companion (the idea and the follow code, on Phoenix's Chocobo Raising).
+- **[kenny-wong](https://github.com/kenny-wong)**: the **World monitor** (`world-monitor/`,
+  [xifo-world-monitor](https://github.com/kenny-wong/xifo-world-monitor), GNU GPL v3): the local page of your world (bot
+  players, NMs and timers, the server, the local AI, the commands), carried in the kit as his project; shown in the app's
+  Wiki > World and in game by our `worldmonitor` add-on.
 - **Records of Vana'diel** (a pack of FINAL FANTASY XI characters drawn as 8 / 16-bit sprites): the characters on the
   buttons and the title banner of the launcher's 8-Bit theme (`assets/press/8bit-ui`; the sprites used are in
   `art-src/8bit-sprites`).

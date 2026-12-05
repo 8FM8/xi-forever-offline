@@ -1,0 +1,81 @@
+// The World monitor program itself against its files: what the page offers (Restart monitor, Reload page).
+// DOM-free, tested with Node by tests/test_world_monitor_restart.py and tests/test_world_monitor_features.py.
+
+// pageVersion: the files' version when this page was loaded (the page's own code is that version).
+// Returns null when all is in step, else { kind: 'restart' | 'reload' | 'failed', text, action, button }.
+export function monitorNotice(w, pageVersion) {
+  const p = w && w.program;
+  if (!p) {
+    // a program from before 1.13.0 does not say what it is and has no restart: it must be started again by hand
+    if (!w || !w.version || !pageVersion || w.version === pageVersion) return null;
+    return { kind: 'failed', action: null, button: null,
+      text: `The World monitor program is running version ${w.version}, older than this page, and cannot restart itself. Close it and start it again from the launcher (World page).` };
+  }
+  const files = p.files || {};
+  if (p.restart_error) {
+    return { kind: 'failed', action: 'restart', button: 'Try again',
+      text: `Restart failed, so the monitor carries on as version ${p.version}: ${p.restart_error}` };
+  }
+  if (files.version && files.version !== p.version) {
+    return { kind: 'restart', action: 'restart', button: 'Restart monitor',
+      text: `The World monitor program is running version ${p.version}, but its files are version ${files.version}. Restart it to use them.` };
+  }
+  // (2.17.5) only a new VERSION asks for a restart: files saved while still being edited (same version) do not
+  if (pageVersion && pageVersion !== p.version) {
+    return { kind: 'reload', action: 'reload', button: 'Reload page',
+      text: `This page is version ${pageVersion}, but the monitor now runs version ${p.version}. Reload the page.` };
+  }
+  return null;
+}
+
+// the version badge in the header: one version when all agree, else both
+export function versionBadge(w, pageVersion) {
+  const p = w && w.program;
+  if (!p) {
+    const old = Boolean(w && w.version && pageVersion && w.version !== pageVersion);
+    return { text: w && w.version ? `v${w.version}${old ? ` running, page v${pageVersion}` : ''}` : '', title: 'World monitor version', stale: old };
+  }
+  const files = (p.files || {}).version;
+  const started = new Date(p.started * 1000).toLocaleString();
+  const title = [`Running: version ${p.version} (process ${p.pid}, started ${started})`,
+    `Files: version ${files || '?'}`, `Page: version ${pageVersion || p.version}`].join('\n');
+  if (files && files !== p.version) return { text: `v${p.version} running, v${files} on disk`, title, stale: true };
+  if (pageVersion && pageVersion !== p.version) return { text: `page v${pageVersion}, monitor v${p.version}`, title, stale: true };
+  return { text: `v${p.version}`, title, stale: false };
+}
+
+// (2.0.0) a live feed this game server does not write (world_monitor_features.py: the server add-on is not installed,
+// or the server's squad code reports no lines). Returns the sentence the page shows (the program's "why"), or '' while
+// the feed is there (or the program did not say: an older program, or the server's modules unreadable).
+export function featureMissing(f) {
+  if (!f || f.on !== false) return '';
+  return f.why || `This server does not write ${f.what}.`;
+}
+
+// (2.6.0) a newer World monitor on GitHub (world_monitor_update.py, /api/update). dismissed: the version the user said
+// "Later" to (it shows again for a newer one). Returns null, or { text, notes, url, button, why }.
+export function updateNotice(u, dismissed) {
+  if (!u || !u.available || !u.latest) return null;
+  if (dismissed && dismissed === u.latest.version) return null;
+  const notes = (u.latest.notes || '').split('\n').map((l) => l.replace(/^[-*#\s]+/, '').trim()).filter(Boolean)[0] || '';
+  return {
+    text: `World monitor ${u.latest.version} is available (you have ${u.current}).`,
+    notes,
+    url: u.latest.url || '',
+    button: u.can_update ? 'Update now' : null,
+    why: u.can_update ? '' : (u.busy ? 'An update is under way.' : (u.why_not ? `It is not updated from here: ${u.why_not}.` : '')),
+  };
+}
+
+// (2.6.0) the server add-on (/api/world addon): installing it failed, or it changed after the map server started (the
+// map server reads its Lua only when it starts). Returns null, or { kind, text }.
+export function addonNotice(a) {
+  if (!a) return null;
+  if (a.install && a.install.ok === false) return { kind: 'failed', text: a.install.message };
+  if (a.pending) {
+    const at = (t) => new Date(t * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const when = a.map_started && a.changed ? ` (map server running since ${at(a.map_started)}; add-on changed ${at(a.changed)})` : '';
+    return { kind: '', text: `The server add-on changed after the map server started, so the map server still runs the old one${when}. Restart the map server to load it (from the launcher: PLAY, or close the launcher and start again).` };
+  }
+  return null;
+}

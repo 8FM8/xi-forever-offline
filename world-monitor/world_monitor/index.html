@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XIFO World Monitor</title>
+<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="icon-16.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1><img class="logo" src="icon-128.png" width="46" height="46" alt="">XIFO World Monitor</h1>
+    <span id="version" class="version" title="World monitor version"></span>
+    <button id="lang-btn" class="lang-btn" type="button" aria-pressed="false">EN</button>
+  </div>
+  <nav class="tabs" aria-label="Pages">
+    <!-- (2026-12-04) a small line icon before each tab's name, drawn in the tab's own colour (currentColor) -->
+    <a href="./" data-tab="world" aria-current="page"><svg class="ticon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.2c2.6.2 4.5 2.1 4.5 4.8"/></svg>Bots</a>
+    <a href="./#tab=nms" data-tab="nms"><svg class="ticon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5l2.5 4M19 3.5l-2.5 4"/><path d="M12 5.5c-4.1 0-7 2.9-7 6.6 0 2.2 1 3.8 2.5 4.8V20h9v-3.1c1.5-1 2.5-2.6 2.5-4.8 0-3.7-2.9-6.6-7-6.6z"/><circle cx="9.3" cy="12" r="1.4"/><circle cx="14.7" cy="12" r="1.4"/><path d="M10.5 20v-2M13.5 20v-2"/></svg>NMs</a>
+    <a href="./#tab=ai" data-tab="ai"><svg class="ticon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5"/></svg>Local AI</a>
+    <a href="./#tab=server" data-tab="server"><svg class="ticon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="7" rx="1.5"/><rect x="3.5" y="13" width="17" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></svg>Server <i id="tab-server-dot" class="tdot" hidden></i></a>
+    <a href="./#tab=commands" data-tab="commands"><svg class="ticon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="M6.5 9.5l3 2.5-3 2.5M12 15h5"/></svg>Commands</a>
+  </nav>
+  <div id="top-chips" class="schips top-chips" role="group" aria-label="Server programs and the database"></div>
+  <div id="live" class="live off" role="status">Connecting...</div>
+</header>
+
+<div id="mon-banner" class="mon-banner" role="status" hidden>
+  <span id="mon-text"></span>
+  <button id="mon-act" type="button"></button>
+</div>
+<div id="upd-banner" class="mon-banner upd" role="status" hidden>
+  <span><b id="upd-text"></b> <span id="upd-notes" class="muted"></span> <span id="upd-why" class="muted"></span></span>
+  <a id="upd-link" href="#" target="_blank" rel="noopener">What's new</a>
+  <button id="upd-act" type="button">Update now</button>
+  <button id="upd-later" type="button" class="ghost">Later</button>
+</div>
+<div id="addon-banner" class="mon-banner" role="status" hidden><span id="addon-text"></span></div>
+
+<div class="view view-world" data-view="world">
+  <p id="notice" class="notice" hidden></p>
+  <section id="tiles" class="tiles" aria-label="Totals"></section>
+  <main class="layout">
+    <section class="panel areas">
+      <div class="panel-head">
+        <h2>Areas</h2>
+        <span class="hint">click a region, nation or area to filter</span>
+      </div>
+      <div id="minimap" class="minimap"></div>
+      <div id="minimap-legend" class="legend" aria-label="Map colours">
+        <span title="Kingdom of San d'Oria"><i class="swatch n-sandy"></i>San d'Oria</span><span title="Republic of Bastok"><i class="swatch n-bastok"></i>Bastok</span>
+        <span title="Federation of Windurst"><i class="swatch n-windy"></i>Windurst</span><span title="Grand Duchy of Jeuno"><i class="swatch n-jeuno"></i>Jeuno</span>
+        <span><i class="swatch n-other"></i>other regions</span>
+        <span><i class="ring"></i>you</span>
+      </div>
+      <div class="scroll">
+        <table id="areas" class="grid">
+          <thead><tr>
+            <th>Area</th><th class="num" title="Bot players online here">Bots</th>
+            <th class="num" title="Hunting (solo or bot party)">Hunt</th><th class="num" title="Average level of the bots here">Avg</th>
+            <th class="num" title="Town crowd (scenery, not bot players)">Crowd</th><th class="num" title="Field parties (scenery, not bot players)">Field</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- (2.20.0, user 2026-12-04: "can also reorganize the screen in Bots", option C picked from drawn options: four
+         columns) an area picked in the Areas table opens this column between the areas and the bot list: the area's own
+         game map with every bot at its spot and their activities under it, then who is here (levels and jobs). The bot
+         list keeps its full height. -->
+    <div id="am-col" class="am-col" hidden>
+    <section id="area-map" class="panel area-map">
+      <div class="panel-head">
+        <h2>Area map <span id="am-name" class="muted"></span></h2>
+        <button id="am-close" class="chip" type="button" title="Close the area map (and show every area's bots)">Close</button>
+      </div>
+      <div id="am-floors" class="am-floors" hidden></div>
+      <div id="am-pic" class="am-pic"></div>
+      <div id="am-note" class="hint am-note"></div>
+      <div id="am-kinds" class="am-kinds" aria-label="The bots on this map by what they are doing"></div>
+    </section>
+    <section class="panel am-who" aria-label="Who is here">
+      <div class="panel-head"><h2>Who is here</h2><span id="am-who-note" class="hint"></span></div>
+      <div id="am-who" class="am-who-body scroll"></div>
+    </section>
+    </div>
+
+    <div class="mid">
+    <section class="panel bots">
+      <div class="panel-head toolbar">
+        <h2>Bot players <span id="count" class="muted"></span></h2>
+        <input id="q" type="search" placeholder="Search name, area, doing..." aria-label="Search">
+        <select id="show" aria-label="Which bots">
+          <option value="online">Online</option>
+          <option value="all">All</option>
+          <option value="offline">Offline</option>
+          <option value="retired">Retired</option>
+        </select>
+        <select id="kind" aria-label="Activity"><option value="">Any activity</option></select>
+        <select id="job" aria-label="Job"><option value="">Any job</option></select>
+        <button id="clear-zone" class="chip" hidden></button>
+      </div>
+      <div class="scroll">
+        <table id="bots" class="grid">
+          <thead><tr>
+            <th data-sort="name">Name</th>
+            <th data-sort="lvl" class="num">Lv</th>
+            <th data-sort="job">Job</th>
+            <th data-sort="area">Area</th>
+            <th data-sort="kind">Doing</th>
+            <th data-sort="hpp" class="num">HP</th>
+            <th data-sort="gil" class="num">Gil</th>
+            <th data-sort="nation">Nation</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+    </div>
+
+    <section class="side">
+      <div class="panel">
+        <div class="panel-head"><h2>What they are doing</h2><span class="hint" id="doing-basic" hidden>basic: seen from the game</span></div>
+        <div id="kinds" class="bars"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Levels</h2><span class="hint">whole roster</span></div>
+        <div id="levels" class="hist"></div>
+      </div>
+      <div class="panel news">
+        <div class="panel-head"><h2>World news</h2><span class="hint">from the bots' life stories</span></div>
+        <ol id="news" class="feed"></ol>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="view view-nms" data-view="nms" hidden>
+  <section id="nm-tiles" class="tiles" aria-label="NM totals"></section>
+  <div class="nm-bar">
+    <input id="nm-q" type="search" placeholder="Find an NM or family..." aria-label="Find an NM">
+    <label class="check"><input type="checkbox" id="nm-up"> up now only</label>
+    <span class="nm-done-wrap"><span class="hint">Checklist:</span> <span id="nm-done" class="seg" role="group" aria-label="Checklist: show"></span></span>
+    <span id="nm-you" class="nm-you" hidden></span>
+    <span id="nm-check-msg" class="nm-check-msg" role="alert" hidden></span>
+    <span id="nm-live" class="nm-live off" role="status">Reading...</span>
+  </div>
+  <!-- (2026-12-03, kenny-wong: "the big map can be reduced and show more mini map, and better not much scroll"; layout
+       B3 picked from drawn options) the filters in two short rows, their help on hover -->
+  <div class="nm-exps-row"><span class="hint nm-flabel" title="Release dates in Japan; your server's are on at first. Click to show or hide, Ctrl+click for one only, Shift+click for the world as of that release.">Added with</span>
+    <div id="nm-exps" class="exp-chips" role="group" aria-label="Expansions"></div></div>
+  <div class="nm-kinds-row"><span class="hint nm-flabel" title="Click to show or hide, Ctrl+click for one kind only.">How they spawn</span>
+    <div id="nm-kinds" class="seg wrap" role="group" aria-label="How they spawn"></div></div>
+  <!-- (2.20.0, user 2026-12-04: "re organize the layout in NM", option A picked from drawn options: like the Bots tab)
+       the world and its region's maps | the area's map with its NMs beside it, the Up now list / NM log under them |
+       the picked NM in a closable panel at the right that opens when an NM is clicked -->
+  <main class="nm-board">
+    <div class="nm-col nm-col-world">
+      <section class="panel nm-world">
+        <div class="panel-head"><h2 title="The game's world map: bubble = NMs of a region (up now / all when some are up), green arc = up now. A bubble pulses with +1 / -1 when NMs there come up or go down.">Vana'diel</h2>
+          <div class="legend nm-legend" aria-label="Colours">
+            <span><i class="swatch s-up"></i>up</span><span><i class="swatch s-soon"></i>&lt; 1 h</span>
+            <span title="lottery NM: its placeholder can pop it"><i class="swatch s-ready"></i>can pop</span><span title="respawn later, or a cooldown runs"><i class="swatch s-wait"></i>later</span>
+            <span><i class="swatch s-none"></i>no timer</span>
+          </div>
+          <span id="nm-next" class="nm-next off" role="timer" aria-live="off"></span></div>
+        <div id="nm-worldmap" class="nm-worldmap"></div>
+        <div id="nm-nations" class="legend nm-nations" aria-label="Nation colours"></div>
+      </section>
+      <section class="panel nm-region">
+        <div class="panel-head"><h2 id="nm-region-title">Region</h2><span class="hint">the game's own maps</span></div>
+        <div id="nm-areas" class="nm-cards scroll"></div>
+      </section>
+    </div>
+    <div class="nm-col nm-col-main">
+      <section class="panel nm-area">
+        <div class="panel-head"><h2 id="nm-area-title">Pick an area</h2><div id="nm-floors" class="seg" role="group" aria-label="Maps of this area"></div></div>
+        <div class="nm-area-body">
+          <div id="nm-map" class="nm-map"></div>
+          <div class="nm-list">
+            <div class="nm-list-head"><h3>NMs here <span class="muted" id="nm-count"></span></h3><span class="hint">times under your RULES</span></div>
+            <div class="scroll nm-table-scroll">
+              <table id="nm-table" class="grid">
+                <thead><tr><th class="done" title="Beaten (tick to mark)">&#10003;</th><th>NM</th><th class="num">Lv</th><th>How</th><th title="A lottery NM's placeholder: kill it to roll for the NM">Placeholder</th><th title="The release it came with (Japan)">Added</th><th>Now</th><th title="Grid square on the map">Where</th><th title="How it spawns on retail (the era)">Retail</th><th title="How it spawns with your RULES (Timed NM wait, lottery chance and cooldown)">Yours</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="panel nm-log-panel">
+        <!-- (2.19.0, user 2026-12-04) two tabs: every NM up now across all regions, and the NM log -->
+        <div class="panel-head"><div id="nm-feed-tabs" class="nm-feed-tabs" role="tablist" aria-label="Up now or NM log"></div>
+          <span id="nm-up-note" class="hint" hidden></span><div id="nm-log-kinds" class="seg" role="group" aria-label="NM log: show"></div></div>
+        <div id="nm-uplist" class="nm-uplist scroll" aria-label="Every NM up now, by region" hidden></div>
+        <ol id="nm-log" class="nm-log scroll" aria-label="What happened to NMs, newest first"></ol>
+      </section>
+    </div>
+    <aside class="panel nm-pick" hidden aria-label="The picked NM">
+      <button id="nm-pick-close" class="close" type="button" title="Close (Esc)" aria-label="Close">&times;</button>
+      <div id="nm-detail" class="nm-detail scroll"></div>
+    </aside>
+  </main>
+</div>
+<div class="view view-ai" data-view="ai" hidden>
+  <section class="sys panel" aria-label="Local AI">
+    <div class="panel-head"><h2>Local AI</h2><span class="hint">Ollama: squad chat, town and bot chatter</span></div>
+    <div class="sys-body one"><div id="sys-ai" class="sys-col"></div></div>
+  </section>
+  <section id="activity" class="perf activity panel" aria-label="AI activity">
+    <div class="panel-head">
+      <h2>AI activity</h2>
+      <span class="hint" id="act-note">every answer the local AI gave: who asked, how long it took, how fast it read and wrote</span>
+      <div class="seg" role="group" aria-label="Time range" id="act-range">
+        <button data-hours="1">1h</button><button data-hours="2">2h</button><button data-hours="6">6h</button><button data-hours="24">24h</button>
+      </div>
+    </div>
+    <div class="act-body" id="act-body">
+      <div class="act-top">
+        <div class="perf-tiles act-tiles" id="act-tiles"></div>
+        <div class="chart" id="act-chart"></div>
+        <div class="act-side">
+          <h3>Who asked</h3>
+          <div id="act-sources" class="bars"></div>
+          <div class="act-legend"><span><i class="ring-dot"></i>big dot: loaded the model first</span></div>
+        </div>
+      </div>
+      <ul id="act-warn" class="act-warn" hidden></ul>
+      <div class="act-table-head"><h3>Answers <span class="muted" id="act-count"></span></h3><span class="hint" id="act-log"></span></div>
+      <div class="scroll act-scroll">
+        <table id="act-table" class="grid">
+          <thead><tr>
+            <th>Time</th><th>Who asked</th><th class="num" title="How long the helper waited for the answer">Took</th>
+            <th class="num" title="Prompt size in tokens, and how many were reused from the last prompt">Prompt</th>
+            <th class="num" title="Reply size in tokens">Reply</th>
+            <th class="num" title="Prompt tokens read a second">Read/s</th><th class="num" title="Reply tokens written a second">Write/s</th>
+            <th>Model</th><th>Notes</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+  <section id="party" class="perf party panel" aria-label="Party chat">
+    <div class="panel-head">
+      <h2>Party chat</h2>
+      <span class="hint" id="party-counts">what your squad says, AI-written or built-in</span>
+      <div class="seg" role="group" aria-label="Show" id="party-filter"></div>
+    </div>
+    <div id="party-body" class="party-body">
+      <ol id="party-feed" class="feed party-feed"></ol>
+    </div>
+  </section>
+</div>
+
+<div class="view view-server" data-view="server" hidden>
+  <section class="panel srv-control" aria-label="Start and stop the server">
+    <div class="panel-head">
+      <h2>Server</h2><span class="hint" id="srv-owner"></span>
+      <div class="srv-buttons">
+        <button type="button" id="srv-start" class="btn go" disabled>Start server</button>
+        <button type="button" id="srv-restart" class="btn" disabled>Restart server</button>
+        <button type="button" id="srv-stop" class="btn danger" disabled>Stop server</button>
+      </div>
+    </div>
+    <div id="srv-programs" class="srv-programs" role="group" aria-label="Each game server"></div>
+    <div id="srv-body" class="srv-body" aria-live="polite"></div>
+  </section>
+  <section id="perf" class="perf panel" aria-label="Server performance">
+    <div class="panel-head">
+      <h2>Server performance</h2>
+      <span class="hint" id="perf-note">CPU as a share of one core (100% = one core full); the charts are xi_map's</span>
+      <div class="seg" role="group" aria-label="Time range" id="perf-range">
+        <button data-hours="1">1h</button><button data-hours="2">2h</button><button data-hours="6">6h</button><button data-hours="24">24h</button>
+      </div>
+    </div>
+    <div class="perf-body" id="perf-body">
+      <div class="perf-programs" id="perf-programs"></div>
+      <div class="perf-tiles" id="perf-tiles"></div>
+      <figure class="perf-time">
+        <figcaption>Over time</figcaption>
+        <div class="chart" id="chart-bots" data-label="Bots online"></div>
+        <div class="chart" id="chart-cpu" data-label="CPU % of one core"></div>
+      </figure>
+      <figure class="perf-buckets">
+        <figcaption>Average CPU by bots online <span class="muted" id="buckets-note"></span></figcaption>
+        <div class="chart" id="chart-buckets"></div>
+      </figure>
+    </div>
+  </section>
+</div>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+
+<aside id="detail" class="detail" hidden aria-label="Bot details">
+  <button id="close" class="close" aria-label="Close">&times;</button>
+  <div id="detail-body"></div>
+</aside>
+
+<!-- (2026-12-03, kenny-wong: "why when I switch between commands tab and it will flash and jump") Commands is a tab
+     like the others, no longer a page of its own that reloads -->
+<div class="view view-commands" data-view="commands" hidden>
+  <p id="cmd-notice" class="notice" hidden></p>
+  <section class="levels" aria-label="GM levels">
+    <div class="levels-head">
+      <h2>GM levels</h2>
+      <!-- (2026-12-03, kenny-wong: "can move the Show for below, can be near GM levels") -->
+      <label class="who">
+        <span class="muted">Show for</span>
+        <select id="char" aria-label="Character"><option value="">every GM level</option></select>
+      </label>
+      <span class="hint">Each level can use its own commands and every level below it. Click a level to list only its commands.</span>
+      <details class="howto">
+        <summary>How to change a character's GM level</summary>
+        <ul id="set-level"></ul>
+      </details>
+    </div>
+    <div id="level-cards" class="level-cards"></div>
+    <div id="level-detail" class="level-detail" hidden></div>
+  </section>
+
+  <main class="cmd-layout">
+    <section class="panel cmd-list">
+      <div class="panel-head toolbar">
+        <h2>Commands <span id="cmd-count" class="muted"></span></h2>
+        <input id="cmd-q" type="search" placeholder="Search: name, what it does..." aria-label="Search commands">
+        <select id="group" aria-label="Group"><option value="">Every group</option></select>
+        <label class="check"><input id="mine" type="checkbox"> <span id="mine-label">only what I can use</span></label>
+      </div>
+      <div id="origins" class="origin-bar" role="group" aria-label="Where the commands come from"></div>
+      <div id="list" class="scroll" role="list"></div>
+    </section>
+
+    <aside id="cmd" class="panel cmd-detail" aria-label="Command details" aria-live="polite">
+      <div class="empty">Pick a command to see how to use it and what it does.</div>
+    </aside>
+  </main>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

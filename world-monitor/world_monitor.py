@@ -1,0 +1,1298 @@
+"""World monitor: a local web page that shows what the bot players of your world are doing.
+
+    python world_monitor.py [--port 8870] [--no-browser] [--kit <the XI: Forever Offline kit folder>]
+
+The kit (config.json, logs) is found by itself when --kit is left out: see world_monitor_paths.py. Which live feeds
+your server writes, and what a plain XIFO server lacks: world_monitor_features.py and server-addon/README.md.
+
+Opens http://127.0.0.1:8870/ in your browser. The page refreshes itself every 5 seconds.
+
+Where the data comes from:
+  * <server>/log/world_status.json, written every 5 s by the server while you play (bots_status.lua):
+    each online bot's area, position, HP/MP and what it is doing, the real players, crowds and field parties.
+  * the game database: every bot character (online or not) with its level, jobs, gil, nation and last area.
+  * <server>/modules/custom/lua/bots_story.txt: the bots' life stories (levels, jobs, ranks, linkshells, deaths).
+  * <server>/modules/custom/lua/bots_retired.lua: bots that stopped playing for good.
+  * the map server process itself (world_monitor_perf.py): its CPU and memory every 5 s, with the bots online and
+    the overload warnings in its log, kept in <kit>/logs/world_monitor_perf.csv for the Server performance charts.
+  * the Commands tab (#tab=commands, /api/commands; commands.html sends old links there): every in-game "!" command of the server by GM level, read from
+    <server>/scripts/commands and the modules init.txt loads (world_monitor_commands.py), with the hand-written notes
+    in world_monitor/commands_notes.json, and your own characters' GM levels from the database.
+  * this PC's process list (world_monitor_ai.py): which of the five server programs run, so a stopped server says so
+    instead of showing the last live file; and the local AI (/api/ai): Ollama running or not, the models it holds and
+    the RAM and VRAM they use.
+  * Ollama's own log and the AI helpers' logs (world_monitor_ollama.py, /api/ai/activity): every AI answer while you
+    played, who asked, how long it took, prompt size, reading / writing speed, model loads and full re-reads.
+  * <server>/log/squad_chat_feed.log, written by squad.lua (squadChatLog): every line your squad mates say in party
+    chat or on the linkshell, marked AI (the chat helper's model wrote it) or built-in, and what you said to them
+    (/api/party, the Party chat feed).
+  * the NMs tab (world_monitor_nms.py, /api/nms, /api/nms/live, /api/nms/area): every notorious monster from
+    world_monitor/nm_data.json, its state now from <server>/log/nm_status.json (nm_status.lua, written only while the
+    tab asks) and the NM timers saved in the database; the area maps are the game's own pictures, read from the FFXI
+    client folder (config.json ffxi_client_dir) by world_monitor_maps.py (/api/map), and so are Vana'diel's world map
+    and the expansions' Japanese logos (/api/logo). An NM's card (/api/nms/detail) has its HP, behaviour, drops and
+    steal from nm_data.json, and its photo (/api/nms/photo) is FFXIclopedia's page picture: the wiki's API is asked
+    which picture it is (only the NM's name is sent) when its card is first opened, the answer is kept in
+    <kit>/logs/world_monitor_photos.json, and the browser loads the picture from the wiki's picture server.
+  * the NM log (/api/nms/events): what happened to NMs, from <server>/log/nm_events.jsonl, which the map server
+    appends whether or not the page is open (nm_events.lua): spawns, kills with who killed them, despawns and
+    placeholder rolls. The world map's bubbles pulse with +1 / -1 when NMs come up or go down, and its header counts
+    down to the map server's next NM file.
+  * your NM checklist (/api/nms/checklist): the NMs you marked beaten and the drops you ticked, kept in
+    <kit>/nm_checklist.json (the only file the page writes; only this page may change it).
+
+It only reads the game. Nothing in the game or the database is changed. Only this PC can open the page (127.0.0.1).
+Needs the `mariadb` package (pip install mariadb), like the kit's other database tools.
+"""
+import argparse
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+import world_monitor_paths as paths  # (first: it finds the kit and its launcher modules)
+import world_monitor_addon as addon_info
+import world_monitor_ai as ai_info
+import world_monitor_commands as commands_info
+import world_monitor_control as control_info
+import world_monitor_features as features_info
+import world_monitor_items as items_info
+import world_monitor_maps as maps_info
+import world_monitor_nms as nms_info
+import world_monitor_ollama as ollama_log
+import world_monitor_perf as perf
+import world_monitor_update as update_info
+
+# The World monitor's own version, shown on the page (1.x.0 = a new feature, 1.0.x = a small fix):
+#   1.0.0 the page: totals, areas, bot list, what they do, levels, world news, a bot's details
+#   1.1.0 server performance: CPU and memory of xi_map, CPU by bots online, an estimated limit
+#   1.2.0 areas grouped by nation and region, and a mini map of where the bots are
+#   1.3.0 Commands page: every in-game command of the server by GM level, how to use it and what it does
+#   1.4.0 Commands page: where each command comes from (LSB, Phoenix, XIFO, self-made) as a badge and a filter
+#   1.5.0 server status from the running programs (a stopped server says so) and the local AI: Ollama, models, RAM, VRAM
+#   1.6.0 AI activity: every answer Ollama gave (who asked, wait, tokens, speed, model loads), from its log
+#   1.7.0 Party chat feed: every squad line in party chat or on the linkshell, AI-written or built-in, and yours
+#   1.8.0 tabs: World (totals, areas, bots, news), Party chat, Local AI (Ollama and its activity), Server (programs
+#         and performance); only the open tab's data is read
+#   1.9.0 NMs tab: every NM on a map of Vana'diel and on each area's own map (the game client's pictures), with its
+#         level, family, how it spawns and its times under your RULES, and live: up (HP, where), respawn countdown,
+#         lottery cooldown; the saved NM timers while the server is off
+#   1.10.0 NMs tab: filter by expansion (the original game and Rise of the Zilart apart), each with its Japanese logo
+#          from the game client; Vana'diel is the game's own world map (the Region Info map)
+#   1.10.1 NMs tab: Voidwalker NMs are a kind of their own (hidden at first, as they need an Abyssite and /heal);
+#          map names that would cover each other move aside with a line to their NM
+#   1.11.0 NMs tab: the NMs up now on the world map, a diamond each round its region with its name pointing to it;
+#          click one for its area map
+#   1.12.0 NMs tab: when each NM was added (the release it came with and its date in Japan, from its area or from its
+#          own content tag in the zone data), the add-on scenarios as releases too, Shift+click for the world as of a
+#          release; monsters whose content is off (RESTRICT_CONTENT) are marked as not on your server
+#   1.12.1 clearer status: the header chip says the server is running and how old the bot status is (in s, min or
+#          h), the NMs chip says it is about NM timers, the database notice names MariaDB, its host and port;
+#          status chips no longer squeeze or wrap
+#   1.13.0 the page compares the running program with its files (version, and program files changed since it
+#          started) and offers Restart monitor, which starts a fresh copy on the same port from the page; a page
+#          older than the program offers Reload page
+#   1.14.0 NMs tab: an NM card with its photo (FFXIclopedia's page picture), HP (live when up, else the zone data),
+#          MP, behaviour, drops with their chances and key drops starred (equipment, weapons, Rare items), steal, and
+#          links to BG-Wiki and FFXIclopedia
+#   1.14.1 NMs tab: the world map no longer marks each NM up with a diamond; a region's bubble says how many of its
+#          NMs are up ("4/45"); on an area map an up NM standing on its spawn dot rings that dot instead of
+#          covering it with a diamond
+#   1.15.0 NMs tab: an NM checklist: mark an NM beaten (with how many times) and tick the drops you got, on its card
+#          or in the list; a To do / Beaten filter, totals per region and area; kept in <kit>/nm_checklist.json
+#   1.15.1 NMs tab: an area's NMs go on the right floor of its maps: the pictures' frame no longer counts as drawn,
+#          and a spawn far above or below the usual height of the floor the pictures picked goes on one that matches
+#          (Gusgen Mines' NMs sat on Map 1's edge and title); the world map's green ring is a whole circle when all
+#          shown are up (it was drawn off centre with "up now only")
+#   1.15.2 NMs tab: an NM a version update added after its area came out shows that update and date (Vrtra, Tiamat and
+#          Jormungand: First Promathia Update, 7 Oct 2004; Vrtra said 16 May 2002 from its Original area)
+#   1.16.0 NM card: item icons and the game's own item names and descriptions from the client (world_monitor_items.py,
+#          /api/item/icon), an item's details while the mouse is on it, the NM's jobs and base stats (STR to CHR) as
+#          the map server works them out, times NM_STAT_MULTIPLIER
+#   1.16.1 NMs tab: Added dates from the version updates that brought NMs and areas after their expansion (BG-Wiki's
+#          history checked): Dynamis, Limbus, Al'Taieu, Salvage, Nyzul Isle, Einherjar, Zeni NMs, the sky gods,
+#          Behemoth, King Behemoth, Serket and more; the card names what the update added
+#   1.16.2 NMs tab: Nidhogg, King Behemoth and Aspidochelone dated 16 Dec 2003 (the Japanese history and their
+#          Abjuration drops; King Behemoth said 17 Jul 2003)
+#   1.17.0 NMs tab: an area's NMs show Retail and Yours in two columns (Yours says "same" when your RULES change
+#          nothing); a page left open asks for the NM list again when the RULES behind its times change, so a new Timed
+#          NM wait shows without reloading
+#   1.18.0 NMs tab: the expansion filters group NMs by when they came out: one a version update added counts under
+#          the newest full expansion out by then (Vrtra: Chains of Promathia; the 2004 Dynamis areas and King
+#          Behemoth: Rise of the Zilart; Zeni NMs: Wings of the Goddess); the card still says what you need to own
+#   1.19.0 NMs tab: an NM log (spawned, killed and by whom, despawned, placeholder killed and how its roll went) from
+#          the server's log/nm_events.jsonl (nm_events.lua); the world map's bubbles pulse with +1 / -1 and roll their
+#          count when NMs come up or go down; a countdown to the next map update
+#   1.19.1 the World tab is called Bots; a running server with an old bot status (nobody logged in yet: bots only
+#          play while you do) no longer counts the last session's bots as online, and says they wait for you
+#   1.20.0 the server programs and the database as chips in the top bar on every tab; the Server tab shows every
+#          program's CPU, memory, running time and 10-minute CPU, not only xi_map's; the Online tile shows
+#          "current / setting" (bots_config.lua) and a green / red arrow for the last minute; the Bots tab's
+#          Areas map is the game's own world map (as on the NMs tab) when the FFXI client has it
+#   1.20.1 the Server tab reads the game's own database (the process on config.json db_port: another MariaDB on 3306
+#          was read before, and refused); the top bar's pill says only what the server does (running, partly
+#          running, stopped); the bots' notice shows on the Bots tab only
+#   1.21.0 Server tab: Start and Stop buttons (world_monitor_control.py). Start runs launcher_world.py run (the
+#          launcher's own start without its window), on its own; Stop asks that world to stop (its new stop request
+#          file) or stops the game servers the launcher window or nobody holds; confirmed on the page, and again
+#          while a player is logged in
+#   1.22.0 Server tab: a Start / Stop button for each game server; Map comes with the database (a Map start starts
+#          the kit's MariaDB first when it does not answer); each started on its own, its output in the kit's logs
+#   1.23.0 Server tab: a Restart button for each running game server (stopped, its end waited for, started again;
+#          Map leaves a database that answers as it is)
+#   1.24.0 Server tab: Restart server (the whole server): a world is stopped and started again; programs the launcher
+#          window holds are stopped and the five started again (the database first); programs nobody holds are
+#          stopped and a world started
+#   2.0.0 its own project (xifo-world-monitor), apart from the kit: finds the kit by itself (world_monitor_paths.py,
+#         --kit, XIFO_KIT); works with a plain XIFO server: the World, NMs and Party chat views say which live feed
+#         this server does not write and where it comes from
+#         (world_monitor_features.py), and server-addon/ adds the live NM state and NM log to any server
+#   2.1.0 a desktop icon (tools/make_desktop_shortcut.py, world_monitor/icon.ico): start_world_monitor.pyw opens the
+#         page when the monitor runs, else starts it without a console window and opens the page once it answers
+#   2.2.0 the server add-on's basic live bot status (server-addon/bots_status_basic.lua) for a plain XIFO server:
+#         positions, HP/MP, party and an activity seen from the game; the page marks it "basic: seen from the game";
+#         the add-on installer adds only the files whose feed the server does not write itself
+#   2.3.0 the live feeds all come from the server add-on, installed into the game server's
+#         modules/custom/late/world_monitor/ at every start (world_monitor_addon.py, --no-addon): world_status.lua
+#         (full where bots.lua publishes xi.bots.plans, else basic), party_feed.lua (squadChatLog), nm_status.lua and
+#         nm_events.lua
+#   2.4.0 the NM log says why an NM left without a kill when the server can tell (nobody fought it for its idle despawn
+#         time, its weather ended, the night ended) and how long it was up (server-addon/nm_events.lua "why", "up");
+#         the Server tab's Restart and Stop say so when the old map server survives (one the launcher window started
+#         with administrator rights) instead of claiming it restarted
+#   2.4.1 docs and messages describe a plain XIFO server and the server add-on; tests and tools take the game server
+#         folder from XIFO_SERVER or the kit's config.json (world_monitor_paths.server_dir)
+#   2.5.0 the NM log says how each NM spawned (the placeholder roll that brought it, its timer, its spawn lottery, or
+#         the words of How for an NM a script calls), and Despawns have their own button apart from Kills
+#   2.6.0 updates: the page says when a newer World monitor is on GitHub (asked at most once a day), with its notes,
+#         and Update now downloads it, keeps the replaced files in the kit's logs/world_monitor_updates and restarts
+#         (world_monitor_update.py; a git checkout is only told); the page says when the server add-on could not be
+#         installed (server_dir not a game server folder) or changed after the map server started (restart it to
+#         load it); tools/make_release.py publishes a version; the NM log's spawn lines use an NM's hand-written How
+#         words first (King Vinegarroon has them), and tools/make_nm_data.py finds build_mobdb_data in the kit again;
+#         the page is titled XIFO World Monitor
+#   2.6.1 a new icon (art/icon-source.png): the browser tab, a logo beside the title, the desktop shortcut and the
+#         README (tools/make_icon.py makes every size); the page serves .png and .ico files
+#   2.7.0 the Server tab asks the launcher window to start, stop or restart the map server it holds, when the launcher
+#         takes requests (logs/launcher-alive.json): it runs the servers with administrator rights, which the page may
+#         not stop; the add-on notice says since when the map server runs; the desktop shortcut's icon is a copy named
+#         after its contents, so Explorer shows a new icon at once
+#   2.7.1 the Bots tab says again that the bots wait for you when no bot and no player is online (the add-on keeps
+#         its file fresh, so it no longer goes stale then)
+#   2.8.0 the NMs tab in three columns as tall as the window, each scrolling inside itself: the world map with the
+#         region's mini maps under it | the area map with its NM list | the picked NM with the NM log; both maps are
+#         sized from the room the window leaves, the filters and tiles take two short rows; the Commands page's tabs
+#         are named as on the main page (Bots, NMs, Local AI, Server, Commands)
+#   2.8.1 the NMs tab's expansion chips say "off" for a release your server does not have (the rest on hover)
+#   2.8.2 the Commands page has the same top bar as the other tabs: the version (running against on disk), the server
+#         chips and pill, the Server tab's dot, and the Restart monitor, update and add-on banners (header.js, shared)
+#   2.8.3 the Commands page's "Show for" character picker sits by the GM levels heading, out of the top bar
+#   2.9.0 Commands is a tab of the page like the others, so switching to it or back no longer reloads the page (no
+#         flash, no jumping); its filters stay in the address (#tab=commands&q=...) and when you switch tabs;
+#         commands.html sends an old link or bookmark to the tab
+#   2.10.0 EN / JA: a Lang button in the top bar puts game names in English or Japanese first, with the other one
+#         beside it (items, areas from the client's area-name files, /api/areas); the expansion logos are English by
+#         default and Japanese in JA (the client's ex*us / ex*jp textures, /api/logo?lang=); the page's own words
+#         stay English, and so do NM names (the client keeps those in its own language only)
+#   2.10.1 the maps' region names in Japanese in JA (the client's conquest region names, short forms on the maps;
+#         /api/regions), and region headings in both languages
+#   2.10.2 the kit is found in any folder beside this one that holds the launcher (no folder name needed); the README
+#         links XI: Forever Offline to its original project
+#   2.10.3 the tests pass with the kit as it is: the checks of the launcher's World monitor button and of a world's
+#         stop request run only when the kit has them
+#   2.10.4 the page no longer waits about 12 s on "Connecting..." while the database is stopped: before connecting the
+#         monitor checks that something answers on the database port (0.3 s at most), and after a failure it does not
+#         try again for 5 s (three readers each waited 2 x 3 s for the driver's connect timeout, one after another)
+#   2.10.5 the process list is read from a Windows Toolhelp snapshot in milliseconds (tasklist took 0.6 to 2 s; it stays
+#         as the fallback), and the server's state needs only that list, not the whole AI reading (typeperf, over 1 s)
+#   2.10.6 starting one game server from the Server tab no longer stays on "Starting..." for ever: the started server
+#         held the pipe the monitor read PowerShell's answer from, so the start never ended and every button stayed
+#         locked; PowerShell now gets no pipes and leaves the pid in a file
+#   2.10.7 the Commands tab opens at once: the command list is read in the background when the monitor starts, and
+#         the server's git history is read with its git commands side by side (0.6 s, was 2.3 s; 3.7 s for the tab)
+#   2.10.8 the NMs tab opens faster: its list, checklist, states and log are asked side by side, the NM list and the
+#         expansion logos are made in the background at start, the logos are kept on disk beside the map pictures,
+#         and the list checks the world map's kept PNG instead of decoding the map
+#   2.11.0 the Local AI tab loads and unloads models: an Unload button on each loaded model, and a Load picker of the
+#         models installed in Ollama (kept 30 min after its last use, as after a chat in the game); POST /api/ai/model
+#   2.11.1 clicking a region on the NMs tab's world map shows its areas' small maps at once: where each NM spawns on an
+#         area's floors (0.3 to 3 s an area to work out) is kept on disk beside the map pictures, and worked out for
+#         every area once in the background at start, with the map pictures, instead of again after every start
+#   2.12.0 both world maps colour regions by nation (user, 2026-12-04): San d'Oria, Bastok, Windurst and Jeuno each tint
+#         their lands and colour their regions' bubbles, with the city drawn as the nation's crest (shown even when
+#         empty) and a legend; Tavnazia, Aht Urhgan and the rest stay neutral. The Bots tab's map is bigger (its column
+#         grows with the window, up to 760 px)
+#   2.13.0 the Local AI tab has a Start Ollama button while Ollama is not running: it starts `ollama serve` on its own
+#         (its log in the kit's logs/ollama.log, where the AI activity reads it) and waits until it answers; it says
+#         when Ollama is not installed, or is set to another PC; POST /api/ai/model {"action": "start"}
+#   2.14.0 and a Stop Ollama button while it runs: it stops the Ollama answering at the page's address (with its model
+#         runners, and its tray app when that started it, which would start it again), never another program or
+#         another Ollama on this PC, and waits until it no longer answers; not while a model is loading
+#   2.15.0 the NMs tab shows where you are when you are logged in (user, 2026-12-04): a dashed gold ring round your
+#         region on the world map, "you" on your area's card with a mark on its small map, and a gold "You" mark on the
+#         area map at your spot (on your floor; the floor button says "you"), with a "You: <area> G-8" button that
+#         opens your area. Your floor and spot come from the live file's position and the game's maps (place_players)
+#         The region the small maps belong to has a bold ring on the world map (its thin outline was hard to see)
+#   2.16.0 HD area maps and zoom (user, 2026-12-04): the NMs tab's maps are the pictures the game shows, so with an
+#         XIPivot map pack such as Remapster (Ashita config/pivot/pivot.ini) they are its 2048 x 2048 ones (cards get a
+#         512 copy); the area map zooms with the mouse wheel (up to 8x), moves by dragging, and has - / + / Reset
+#         buttons; the dots and names keep their size while zoomed
+#   2.17.0 your floor on the NMs tab's maps uses your height too (user, 2026-12-04): the server add-on writes each real
+#         player's height (y) in world_status.json, and a floor the picture got wrong is put right by the heights of
+#         the area's NM spawns, as for the spawns themselves (maps.pick_floor). Needs the map server restarted once
+#   2.17.1 the area map's zoom (user, 2026-12-04): dragging or scrolling on it no longer selects the NM names, and a
+#         wheel notch zooms about 12% (it was 20-40% a step, too fast to control)
+#   2.17.2 the area map zooms slower still (user, 2026-12-04): about 6% a wheel notch, 1.25x for the - / + buttons
+#   2.17.3 dragging a zoomed area map moves it at half the mouse's speed (user, 2026-12-04: under the pointer was too fast)
+#         and the wheel zooms about 9% a notch (6% was a bit slow)
+#   2.17.4 the area map's drag is under control (user, 2026-12-04): it added each mouse move on top of the last, so the
+#         map ran away faster the longer it was dragged; now the map stays under the pointer, the NM names slide with
+#         it instead of being placed again at every move (they jumped about), and a drag ends when the button is let
+#         go outside the page too; the wheel zooms about 17% a notch (9% was too slow). Also in this version
+#         (6cc25da): the Server tab's Map Start works for a map server that stopped during a game
+#   2.17.5 no more flashing windows and fewer Restart offers (user, 2026-12-04): the Commands page's git calls start
+#         without a console window (the monitor runs under pythonw, so each one flashed a terminal), and Restart
+#         monitor is offered only when the VERSION on disk differs from the running one, not whenever a program file
+#         is saved (it showed again and again while a file was being edited)
+#   2.17.6 the area map zooms 30% faster (user, 2026-12-04): about 23% a wheel notch (17% was still slow)
+#   2.17.7 a small line icon before each page tab's name (Bots, NMs, Local AI, Server, Commands), in the tab's colour
+#   2.17.8 an icon on each Bots tile (Roster, Online, Hunting, ...), tinted like the matching activity bar
+#   2.17.9 the Bots map marks your region as the NMs tab does (a turning gold ring with a YOU tag), and a region
+#          picked on the map scrolls the areas table to its rows, tinted, kept in view at each refresh
+#   2.18.0 every bot on the Bots tab's map (user, 2026-12-04): a dot per online bot round its region's bubble on the
+#          world map, in its activity's colour; an area picked in the table shows its own game map with every bot at
+#          its real spot (/api/area, placed like the players) and you, a click on a dot opens the bot
+#   2.19.0 the NMs tab (user, 2026-12-04): full-size summary tiles with icons, and an Up now list beside the NM log
+#          (tabs): every NM up across all regions, grouped by region, the ones the filters hide dimmed, how long each
+#          has been up (from the NM log); the Up now tile opens it and says how many the filters hide
+#   2.19.1 (user, 2026-12-04) the Bots tab's area map is a panel of its own above the bot list (the world map stays,
+#          without the bot dots), with the bots on the shown floor by activity; the small map pictures are averaged
+#          down, so the HD maps' parchment grain no longer turns into dark specks (maps decode_dxt3_small, shrink)
+#   2.19.2 the Bots tab's area map loads the full map picture (2048 from an HD pack) after the small one: the panel is
+#          wider than 512 pixels, so the small one alone looked blurred (user, 2026-12-04)
+#   2.19.3 the Bots tab's area map zooms with the wheel and moves by dragging, as on the NMs tab (map-zoom.js), the
+#          dots keeping their size (user, 2026-12-04)
+#   2.20.0 layouts picked from drawn options (user, 2026-12-04): the NMs tab like the Bots tab (the area's map with its
+#          NMs beside it, the Up now list / NM log under them, the picked NM in a closable column at the right); the
+#          Bots tab in four columns (a picked area's map and who is here in a column of their own, the bot list keeping
+#          its full height)
+#   2.20.1 the Online tile's arrow is the change per minute over the last 5 minutes (it was the change over the last
+#          minute) (user, 2026-12-04)
+#   2.20.2 the Bots tab's map pictures carry the HD packs' mark in their addresses, as the NMs tab's, so a pack
+#          added or taken off shows at once instead of after the browser's day-long copy (user, 2026-12-04)
+#   2.21.0 your own area by default (user, 2026-12-04): with no area picked, the Bots tab shows the map of the area
+#          you are in (tagged "your area", not filtering the bot list); the NMs tab opens on your area when the page
+#          loads, unless a link names an area
+#   2.22.0 panel sizes the user dragged into place on a sample of the Bots and NMs tabs (2026-12-04, a 2844 x 1412
+#          window), kept as shares of the window: Bots areas / area map / right column, NMs world map / area map /
+#          picked NM
+#   2.22.1 the NMs tab's region mini maps sized so at least 8 show without scrolling (user, 2026-12-04)
+#   2.23.0 an NM's card: drops with the retail chance and yours (Monster item drops, Treasure Hunter on hover), when a
+#          lottery NM's roll comes (the placeholder's respawn after a kill) and what happens after its own kill; the
+#          NM data read with the modules' zone data patches, as the server (Valkurm Emperor's 1 h cooldown) (user, 2026-12-05)
+#   2.24.0 a lottery NM's placeholder in its own field: the card's Placeholder line (with its level) and a Placeholder
+#          column in the NMs here list (user, 2026-12-05)
+#   2.25.0 Aht Urhgan lies east, not west: the Bots and NMs world maps show its regions on a map of their own (the
+#          game's Near East map, "menumap m_ex3_rg"), behind a button at the main map's east edge, with a button
+#          back (user, 2026-12-05)
+#   2.26.0 NM kills and drops: the add-on logs each item a kill puts in a treasure pool and whether a kill was yours
+#          (you, your squad, your pet); the monitor keeps every kill and drop in <kit>/nm_history.json, marks your
+#          checklist by itself, and each NM's card shows its history; drops in the NM log (user, 2026-12-05)
+VERSION = "2.26.0"
+STARTED = time.time()       # when this copy of the program started (files changed after it are not running yet)
+
+HERE = paths.HERE           # this program and its page (the kit is paths.KIT: config.json, logs, the checklist)
+PAGE_DIR = paths.PAGE_DIR
+DEFAULT_PORT = 8870
+BOT_ID_BASE = 16000000      # bot characters have ids from here (bots.cpp)
+ROSTER_CACHE_S = 10         # the database is read at most this often
+DB_RETRY_S = 5              # after the database did not answer, it is not tried again for this long
+COMMANDS_CACHE_S = 30       # the server's command files are read again at most this often
+LIVE_STALE_S = 20           # the live file is "stale" when older than this (the server writes every 5 s)
+HAND_OVER_WAIT_S = 20       # a restart waits this long for the new copy to answer before taking the port back
+
+JOBS = ["", "WAR", "MNK", "WHM", "BLM", "RDM", "THF", "PLD", "DRK", "BST", "BRD", "RNG", "SAM", "NIN", "DRG", "SMN",
+        "BLU", "COR", "PUP", "DNC", "SCH", "GEO", "RUN"]
+JOB_COLUMNS = ["war", "mnk", "whm", "blm", "rdm", "thf", "pld", "drk", "bst", "brd", "rng", "sam", "nin", "drg", "smn",
+               "blu", "cor", "pup"]
+RACES = {1: "Hume", 2: "Hume", 3: "Elvaan", 4: "Elvaan", 5: "Tarutaru", 6: "Tarutaru", 7: "Mithra", 8: "Galka"}
+NATIONS = {0: "San d'Oria", 1: "Bastok", 2: "Windurst"}
+STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+                ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json; charset=utf-8",
+                ".png": "image/png", ".ico": "image/x-icon"}
+
+
+# ---------------------------------------------------------------- settings
+def load_config(path=None):
+    path = path or paths.kit_file("config.json")
+    with open(path, "r", encoding="utf-8-sig") as f:
+        return json.load(f)
+
+
+def server_paths(cfg):
+    server = cfg.get("server_dir") or r"C:\ffxi-local\server"
+    lua = os.path.join(server, "modules", "custom", "lua")
+    return {
+        "server": server,
+        "live": os.path.join(server, "log", "world_status.json"),
+        "story": os.path.join(lua, "bots_story.txt"),
+        "retired": os.path.join(lua, "bots_retired.lua"),
+        "config": os.path.join(lua, "bots_config.lua"),
+        "map_log": os.path.join(server, "log", "map-server.log"),
+        "feed": os.path.join(server, "log", "squad_chat_feed.log"),
+    }
+
+
+# ---------------------------------------------------------------- files (DOM-free logic, tested)
+def area_name(raw):
+    # (the database spells some names without their apostrophe: "Port_San_dOria")
+    name = (raw or "").replace("_", " ").strip().replace("San dOria", "San d'Oria").replace("RuLude", "Ru'Lude")
+    return name or "?"
+
+
+def read_live(path, now=None):
+    """The server's live status file, with its age. {'ok': False, 'reason': ...} when there is none."""
+    now = time.time() if now is None else now
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return {"ok": False, "reason": "no live file yet: start the server and log in (bots only run while you play)"}
+    except (OSError, ValueError) as e:
+        return {"ok": False, "reason": "live file could not be read: %s" % e}
+    age = max(0, int(now - (data.get("time") or 0)))
+    data["ok"] = True
+    data["age"] = age
+    data["stale"] = age > LIVE_STALE_S
+    return data
+
+
+ONLINE_SHARE = 0.9          # bots_life.lua: at most this share of the roster is online at a time
+
+
+def read_bot_config(path):
+    """The launcher's bot settings (bots_config.lua, written at every launch): {"online": the most bots online at a
+    time, or None when the file is not there or does not say}."""
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return {"online": None}
+    m = re.search(r"\bonline\s*=\s*(\d+)", text)
+    return {"online": int(m.group(1)) if m else None}
+
+
+def parse_story(text):
+    """bots_story.txt lines: time<TAB>name<TAB>text. Returns [(t, name, text)] oldest first."""
+    out = []
+    for line in text.splitlines():
+        m = re.match(r"^(\d+)\t([^\t]+)\t(.+)$", line)
+        if m:
+            out.append((int(m.group(1)), m.group(2), m.group(3)))
+    return out
+
+
+def read_story(path):
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            return parse_story(f.read())
+    except OSError:
+        return []
+
+
+def parse_retired(text):
+    return {int(x) for x in re.findall(r"\[(\d+)\]", text)}
+
+
+def read_retired(path):
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            return parse_retired(f.read())
+    except OSError:
+        return set()
+
+
+FEED_KINDS = ("ai", "line", "call", "you")
+FEED_READ_MOST = 400_000        # the end of the feed file is enough for the page
+
+
+def parse_feed(text):
+    """squad_chat_feed.log lines: time<TAB>kind<TAB>channel<TAB>name<TAB>text -> [dict] oldest first. kind: ai (the chat
+    helper's model wrote it), line (built-in), call (a pull or skillchain call), you. Broken lines are skipped."""
+    out = []
+    for line in text.splitlines():
+        parts = line.split("\t", 4)
+        if len(parts) < 5 or parts[1] not in FEED_KINDS:
+            continue
+        try:
+            t, channel = int(parts[0]), int(parts[2])
+        except ValueError:
+            continue
+        out.append({"t": t, "kind": parts[1], "channel": channel, "name": parts[3], "text": parts[4]})
+    return out
+
+
+def read_feed(path, most=FEED_READ_MOST):
+    """The end of the feed file (and of the older one when the file was just started again)."""
+    text = ""
+    for p in (path + ".1", path):
+        try:
+            size = os.path.getsize(p)
+            with open(p, "rb") as f:
+                f.seek(max(0, size - most))
+                chunk = f.read().decode("utf-8", "replace")
+        except OSError:
+            continue
+        if size > most:
+            chunk = chunk.split("\n", 1)[-1]
+        text += chunk if chunk.endswith("\n") or not chunk else chunk + "\n"
+    return parse_feed(text)
+
+
+def feed_report(rows, now, limit=300, since_s=3600):
+    """The newest `limit` lines (newest first) and how many of each kind came in the last `since_s` seconds."""
+    counts = {k: 0 for k in FEED_KINDS}
+    for r in rows:
+        if r["t"] >= now - since_s:
+            counts[r["kind"]] += 1
+    return {"lines": list(reversed(rows[-limit:])), "counts": counts, "total": len(rows)}
+
+
+# ---------------------------------------------------------------- putting it together (tested)
+def merge(roster, live, retired=(), server_up=None):
+    """One row per bot: the database row, with the live row on top when the bot is online.
+    Without a live file (a server from before bots_status.lua, or not written yet) the database's logged-in
+    sessions say who is online, without what they are doing. server_up=False (xi_map is not running): nobody is
+    online, whatever an old live file or a session row left behind says."""
+    if server_up is False:
+        live = {"ok": False}
+    live_by_id = {b.get("id"): b for b in (live.get("bots") or [])} if live.get("ok") else {}
+    rows = []
+    seen = set()
+    for r in roster:
+        row = dict(r)
+        row["retired"] = r["id"] in retired
+        lv = live_by_id.get(r["id"])
+        row["online"] = lv is not None or (server_up is not False and not live.get("ok") and bool(r.get("session")))
+        if lv:
+            for k in ("lvl", "job", "sub", "slvl", "zone", "area", "x", "y", "z", "hpp", "mpp", "kind", "doing",
+                      "fight", "gil", "ls", "leader", "rank"):
+                if lv.get(k) is not None:
+                    row[k] = lv[k]
+        rows.append(row)
+        seen.add(r["id"])
+    for bid, lv in live_by_id.items():      # online but not in the database read yet (made a moment ago)
+        if bid not in seen:
+            row = dict(lv)
+            row["online"] = True
+            row["retired"] = False
+            rows.append(row)
+    return rows
+
+
+def summarize(rows, live, zone_names=None):
+    """Totals and one line per area with something in it."""
+    zone_names = zone_names or {}
+    online = [r for r in rows if r.get("online")]
+    kinds = {}
+    for r in online:
+        kinds[r.get("kind") or "online"] = kinds.get(r.get("kind") or "online", 0) + 1
+    levels = [r.get("lvl") or 0 for r in rows if not r.get("retired")]
+    totals = {
+        "roster": sum(1 for r in rows if not r.get("retired")),
+        "retired": sum(1 for r in rows if r.get("retired")),
+        "online": len(online),
+        "players": len(live.get("players") or []) if live.get("ok") else 0,
+        "fighting": sum(1 for r in online if r.get("fight")),
+        "kinds": kinds,
+        "avg_lvl": round(sum(r.get("lvl") or 0 for r in online) / len(online), 1) if online else 0,
+        "max_lvl": max(levels) if levels else 0,
+    }
+
+    zones = {}
+
+    def zone(zid, area=None):
+        z = zones.get(zid)
+        if not z:
+            z = zones[zid] = {"zone": zid, "area": area or zone_names.get(zid) or "Area %s" % zid, "bots": 0,
+                              "hunting": 0, "town": 0, "other": 0, "lvl_sum": 0, "players": 0, "crowd": 0,
+                              "field": []}
+        return z
+
+    for r in online:
+        z = zone(r.get("zone"), r.get("area"))
+        z["bots"] += 1
+        z["lvl_sum"] += r.get("lvl") or 0
+        kind = r.get("kind") or "online"
+        if kind in ("hunt", "party hunt"):
+            z["hunting"] += 1
+        elif kind in ("town", "idle", "online"):
+            z["town"] += 1
+        else:
+            z["other"] += 1
+    if live.get("ok"):
+        for p in live.get("players") or []:
+            zone(p.get("zone"), p.get("area"))["players"] += 1
+        for zid, c in (live.get("crowds") or {}).items():
+            try:
+                zid = int(zid)
+            except ValueError:
+                continue
+            z = zone(zid)
+            z["crowd"] = c.get("crowd") or 0
+            z["field"] = c.get("field") or []
+    out = []
+    for z in zones.values():
+        z["avg_lvl"] = round(z.pop("lvl_sum") / z["bots"], 1) if z["bots"] else 0
+        out.append(z)
+    out.sort(key=lambda z: (-(z["bots"] + z["players"] * 1000), z["area"]))
+
+    brackets = [0] * 15                      # levels 1-5, 6-10, ... 71-75
+    for r in rows:
+        if not r.get("retired") and r.get("lvl"):
+            brackets[min(14, (int(r["lvl"]) - 1) // 5)] += 1
+    totals["levels"] = brackets
+    return totals, out
+
+
+# ---------------------------------------------------------------- the program itself
+def files_state(folder=None):
+    """What is on disk now: the VERSION written in world_monitor.py. The page offers a restart only when it differs
+    from the running one (2.17.5: not when a program file is merely saved, which happens over and over while it is
+    being edited). The page's files are read fresh on every request, so only the program needs a restart."""
+    try:
+        with open(os.path.join(folder or HERE, "world_monitor.py"), "r", encoding="utf-8") as f:
+            found = re.search(r'^VERSION = "([^"]+)"', f.read(), re.M)
+    except OSError:
+        found = None
+    return {"version": found.group(1) if found else None}
+
+
+def page_allowed(headers, port, what):
+    """Only this page on this PC may change something (restart the program, save the NM checklist): the Host a browser
+    sends for 127.0.0.1 (no other site's name pointed here), its Origin when there is one, and a header that a plain
+    form or link from another page cannot send (X-World-Monitor: what)."""
+    hosts = {"127.0.0.1:%d" % port, "localhost:%d" % port}
+    if headers.get("Host") not in hosts:
+        return False
+    origin = headers.get("Origin")
+    if origin is not None and origin not in {"http://%s" % h for h in hosts}:
+        return False
+    return headers.get("X-World-Monitor") == what
+
+
+def restart_allowed(headers, port):
+    return page_allowed(headers, port, "restart")
+
+
+def child_cmd(port):
+    """The command for a fresh copy of this program on `port`, started the way this one was: python world_monitor.py,
+    or the packaged launcher exe's --run mode (launcher_core.py_cmd)."""
+    script = os.path.abspath(__file__)
+    head = [sys.executable, "--run", script] if getattr(sys, "frozen", False) else [sys.executable, script]
+    kit = ["--kit", paths.KIT] if paths.KIT else []
+    return head + kit + ["--no-browser", "--port", str(port)]
+
+
+def port_answers(port, timeout=0.3, host="127.0.0.1"):
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def hand_over(port, wait=HAND_OVER_WAIT_S, popen=subprocess.Popen, log_path=None):
+    """Starts a fresh copy on `port` (this copy has let go of it) and waits until it answers. Returns None when it
+    does, else why not with the end of its output (logs/world_monitor.log), and this copy takes the port back."""
+    log_path = log_path or paths.kit_file("logs", "world_monitor.log")
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    start_at = os.path.getsize(log_path) if os.path.exists(log_path) else 0
+    flags = 0x08000000 | 0x00000200 if os.name == "nt" else 0   # no console window, own process group
+    with open(log_path, "ab") as log:
+        opts = {"cwd": HERE, "stdin": subprocess.DEVNULL, "stdout": log, "stderr": subprocess.STDOUT}
+        try:        # leave a job object that would end the new copy with this one (when the job allows it)
+            proc = popen(child_cmd(port), creationflags=flags | (0x01000000 if os.name == "nt" else 0), **opts)
+        except OSError:
+            try:
+                proc = popen(child_cmd(port), creationflags=flags, **opts)
+            except OSError as e:
+                return "the new copy could not be started: %s" % e
+    end = time.time() + wait
+    while time.time() < end:
+        if port_answers(port):
+            return None
+        if proc.poll() is not None:
+            break
+        time.sleep(0.2)
+    else:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+    try:
+        with open(log_path, "rb") as f:
+            f.seek(start_at)
+            tail = f.read().decode("utf-8", "replace").strip()[-600:]
+    except OSError:
+        tail = ""
+    why = "it stopped" if proc.poll() is not None else "it did not answer within %d s" % wait
+    return "the new copy did not start (%s)%s" % (why, ": %s" % tail if tail else "")
+
+
+# ---------------------------------------------------------------- database
+def db_problem(cfg, error):
+    """What the page says when the database does not answer: which one, where, and the driver's error."""
+    return ("The game database (MariaDB on %s:%s) is not answering. It runs while the server runs: start the server "
+            "from the launcher. (%s)" % (cfg.get("db_host", "127.0.0.1"), cfg.get("db_port", 3306), error))
+
+
+class Database:
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.lock = threading.Lock()
+        self.conn = None
+        self.cache = None
+        self.cache_at = 0
+        self.zone_names = {}
+        self.failed = None      # (time, error) of the last connect that failed: no new try for DB_RETRY_S
+
+    def problem(self, error):
+        return db_problem(self.cfg, error)
+
+    def _connect(self):
+        """Connect, failing at once while the database is down (2.10.4): the driver waits its whole connect timeout
+        for a port nobody listens on, and every reader (page, Server tab, perf sampler) waited for it in turn."""
+        if self.failed and time.time() - self.failed[0] < DB_RETRY_S:
+            raise self.failed[1]
+        c = self.cfg
+        try:
+            port = int(c.get("db_port", 3306))
+        except (TypeError, ValueError):
+            port = 3306
+        host = c.get("db_host", "127.0.0.1")
+        try:
+            if not port_answers(port, host=host):
+                raise ConnectionRefusedError("nothing answers on port %d" % port)
+            self._driver_connect()
+        except Exception as e:
+            self.failed = (time.time(), e)
+            raise
+        self.failed = None
+
+    def _driver_connect(self):
+        import mariadb
+        c = self.cfg
+        self.conn = mariadb.connect(host=c.get("db_host", "127.0.0.1"), port=int(c.get("db_port", 3306)),
+                                    user=c["db_user"], password=c["db_pass"], database=c["db_name"],
+                                    connect_timeout=3, autocommit=True)
+
+    def query(self, sql, params=()):
+        with self.lock:
+            for attempt in (1, 2):
+                try:
+                    if self.conn is None:
+                        self._connect()
+                    cur = self.conn.cursor()
+                    cur.execute(sql, params)
+                    rows = cur.fetchall()
+                    cur.close()
+                    return rows
+                except Exception:
+                    self.conn = None
+                    if attempt == 2:
+                        raise
+
+    def zones(self):
+        if not self.zone_names:
+            self.zone_names = {int(z): area_name(n) for z, n in self.query("SELECT zoneid, name FROM zone_settings")}
+        return self.zone_names
+
+    def roster(self):
+        if self.cache is not None and time.time() - self.cache_at < ROSTER_CACHE_S:
+            return self.cache
+        names = self.zones()
+        rows = self.query(
+            "SELECT c.charid, c.charname, c.nation, c.pos_zone, s.mjob, s.mlvl, s.sjob, s.slvl, l.race, "
+            "c.timecreated, c.last_logout, i.quantity, a.charid "
+            "FROM chars c LEFT JOIN char_stats s ON s.charid = c.charid LEFT JOIN char_look l ON l.charid = c.charid "
+            "LEFT JOIN accounts_sessions a ON a.charid = c.charid "
+            "LEFT JOIN char_inventory i ON i.charid = c.charid AND i.location = 0 AND i.slot = 0 "
+            "WHERE c.charid >= ?", (BOT_ID_BASE,))
+        out = []
+        for cid, name, nation, zone, mjob, mlvl, sjob, slvl, race, created, last, gil, session in rows:
+            out.append({
+                "id": int(cid), "name": name, "nation": NATIONS.get(nation, "?"), "zone": int(zone or 0),
+                "area": names.get(int(zone or 0), "?"), "job": JOBS[mjob] if mjob and mjob < len(JOBS) else "?",
+                "lvl": int(mlvl or 0), "sub": JOBS[sjob] if sjob and sjob < len(JOBS) else "",
+                "slvl": int(slvl or 0), "race": RACES.get(race, "?"), "gil": int(gil or 0),
+                "created": created.strftime("%Y-%m-%d %H:%M") if created else "",
+                "last_seen": last.strftime("%Y-%m-%d %H:%M") if last else "",
+                "session": session is not None,
+            })
+        self.cache, self.cache_at = out, time.time()
+        return out
+
+    def bots_online(self):
+        return int(self.query("SELECT COUNT(*) FROM accounts_sessions WHERE charid >= ?", (BOT_ID_BASE,))[0][0])
+
+    def players_online(self):
+        """Real players logged in to the game now (sessions of characters that are not bots)."""
+        return int(self.query("SELECT COUNT(*) FROM accounts_sessions WHERE charid < ?", (BOT_ID_BASE,))[0][0])
+
+    def players(self):
+        """Your own characters (not bots) with their GM level, for the Commands tab."""
+        rows = self.query("SELECT charid, charname, gmlevel FROM chars WHERE charid < ? ORDER BY charid", (BOT_ID_BASE,))
+        return [{"id": int(i), "name": n, "gm": int(g or 0)} for i, n, g in rows]
+
+    def job_levels(self, char_id):
+        rows = self.query("SELECT %s FROM char_jobs WHERE charid = ?" % ", ".join(JOB_COLUMNS), (char_id,))
+        if not rows:
+            return {}
+        return {j.upper(): int(v) for j, v in zip(JOB_COLUMNS, rows[0]) if v}
+
+
+# ---------------------------------------------------------------- the web server
+class Monitor:
+    def __init__(self, cfg, perf_csv=None):
+        self.cfg = cfg
+        self.paths = server_paths(cfg)
+        self.db = Database(cfg)
+        self.commands_cache, self.commands_at = None, 0
+        self.features_cache, self.features_at = None, 0
+        self.addon_result = None                    # what main() got from installing the server add-on
+        self.addon_cache, self.addon_at = None, 0
+        self.updater = update_info.Updater(VERSION)  # (2.6.0) newer versions on GitHub, and updating to one
+        self.status = ai_info.Status(paths.kit_dir())
+        self.activity = ollama_log.Activity(paths.kit_dir())
+        # (2.16.0) HD map packs the game loads through XIPivot (the Remapster maps) are what the page shows too
+        self.maps = maps_info.Maps(cfg.get("ffxi_client_dir") or "",
+                                   overlays=maps_info.pivot_overlays(cfg.get("ashita_dir") or ""))
+        self.nms = nms_info.Nms(self.paths["server"], self.db, self.maps)
+        self.nms.items = items_info.Items(cfg.get("ffxi_client_dir") or "")
+        # (2026-12-03) the database row of the Server tab is the process on the database port the game uses (this PC
+        # also ran a MariaDB service on 3306 that was read instead, and Windows refused its numbers)
+        try:
+            db_port = int(cfg.get("db_port", 3306))
+        except (TypeError, ValueError):
+            db_port = 3306
+        self.perf = perf.PerfSampler(perf_csv or paths.kit_file("logs", "world_monitor_perf.csv"),
+                                     self.paths["map_log"], self.bots_online, db_port=db_port)
+        self.control = control_info.Control(paths.kit_dir(), players=self.players_online, cfg=cfg)   # the Server tab's Start / Stop
+        self.restart_wanted = threading.Event()     # set by POST /api/restart; main() hands the port over
+        self.restart_error = None                   # why the last restart failed (this copy took the port back)
+
+    def program(self):
+        """This running copy against the files on disk, for the page's Restart monitor offer."""
+        return {"version": VERSION, "pid": os.getpid(), "started": int(STARTED), "files": files_state(),
+                "restart_error": self.restart_error}
+
+    def players_online(self):
+        """Real players logged in now: the live file when it is fresh, else the database's sessions; None unknown."""
+        live = read_live(self.paths["live"])
+        if live.get("ok") and not live.get("stale"):
+            return len(live.get("players") or [])
+        try:
+            return self.db.players_online()
+        except Exception:
+            return None
+
+    def bots_online(self):
+        """Bots online now: the live file when it is fresh, else the database's logged-in sessions."""
+        live = read_live(self.paths["live"])
+        if live.get("ok") and not live.get("stale"):
+            return len(live.get("bots") or [])
+        return self.db.bots_online()
+
+    def world(self):
+        live = read_live(self.paths["live"])
+        server = self.status.server()
+        server_up = server["up"] if server else None
+        if server_up is False:              # the last live file of a stopped server is history, not the world now
+            live = {"ok": False, "stopped": True, "reason": "the server is stopped",
+                    "age": live.get("age"), "time": live.get("time")}
+        elif live.get("ok") and live.get("stale"):
+            # (2026-12-03) the server runs but its bot status is old: the bots play only while a real player is logged
+            # in (bots.cpp logs them all out a minute after the last one leaves, and the status file stops). The old
+            # file is the last session, not now: who is online comes from the database's sessions instead (the map
+            # server clears those when it starts). It said "390 online" just after a start, with nobody logged in.
+            live = {"ok": False, "asleep": True, "stale": True, "age": live.get("age"), "time": live.get("time"),
+                    "reason": "the bots are waiting for you: they play only while you are logged in to the game"}
+        elif live.get("ok") and not live.get("bots") and not live.get("players"):
+            # (2.7.1) the same when the file is fresh but nobody is in it: the server add-on keeps writing it every
+            # 5 s while no bot and no player is online (the old writer stopped, so its file went stale)
+            live = {"ok": False, "asleep": True, "age": live.get("age"), "time": live.get("time"),
+                    "reason": "the bots are waiting for you: they play only while you are logged in to the game"}
+        try:
+            roster = self.db.roster()
+            zone_names = self.db.zones()
+            db_error = None
+        except Exception as e:
+            roster, zone_names, db_error = [], {}, db_problem(self.cfg, e)
+        rows = merge(roster, live, read_retired(self.paths["retired"]), server_up)
+        totals, zones = summarize(rows, live, zone_names)
+        # (2026-12-03) the Online tile: "current / setting", and what the server aims for (bots_life.lua onlineTarget)
+        setting = read_bot_config(self.paths.get("config", "")).get("online")
+        totals["online_max"] = setting
+        totals["online_target"] = min(setting, int(totals["roster"] * ONLINE_SHARE + 0.5)) if setting is not None else None
+        live_info = {k: live.get(k) for k in ("ok", "reason", "age", "stale", "time", "every", "stopped", "asleep", "basic")}
+        return {"version": VERSION, "program": self.program(), "live": live_info, "server": server, "db_ok": db_error is None,
+                "db_error": db_error, "totals": totals, "zones": zones, "bots": rows,
+                "players": self.placed_players(live.get("players") or [] if live.get("ok") else []), "now": int(time.time()),
+                "world_file": self.world_file(), "east_file": self.east_file(), "map_v": self.map_version(), "features": self.features(), "addon": self.addon_state()}
+
+    def placed_players(self, players):
+        """(2.15.0) The real players with their floor and spot on their area's map (maps_info.place_players)."""
+        maps = getattr(self, "maps", None)
+        nms = getattr(self, "nms", None)    # (2.17.0) the floors' spawn heights put a player's floor right
+        return maps_info.place_players(players, maps if maps is not None and maps.available() else None,
+                                       nms.floor_heights if nms is not None else None)
+
+    def area_bots(self, zone):
+        """(2.18.0) One area's maps with its online bots and the real players at their spots, for the Bots tab's area
+        map: {"zone", "maps_ok", "maps", "bots": [{id, name, lvl, job, sub, kind, doing, hpp, map, c, grid}],
+        "players"}. A bot is placed like a player (maps_info.place_players: its floor by the pictures and the NM
+        spawns' heights); one the live file gives no position, or the maps cannot place, has no "c"."""
+        zone = int(zone)
+        w = self.world()
+        maps = getattr(self, "maps", None)
+        ok = maps is not None and maps.available()
+        here = [b for b in w["bots"] if b.get("online") and b.get("zone") == zone]
+        keep = ("id", "name", "lvl", "job", "sub", "kind", "doing", "hpp", "map", "c", "grid")
+        return {"zone": zone, "maps_ok": ok, "maps": maps.maps_of(zone) if ok else [],
+                "bots": [{k: b[k] for k in keep if k in b} for b in self.placed_players(here)],
+                "players": [p for p in w["players"] if p.get("zone") == zone], "map_v": w["map_v"]}
+
+    def map_version(self):
+        """(2.20.2) The mark of the HD map packs in use (maps.version(), "game" without packs or the client): the Bots
+        tab puts it in its picture addresses as the NMs tab does, so a pack added or taken off is not hidden by a
+        picture the browser kept for a day."""
+        maps = getattr(self, "maps", None)
+        return maps.version() if maps is not None and maps.available() and hasattr(maps, "version") else "game"
+
+    def world_file(self):
+        """The game's world map picture for the Areas mini map (as on the NMs tab), or None without the client."""
+        maps = getattr(self, "maps", None)
+        if maps is None or not maps.available() or maps.picture(maps.WORLD) is None:
+            return None
+        return maps.WORLD
+
+    def east_file(self):
+        """(2.25.0) the game's Near East map picture, for Aht Urhgan's map (both tabs), or None without the client."""
+        maps = getattr(self, "maps", None)
+        if maps is None or not maps.available() or maps.picture(maps.EAST) is None:
+            return None
+        return maps.EAST
+
+    def bot(self, char_id):
+        rows = [r for r in self.world()["bots"] if r.get("id") == char_id]
+        if not rows:
+            return None
+        row = rows[0]
+        try:
+            row["jobs"] = self.db.job_levels(char_id)
+        except Exception:
+            row["jobs"] = {}
+        story = [(t, text) for t, name, text in read_story(self.paths["story"]) if name == row.get("name")]
+        row["story"] = [{"t": t, "text": text} for t, text in reversed(story)]
+        return row
+
+    def warm_commands(self):
+        """(2.10.7) Reads the command list once in the background at start, so the Commands tab opens at once (the
+        server's git history and its command files took about 3.7 s the first time)."""
+        try:
+            self.commands()
+        except Exception as e:
+            print("[world monitor] reading the commands ahead failed: %s" % e, file=sys.stderr)
+
+    def warm_nms(self):
+        """(2.10.8) Makes the NM list and the expansion logos once in the background at start, so the NMs tab opens
+        at once (its first open took over a second)."""
+        try:
+            self.nms.catalogue()
+            for key in maps_info.LOGOS:
+                self.maps.logo(key, "ja")
+                self.maps.logo(key, "en")
+            self.nms.warm_places()      # (2.11.1) every area's NM placements and map pictures, once (then from disk)
+        except Exception as e:
+            print("[world monitor] making the NM list ahead failed: %s" % e, file=sys.stderr)
+
+    def commands(self):
+        """Every command of the server (world_monitor_commands.py) and your characters' GM levels."""
+        if self.commands_cache is None or time.time() - self.commands_at > COMMANDS_CACHE_S:
+            notes = commands_info.load_notes()
+            out = commands_info.read_commands(self.paths["server"], notes)
+            out["set_level"] = notes.get("set_level") or []
+            out["group_order"] = notes.get("group_order") or []
+            out["origin_info"] = notes.get("origin_info") or []
+            self.commands_cache, self.commands_at = out, time.time()
+        out = dict(self.commands_cache)
+        try:
+            out["players"], out["db_error"] = self.db.players(), None
+        except Exception as e:
+            out["players"], out["db_error"] = [], db_problem(self.cfg, e)
+        out["version"] = VERSION
+        return out
+
+    def addon_state(self):
+        """(2.6.0) the server add-on for the page: {"install": what installing it said at this start (or None),
+        "pending": True when its files changed after the running map server started (that copy has the old ones),
+        "server_dir"}. The map server reads its Lua modules only when it starts. Read again at most every 30 s."""
+        if self.addon_cache is not None and time.time() - self.addon_at < 30:
+            return self.addon_cache
+        server = self.paths.get("server") or ""
+        pending, started, changed = None, None, None
+        try:
+            dest = addon_info.target(server)[0]
+            changed = max((os.path.getmtime(os.path.join(dest, n)) for n in os.listdir(dest) if n.endswith(".lua")),
+                          default=None)
+            procs = perf.list_processes() or []
+            pid = next((pid for name, pid in procs if name == control_info.core.exe_name("xi_map").lower()), None)
+            started = perf.process_started(pid) if pid else None
+            if changed and started:
+                pending = changed > started + 1
+        except (OSError, ValueError):
+            pass
+        self.addon_cache = {"install": self.addon_result, "pending": pending, "server_dir": server,
+                            "map_started": int(started) if started else None, "changed": int(changed) if changed else None}
+        self.addon_at = time.time()
+        return self.addon_cache
+
+    def features(self):
+        """Which live feeds this server's modules write (world_monitor_features.py): a plain XIFO server has no live
+        bot file or party feed, and the NM feeds only with the server add-on. Read again at most every 30 s."""
+        if self.features_cache is None or time.time() - self.features_at > COMMANDS_CACHE_S:
+            try:
+                self.features_cache = features_info.server_features(self.paths["server"])
+            except Exception as e:      # (the page carries on as if every feed were there)
+                print("World monitor: could not read the server's modules: %s" % e, file=sys.stderr, flush=True)
+                self.features_cache = {}
+            self.features_at = time.time()
+        return self.features_cache
+
+    def party(self, limit=300):
+        """The Party chat feed: what the squad (and you) said, newest first."""
+        out = feed_report(read_feed(self.paths["feed"]), time.time(), limit)
+        out["file"] = self.paths["feed"]
+        out["exists"] = os.path.exists(self.paths["feed"])
+        out["feature"] = self.features().get("party_feed")
+        return out
+
+    def nms_live(self):
+        server = self.status.server()
+        out = self.nms.live_states(server["up"] if server else None)
+        feats = self.features()
+        out["features"] = {k: feats[k] for k in ("nm_status", "nm_events") if k in feats}
+        return out
+
+    def news(self, limit=60):
+        lines = read_story(self.paths["story"])[-limit:]
+        return [{"t": t, "name": n, "text": text} for t, n, text in reversed(lines)]
+
+
+def make_handler(monitor):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):     # quiet: the page asks every 5 s
+            pass
+
+        def send(self, code, body, ctype="application/json; charset=utf-8", cache="no-store"):
+            data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", cache)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; "
+                                                        "img-src 'self' data: https://static.wikia.nocookie.net; frame-ancestors 'none'")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            url = urlparse(self.path)
+            try:
+                if url.path == "/api/world":
+                    return self.send(200, monitor.world())
+                if url.path == "/api/update":
+                    return self.send(200, monitor.updater.status())
+                if url.path == "/api/program":
+                    return self.send(200, monitor.program())
+                if url.path == "/api/perf":
+                    q = parse_qs(url.query)
+                    try:
+                        hours = min(168, max(1, int((q.get("hours") or ["2"])[0])))
+                    except ValueError:
+                        return self.send(400, {"error": "bad hours"})
+                    return self.send(200, monitor.perf.report(hours))
+                if url.path == "/api/ai/activity":
+                    q = parse_qs(url.query)
+                    try:
+                        hours = min(168, max(1, int((q.get("hours") or ["2"])[0])))
+                    except ValueError:
+                        return self.send(400, {"error": "bad hours"})
+                    return self.send(200, monitor.activity.report(hours))
+                if url.path == "/api/ai":
+                    return self.send(200, monitor.status.read()["ai"])
+                if url.path == "/api/commands":
+                    return self.send(200, monitor.commands())
+                if url.path == "/api/party":
+                    return self.send(200, monitor.party())
+                if url.path == "/api/nms":
+                    return self.send(200, monitor.nms.catalogue())
+                if url.path == "/api/nms/live":
+                    return self.send(200, monitor.nms_live())
+                if url.path == "/api/server/control":
+                    return self.send(200, monitor.control.report(monitor.status.server()))
+                if url.path == "/api/nms/checklist":
+                    return self.send(200, monitor.nms.checklist())
+                if url.path == "/api/nms/events":
+                    try:
+                        since = int((parse_qs(url.query).get("since") or ["0"])[0])
+                    except ValueError:
+                        return self.send(400, {"error": "since must be a number"})
+                    return self.send(200, monitor.nms.events(since))
+                if url.path == "/api/area":
+                    try:
+                        zone = int((parse_qs(url.query).get("zone") or [""])[0])
+                    except ValueError:
+                        return self.send(400, {"error": "zone must be a number"})
+                    return self.send(200, monitor.area_bots(zone))
+                if url.path in ("/api/nms/area", "/api/map"):
+                    q = parse_qs(url.query)
+                    try:
+                        key = int((q.get("zone" if url.path == "/api/nms/area" else "file") or [""])[0])
+                    except ValueError:
+                        return self.send(400, {"error": "bad number"})
+                    if url.path == "/api/nms/area":
+                        return self.send(200, monitor.nms.area(key))
+                    known = {m["file"] for maps in monitor.maps.table.values() for m in maps} | {maps_info.WORLD_FILE, maps_info.EAST_FILE}
+                    # (2.16.0) the picture the game shows (an HD pack's when one has it); size=512 for the small maps
+                    size = (q.get("size") or [""])[0]
+                    if size not in ("", str(maps_info.Maps.SMALL)):
+                        return self.send(400, {"error": "size can only be %d" % maps_info.Maps.SMALL})
+                    data = monitor.maps.shown_png(key, int(size) if size else None) if key in known else None
+                    if data is None:
+                        return self.send(404, b"no such map", "text/plain; charset=utf-8")
+                    return self.send(200, data, "image/png", "max-age=86400")
+                if url.path in ("/api/nms/detail", "/api/nms/photo"):
+                    try:
+                        idx = int((parse_qs(url.query).get("i") or [""])[0])
+                    except ValueError:
+                        return self.send(400, {"error": "bad number"})
+                    if url.path == "/api/nms/detail":
+                        row = monitor.nms.detail(idx)
+                        return self.send(200, row) if row else self.send(404, {"error": "no such NM"})
+                    return self.send(200, monitor.nms.photo(idx) or {"src": None})
+                if url.path == "/api/item/icon":
+                    try:
+                        item_id = int((parse_qs(url.query).get("id") or [""])[0])
+                    except ValueError:
+                        return self.send(400, {"error": "bad number"})
+                    data = monitor.nms.items.icon_png(item_id) if 0 < item_id < 65536 else None
+                    if data is None:
+                        return self.send(404, b"no icon", "text/plain; charset=utf-8")
+                    return self.send(200, data, "image/png", "max-age=86400")
+                if url.path == "/api/regions":      # (2.10.1) {English region name: Japanese} from the game client
+                    return self.send(200, monitor.maps.region_names())
+                if url.path == "/api/areas":        # (2.10.0) {zone id: {"en", "ja"}} from the game client
+                    return self.send(200, {str(k): v for k, v in monitor.maps.area_names().items()})
+                if url.path == "/api/logo":
+                    q = parse_qs(url.query)
+                    key = (q.get("exp") or [""])[0]
+                    data = monitor.maps.logo(key, (q.get("lang") or ["ja"])[0])
+                    if data is None:
+                        return self.send(404, b"no such logo", "text/plain; charset=utf-8")
+                    return self.send(200, data, "image/png", "max-age=86400")
+                if url.path == "/api/news":
+                    return self.send(200, monitor.news())
+                if url.path == "/api/bot":
+                    q = parse_qs(url.query)
+                    try:
+                        cid = int((q.get("id") or ["0"])[0])
+                    except ValueError:
+                        return self.send(400, {"error": "bad id"})
+                    row = monitor.bot(cid)
+                    return self.send(200, row) if row else self.send(404, {"error": "no such bot"})
+            except Exception as e:      # keep the page alive; say what went wrong
+                print("[world monitor] %s: %s" % (url.path, e), file=sys.stderr)
+                return self.send(500, {"error": str(e)})
+
+            name = "index.html" if url.path in ("", "/") else url.path.lstrip("/")
+            path = os.path.normpath(os.path.join(PAGE_DIR, name))
+            if not path.startswith(PAGE_DIR + os.sep) or not os.path.isfile(path):
+                return self.send(404, b"not found", "text/plain; charset=utf-8")
+            with open(path, "rb") as f:
+                return self.send(200, f.read(), STATIC_TYPES.get(os.path.splitext(path)[1], "application/octet-stream"))
+
+        def do_POST(self):
+            url = urlparse(self.path)
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(length) if 0 < length <= 16384 else b""
+            if url.path == "/api/nms/checklist":
+                if not page_allowed(self.headers, self.server.server_address[1], "checklist"):
+                    return self.send(403, {"error": "only the World monitor page on this PC can change the checklist"})
+                try:
+                    return self.send(200, monitor.nms.mark(json.loads(raw.decode("utf-8") or "null")))
+                except ValueError as e:      # (also bad JSON)
+                    return self.send(400, {"error": str(e)})
+                except OSError as e:
+                    print("[world monitor] checklist: %s" % e, file=sys.stderr)
+                    return self.send(500, {"error": "the checklist could not be saved: %s" % e})
+            if url.path in ("/api/server/start", "/api/server/stop", "/api/server/restart", "/api/server/program"):
+                # (2026-12-03) the Server tab's Start / Stop buttons (world_monitor_control.py)
+                if not page_allowed(self.headers, self.server.server_address[1], "server"):
+                    return self.send(403, {"error": "only the World monitor page on this PC can start or stop the server"})
+                try:
+                    body = json.loads(raw.decode("utf-8") or "{}") or {}
+                except ValueError:
+                    return self.send(400, {"error": "bad request"})
+                server = monitor.status.server()
+                try:
+                    if url.path == "/api/server/program":       # one game server: {"name", "action": start|stop|restart}
+                        name, action = str(body.get("name") or ""), body.get("action")
+                        if action == "start":
+                            result = monitor.control.start_one(name, server)
+                        elif action == "stop":
+                            result = monitor.control.stop_one(name, server, confirmed=bool(body.get("confirm")))
+                        elif action == "restart":
+                            result = monitor.control.restart_one(name, server, confirmed=bool(body.get("confirm")))
+                        else:
+                            return self.send(400, {"error": "action must be start, stop or restart"})
+                    elif url.path == "/api/server/start":
+                        result = monitor.control.start(server)
+                    elif url.path == "/api/server/restart":
+                        result = monitor.control.restart(server, confirmed=bool(body.get("confirm")))
+                    else:
+                        result = monitor.control.stop(server, confirmed=bool(body.get("confirm")))
+                except Exception as e:
+                    print("[world monitor] %s: %s" % (url.path, e), file=sys.stderr)
+                    return self.send(500, {"error": str(e)})
+                return self.send(200 if result.get("ok") else 409, result)
+            if url.path == "/api/ai/model":     # (2.11.0) the Local AI tab's Load / Unload: {"action", "name"}
+                if not page_allowed(self.headers, self.server.server_address[1], "ai"):
+                    return self.send(403, {"error": "only the World monitor page on this PC can load or unload models"})
+                try:
+                    body = json.loads(raw.decode("utf-8") or "{}") or {}
+                    action, name = body.get("action"), body.get("name")
+                except (ValueError, AttributeError):
+                    return self.send(400, {"error": "bad request"})
+                if action not in ("load", "unload", "start", "stop"):
+                    return self.send(400, {"error": "action must be load, unload, start or stop"})
+                # (2.13.0) start / (2.14.0) stop: Ollama itself
+                if action == "start":
+                    result = monitor.status.start_ollama()
+                elif action == "stop":
+                    result = monitor.status.stop_ollama()
+                else:
+                    result = monitor.status.act(action, name)
+                return self.send(200 if result.get("ok") else 409, result)
+            if url.path == "/api/update":       # (2.6.0) {"action": "check" | "apply"}
+                if not page_allowed(self.headers, self.server.server_address[1], "update"):
+                    return self.send(403, {"error": "only the World monitor page on this PC can update it"})
+                try:
+                    action = (json.loads(raw.decode("utf-8") or "{}") or {}).get("action")
+                except ValueError:
+                    return self.send(400, {"error": "bad request"})
+                if action == "check":
+                    return self.send(200, monitor.updater.check())
+                if action != "apply":
+                    return self.send(400, {"error": "action must be check or apply"})
+                result = monitor.updater.apply()
+                if result.get("ok"):
+                    monitor.restart_error = None
+                    monitor.restart_wanted.set()        # the new files run in a fresh copy (it installs the add-on too)
+                return self.send(200 if result.get("ok") else 409, result)
+            if url.path != "/api/restart":
+                return self.send(404, {"error": "not found"})
+            if not restart_allowed(self.headers, self.server.server_address[1]):
+                return self.send(403, {"error": "only the World monitor page on this PC can restart it"})
+            monitor.restart_error = None
+            monitor.restart_wanted.set()
+            return self.send(202, {"restarting": True, "pid": os.getpid()})
+
+    return Handler
+
+
+def _stop_on_restart(monitor, httpd):
+    monitor.restart_wanted.wait()
+    time.sleep(0.3)             # the page gets its answer first
+    httpd.shutdown()
+
+
+def install_addon(server):
+    """Installs or updates the server add-on in the game server folder from config.json (server_dir). Returns
+    {"ok", "message", "changed"} for the page; a server_dir that is not a game server folder is said in words."""
+    if not os.path.isfile(os.path.join(server, "modules", "init.txt")):
+        return {"ok": False, "changed": [],
+                "message": ("The game server folder was not found, so the server add-on could not be installed: %s "
+                            "(server_dir in the kit's config.json). Set it to the folder the launcher starts the server "
+                            "from." % server)}
+    try:
+        code, message, changed = addon_info.ensure(server)
+    except Exception as e:
+        return {"ok": False, "changed": [], "message": "The server add-on could not be installed in %s: %s" % (server, e)}
+    return {"ok": code in (0, 1), "message": message, "changed": changed}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="World monitor: what the bot players are doing (a local web page).")
+    ap.add_argument("--port", type=int, default=DEFAULT_PORT)
+    ap.add_argument("--no-browser", action="store_true", help="do not open the page in a browser")
+    ap.add_argument("--kit", help="the XI: Forever Offline kit folder (config.json, logs); found by itself when left out")
+    ap.add_argument("--no-addon", action="store_true",
+                    help="do not install or update the server add-on in the game server (world_monitor_addon.py)")
+    args = ap.parse_args(argv)
+    if args.kit:
+        paths.set_kit(args.kit)
+    if not os.path.exists(paths.kit_file("config.json")):
+        print("World monitor: no config.json in %s. Start it with --kit <the kit folder>, or set XIFO_KIT." % paths.kit_dir(),
+              file=sys.stderr, flush=True)
+        return 2
+
+    cfg = load_config()
+    addon_result = None
+    if not (args.no_addon or os.environ.get("XIFO_WM_NO_ADDON") == "1"):     # (the tests' real starts set it)
+        # (2.3.0) the live feeds come from the server add-on: installed or brought up to date at every start, so it
+        # always matches this monitor (the map server loads it at its next start)
+        addon_result = install_addon(server_paths(cfg)["server"])
+        print("World monitor: %s" % addon_result["message"], flush=True)
+    monitor = Monitor(cfg)
+    monitor.addon_result = addon_result
+    monitor.perf.rewrite()          # (keeps the readings file to its last few days)
+    monitor.perf.start()
+    monitor.status.start()
+    threading.Thread(target=monitor.warm_commands, daemon=True).start()    # (2.10.7) the Commands tab ready to open
+    threading.Thread(target=monitor.warm_nms, daemon=True).start()         # (2.10.8) and the NMs tab
+    url = "http://127.0.0.1:%d/" % args.port
+    print("World monitor %s: %s  (Ctrl+C to stop)" % (VERSION, url), flush=True)
+    if not args.no_browser:
+        webbrowser.open(url)
+    while True:
+        # (2026-12-03) Restart monitor on the page: this copy lets go of the port, a fresh copy takes it, and this
+        # one ends; if the fresh copy does not come up, this one takes the port back and the page says why
+        httpd = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(monitor))
+        threading.Thread(target=_stop_on_restart, args=(monitor, httpd), daemon=True).start()
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            return 0
+        httpd.server_close()
+        if not monitor.restart_wanted.is_set():
+            return 0
+        monitor.restart_wanted.clear()
+        print("World monitor: restarting on port %d" % args.port, flush=True)
+        error = hand_over(args.port)
+        if error is None:
+            os._exit(0)         # the fresh copy answers; end at once (sampler threads, open requests)
+        monitor.restart_error = error
+        print("World monitor: restart failed, carrying on: %s" % error, file=sys.stderr, flush=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
