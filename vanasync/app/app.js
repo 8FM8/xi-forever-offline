@@ -1,11 +1,12 @@
 import { SLOTS, KEYS, LISTEN, MOG_HOUSES, settings, CombatState, select, nextAlbum, trackTitle, queueOf,
   newPlaylistId, radioPool, radioEligible, matchesSearch, Radio, credit, windowTitle, nowPlayingText, FISHING_HOLD, MOUNT_HOLD,
   playbackReason, isRemoved, activeQueue, hudSettings, SKINS, SKIN_NAMES, hudSkin, MODE_COLOURS, VSR_COLOURS,
-  PROFILE_NAMES, profileTrack, Promos, promoPool, promoText, isCommercial } from "/core.js";
+  PROFILE_NAMES, profileTrack, Promos, promoPool, promoText, isCommercial, offerNewAlbums, albumView,
+  releaseNoticeText } from "/core.js";
 import { Mixer } from "/audio.js";
 import { Leveller } from "/loudness.js";
 
-const VERSION = "0.7.1";
+const VERSION = "0.8.0";
 const $ = id => document.getElementById(id);
 const storageKey = "vanasync.settings.v1";
 const game = new CombatState();
@@ -180,6 +181,37 @@ async function loadLibrary() {
   } catch {
     library = { sets: [], tracks: {} };
   }
+  // (0.8.0) a newly released album joins Radio by itself, once; then the one-time "New on VanaSync" notice
+  if (offerNewAlbums(prefs, library)) save();
+  releaseNoticeSoon();
+}
+
+// (0.8.0, J's Growing Album Library handoff) one small notice per newly released song, in this window only (the in-game
+// icon has its own now-playing toasts; one surface per announcement). Shown only by the window that plays, only when
+// it can be seen, and marked as shown on the host afterwards, so a restart or a second window never shows it again.
+// Switched off (More settings): nothing is shown and the songs stay pending, never announced later in a burst.
+let releaseTimer = 0;
+function releaseNoticeSoon() {
+  clearTimeout(releaseTimer);
+  releaseTimer = setTimeout(showReleaseNotice, 1500);
+}
+
+async function showReleaseNotice() {
+  const ids = (library.announce ?? []).filter(id => library.tracks?.[id]);
+  if (!ids.length || !prefs.releaseNotice) return;
+  if (lease.mine !== true || document.visibilityState !== "visible") return releaseNoticeLater();
+  const text = releaseNoticeText(ids, library);
+  if (!text) return;
+  notice(text);
+  log("Release notice", { count: ids.length });
+  const ok = await post("/api/releases/announced", { ids, page: pageId });
+  if (ok) library.announce = [];
+  setTimeout(() => { if ($("notice-text").textContent === text) notice(""); }, 5000);
+}
+
+function releaseNoticeLater() {
+  clearTimeout(releaseTimer);
+  releaseTimer = setTimeout(showReleaseNotice, 30000);
 }
 
 const errors = (target, message) => {
@@ -919,6 +951,14 @@ function renderLibrary() {
       const track = library.tracks[id];
       const info = credit(id, library, catalog[id] ? catalog : {});
       li.textContent = info.title + (info.artist ? " — " + info.artist : "");
+      if (track?.isNew) {
+        // (0.8.0) new to this PC within the last week: a badge of its own, never part of the title or the file's tags
+        const badge = document.createElement("span");
+        badge.className = "tag new";
+        badge.textContent = "NEW";
+        badge.title = "New on this PC in the last " + (library.newDays ?? 7) + " days (not necessarily a new worldwide release)";
+        li.append(" ", badge);
+      }
       if (track?.origin === "launcher") {
         // (0.5.0) official launcher songs: a compact label, and which launcher theme opens with it
         const tag = document.createElement("span");
@@ -989,9 +1029,42 @@ function renderLibrary() {
   }
   parts.push(zones);
   for (const set of library.sets.filter(s => s.group === "album")) {
-    section(set.id + " · " + set.name + (set.artist ? " — " + set.artist : ""), set.launcher ? "launcher" : null);
+    section(set.id + " · " + set.name + (set.project ? " (" + set.project + ")" : "") + (set.artist ? " — " + set.artist : ""),
+      set.launcher ? "launcher" : null);
     if (set.launcher) parts.push(launcherBar());
     const ids = inSet(set);
+    if (!set.launcher && (set.size || set.planned?.length)) {
+      // (0.8.0, J's Growing Album Library handoff) progress, Play / Shuffle the songs that are here, then the titles to come
+      const view = albumView(set, library);
+      const bar = document.createElement("p");
+      bar.className = "hint album-bar";
+      bar.append(view.progress + " ");
+      for (const [label, shuffle] of [["Play available tracks", false], ["Shuffle available tracks", true]]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.disabled = !view.playable.length;
+        button.onclick = () => playAlbum(set.id, view.playable, shuffle);
+        bar.append(button, " ");
+      }
+      parts.push(bar);
+      if (view.playable.length) list(view.playable);
+      if (view.upcoming.length) {
+        const ol = document.createElement("ol");
+        ol.className = "upcoming";
+        ol.append(...view.upcoming.map(p => {
+          const li = document.createElement("li");
+          li.value = p.no;
+          li.classList.add("inactive");
+          li.textContent = p.title + " — Upcoming";
+          li.title = "Approved for this album, not released yet. It plays once its song arrives with an update.";
+          li.dataset.search = li.textContent;
+          return li;
+        }));
+        parts.push(ol);
+      }
+      continue;
+    }
     if (ids.length) list(ids);
     else {
       const p = document.createElement("p");
@@ -1048,6 +1121,28 @@ function renderLibrary() {
 }
 
 let removedOpen = false;
+
+// (0.8.0) "Play available tracks" / "Shuffle available tracks": the album in Playlist mode, from its first song. Upcoming
+// and missing songs are never in it (albumView only gives the playable ones).
+function playAlbum(setId, ids, shuffle) {
+  if (!ids.length) return;
+  checkpoint();
+  if (shuffle) {
+    const order = [...ids];
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    prefs.albumOrder[setId] = order;
+  } else delete prefs.albumOrder[setId];
+  prefs.active = "set:" + setId;
+  prefs.cursor = 0;
+  prefs.position = 0;
+  prefs.paused = false;
+  save();
+  setListen("playlist");
+  renderLists();
+}
 
 // (0.4.0) take an import out of the library, or bring it back. The server keeps the record and its copy; the
 // player's own file is never touched. Every reference (playlists, zone and mount choices) is kept as it was, so a
@@ -1220,6 +1315,7 @@ function renderSettings() {
     $(id).value = prefs[id];
   for (const id of ["locked", "sync", "interrupt", "repeat"]) $(id).checked = prefs[id];
   $("now-playing").checked = prefs.nowPlaying;
+  $("release-notice").checked = prefs.releaseNotice;
   $("now-playing-file").textContent = prefs.nowPlaying && nowPlayingFile ? "File: " + nowPlayingFile : "";
   for (const [channel, id] of Object.entries(volumeIds)) $(id).value = prefs.volume[channel];
   for (const action of Object.keys(KEYS)) $("key-" + action).value = prefs.keys[action];
@@ -1861,6 +1957,11 @@ $("radio-interrupt").onchange = () => {
   checkpoint();
   prefs.radioInterrupt = $("radio-interrupt").checked;
   apply(false);
+};
+$("release-notice").onchange = () => {
+  prefs.releaseNotice = $("release-notice").checked;
+  save();
+  if (prefs.releaseNotice) releaseNoticeSoon();
 };
 $("now-playing").onchange = async () => {
   prefs.nowPlaying = $("now-playing").checked;

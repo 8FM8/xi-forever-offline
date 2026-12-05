@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.8.0 · Albums that grow, Radio that really shuffles (2026-12-04)
+
+J's Growing Album Library and Radio handoff (revision 3, approved 2026-12-03).
+
+- **Radio shuffles on every launch.** A fresh start used to fill Radio's round one song at a time behind the first, so it
+  kept the albums' sorted order and every launch began with the same song. Each start is now a new shuffled round; every
+  song plays once before the next round, and a new round never begins with the song that just played. Pausing keeps
+  the song and its place. A song that arrives while Radio plays joins the rest of the round without stopping the music.
+- **Three albums by J-NULL × NOX, 29 locked titles:** Resonance of Vana'diel (11), Straight Outta Vana'diel (10) and
+  Chains of Creation by DISSØNANCE (8, new set A003). Music library shows each album's progress ("1 of 8 tracks
+  available"), Play available tracks, Shuffle available tracks, and the titles still to come as Upcoming: listed, never
+  played. A song taken out of the library stays out.
+- **New song: Faded Memories** (Chains of Creation, track 01), bundled and approved for albums and Radio.
+- **NEW badge:** a song that became playable on this PC in the last 7 days. The time is kept by the host
+  (releases.json in VanaSync's data folder) by the song's stable id; restarts, reimports and later updates never reset
+  it, and a clock set back never brings an expired badge back. The first start of 0.8.0 counts the songs already here as
+  existing (no badge), except those the update itself brought. It is never written into titles or files.
+- **Released album songs join Radio by themselves:** an album Radio was never offered is ticked once when it has a
+  playable song. Untick it and it stays unticked.
+- **One-time "New on VanaSync" notice** in the player window for a newly released song (several at once: one grouped
+  notice). Only the window that plays shows it, only while it can be seen; the host records it, so a restart or a
+  second window never shows it again. More settings > "Tell me when a new song arrives" switches it off.
+- **Windurst Theme credit:** the launcher's Windurst theme song is by Kaza, not J-NULL × NOX (the launcher's
+  music.json; VanaSync's Launcher Collection reads it from there).
+
 ## 0.7.1 · Station promos on Radio, battle music on the draw, one window (2026-12-02)
 
 J's Radio Commercials handoff, and two fixes from Discord.

@@ -82,6 +82,13 @@ def load_shared():
         group = "album" if entry.get("group") == "album" else "gameplay"
         sets.append({"id": entry["id"], "group": group, "name": clean_text(entry.get("name")) or entry["id"],
                      "section": clean_text(entry.get("section")), "artist": clean_text(entry.get("artist"))})
+        if group == "album":
+            # (0.8.0, J's Growing Album Library handoff) the album's locked size, its project identity, and the titles
+            # approved but not released yet (no audio): shown as Upcoming, never queued
+            planned = [{"no": t["no"], "title": clean_text(t.get("title"))} for t in entry.get("planned") or []
+                       if isinstance(t, dict) and isinstance(t.get("no"), int) and clean_text(t.get("title"))]
+            sets[-1].update({"project": clean_text(entry.get("project")), "planned": planned[:40],
+                             "size": entry["size"] if isinstance(entry.get("size"), int) else 0})
         for track in entry.get("tracks") or []:
             if not isinstance(track, dict) or not ID.fullmatch(str(track.get("id", ""))):
                 continue
@@ -94,6 +101,78 @@ def load_shared():
                                    "album": sets[-1]["name"] if group == "album" else clean_text(entry.get("album")),
                                    "role": clean_text(track.get("role")) or ("listening" if group == "album" else "")}
     return tracks, sets
+
+
+# (0.8.0, J's Growing Album Library handoff) when each album song first became playable on this PC, kept in VanaSync's
+# data folder (releases.json), by the track's stable id (its audio's sha256), never by file name, tags or file times.
+#   first: the PC clock (UTC) when the song first became playable here; "" for a song that was already here when this
+#          record began (the first run seeds every playable song as existing, so they never all turn NEW)
+#   expired: the NEW badge ran out once; a clock set back later never brings it back
+#   announced: the one-time "New on VanaSync" notice was shown (or the song was here before the record began)
+NEW_DAYS = 7
+RELEASES = "releases.json"
+
+
+class Releases:
+    def __init__(self, root):
+        self.path = root / RELEASES
+        self.lock = threading.Lock()
+        self.arrived = set()        # songs this start's update brought (seeded now on a VanaSync already in use)
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            self.state = raw if isinstance(raw, dict) and isinstance(raw.get("tracks"), dict) else None
+        except (OSError, ValueError):
+            self.state = None
+
+    def save(self):
+        write_atomic(self.path, json.dumps(self.state, indent=1))
+
+    def update(self, tracks, now=None):
+        """Marks the album songs that are playable now. Returns {id: {"isNew", "firstAvailable"}} and the pending notice
+        ids. tracks: the library ({id: track}); only listening-album songs (catalog group "album", not imports) count."""
+        now = now if now is not None else time.time()
+        playable = sorted(i for i, t in tracks.items() if t.get("group") == "album" and t.get("origin") == "bundled"
+                          and not t.get("unavailable") and not t.get("removed"))
+        with self.lock:
+            changed = False
+            if self.state is None:
+                self.state = {"seeded": now, "tracks": {i: {"first": "", "announced": True} for i in playable
+                                                        if i not in self.arrived}}
+                changed = True
+            records = self.state["tracks"]
+            for track_id in playable:
+                if track_id not in records:
+                    records[track_id] = {"first": now, "announced": False}
+                    changed = True
+            out = {}
+            for track_id in playable:
+                record = records[track_id]
+                first = record.get("first")
+                fresh = isinstance(first, (int, float)) and not record.get("expired")
+                if fresh and now - first >= NEW_DAYS * 86400:
+                    record["expired"] = True
+                    changed = True
+                    fresh = False
+                out[track_id] = {"isNew": bool(fresh), "firstAvailable": first if isinstance(first, (int, float)) else None}
+            pending = [i for i in playable if not records[i].get("announced")]
+            if changed:
+                try:
+                    self.save()
+                except OSError:
+                    pass
+            return out, pending
+
+    def announced(self, ids):
+        with self.lock:
+            if self.state is None:
+                return
+            for track_id in ids:
+                if track_id in self.state["tracks"]:
+                    self.state["tracks"][track_id]["announced"] = True
+            try:
+                self.save()
+            except OSError:
+                pass
 
 
 # (0.5.0, J's Launcher Collection handoff) the launcher's own songs, read where the launcher keeps them: the kit's
@@ -926,13 +1005,20 @@ class GameBridge:
 class Server(ThreadingHTTPServer):
     def __init__(self, port, data, bundled=True, game_port=0):
         self.catalog = Catalog(data)
+        self.releases = Releases(data)      # (0.8.0) when each album song first became playable here
         self.game = GameBridge(game_port)
         self.lease = Lease()                      # (0.7.0) one player page makes sound at a time
         self.now_playing = Path(data) / NOW_PLAYING
         super().__init__(("127.0.0.1", port), Handler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
+        # (0.8.0) an update that brings a new album song to a VanaSync that was already in use: that song is new here
+        # even when releases.json does not exist yet (the first start of 0.8.0); a brand-new install has nothing new
+        used_before = any(Path(data).glob(".seeded-*"))
+        before = {p.name.removeprefix(".seeded-") for p in Path(data).glob(".seeded-*")}
         try:
             self.defaults = self.catalog.seed_battle_pack() if bundled else {}
+            if used_before:
+                self.releases.arrived = {p.name.removeprefix(".seeded-") for p in Path(data).glob(".seeded-*")} - before
         except (OSError, ValueError, TypeError, KeyError):
             print("Bundled battle manifest could not be loaded", flush=True)
             self.defaults = {}
@@ -1021,7 +1107,11 @@ class Handler(BaseHTTPRequestHandler):
             tracks = self.server.catalog.library(shared)
             if any(t.get("origin") == "launcher" for t in tracks.values()):
                 sets = sets + [dict(LAUNCHER_SET)]
-            return self.reply(200, {"sets": sets, "tracks": tracks, "launcher": self.server.launcher.status()})
+            fresh, pending = self.server.releases.update(tracks)
+            for track_id, info in fresh.items():
+                tracks[track_id].update(info)
+            return self.reply(200, {"sets": sets, "tracks": tracks, "launcher": self.server.launcher.status(),
+                                    "newDays": NEW_DAYS, "announce": pending})
         if path.startswith("/media/"):
             track = self.server.catalog.find(path.removeprefix("/media/"))
             if track:
@@ -1102,7 +1192,7 @@ class Handler(BaseHTTPRequestHandler):
                 # (0.5.0) the manual "Check the launcher's songs" in the Music library
                 return self.reply(200, {**self.server.launcher.sync(force=True), **self.server.launcher.status()})
             if self.path in ("/api/meta", "/api/nowplaying", "/api/remove", "/api/library/remove",
-                             "/api/library/restore", "/api/hud"):
+                             "/api/library/restore", "/api/hud", "/api/releases/announced"):
                 size = int(self.headers.get("Content-Length", "") or 0)
                 if size > 4096:
                     return self.reply(413, {"error": "Too large"})
@@ -1111,6 +1201,13 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("bad body")
                 if self.path == "/api/remove":
                     self.server.catalog.remove(str(body.get("id", "")))
+                    return self.reply(200, {"ok": True})
+                if self.path == "/api/releases/announced":
+                    # (0.8.0) the page that plays showed the one-time "New on VanaSync" notice for these songs
+                    if not self.server.lease.may(body.get("page") if Lease.valid(body.get("page")) else None):
+                        return self.reply(200, {"ok": False, "mine": False})
+                    ids = [str(i) for i in body.get("ids") or [] if isinstance(i, str) and ID.fullmatch(i)][:50]
+                    self.server.releases.announced(ids)
                     return self.reply(200, {"ok": True})
                 if self.path in ("/api/library/remove", "/api/library/restore"):
                     # (0.4.0) soft removal and Restore of an import (the "Cancel" of a new import stays /api/remove)

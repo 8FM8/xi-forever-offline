@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from server import Catalog, GameBridge, MAX_IMPORT, PACK, load_shared, tags
+from server import Catalog, GameBridge, MAX_IMPORT, NEW_DAYS, PACK, Releases, load_shared, tags
 
 # (2026-11-27) the smallest thing that is really an MP3: one MPEG-1 Layer III frame header (128 kbit/s, 44.1 kHz)
 MP3 = b"\xff\xfb\x90\x64" + bytes(412)
@@ -99,7 +99,8 @@ class CatalogTest(unittest.TestCase):
         # (2026-11-29) the alternative mount theme is an extra without a slot too
         # (0.6.0) and the VSR album's first track, read from the launcher's own file (seeded when the kit has it)
         self.assertEqual([e for e in extra if not e.lower().startswith("vsr")],
-                         ["Choose to Fight (Special Battle Theme XIFO Exclusive).mp3", "Plume de Chocobo.mp3"])
+                         ["Choose to Fight (Special Battle Theme XIFO Exclusive).mp3",
+                          "DISSONANCE 01 - Faded Memories.mp3", "Plume de Chocobo.mp3"])    # (0.8.0) Chains of Creation 01
         # (2026-11-27) J's activity and Mog House tunes have slots of their own
         self.assertEqual(listed[defaults["fishing"]], "Just One More Cast.mp3")
         self.assertEqual(listed[defaults["venture"]], "Beyond the Next Hill.mp3")
@@ -243,7 +244,7 @@ class SharedCatalogTest(unittest.TestCase):
         bundled = [manifest[s]["sha256"][:32] for s in ("solo", "party", "alliance")] + \
                   [e["sha256"][:32] for e in manifest["extras"]]
         self.assertEqual(sorted(bundled), sorted(shared))
-        self.assertEqual([s["id"] for s in sets], ["G001", "G002", "G003", "G004", "G005", "G006", "A001", "A002"])
+        self.assertEqual([s["id"] for s in sets], ["G001", "G002", "G003", "G004", "G005", "G006", "A001", "A002", "A003"])
         # gameplay sets hold gameplay tracks; (0.6.0) the VSR album (A002) holds listening music only
         self.assertTrue(all(t["group"] == ("album" if t["set"].startswith("A") else "gameplay") and t["role"]
                             for t in shared.values()))
@@ -252,3 +253,62 @@ class SharedCatalogTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReleasesTest(unittest.TestCase):
+    """(0.8.0, J's Growing Album Library handoff) when album songs first became playable here: the NEW badge and the
+    one-time notice"""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        self.addCleanup(self.dir.cleanup)
+
+    @staticmethod
+    def album(*ids, **extra):
+        return {i: {"group": "album", "origin": "bundled", **extra} for i in ids}
+
+    def test_first_run_seeds_existing_songs_quietly(self):
+        fresh, pending = Releases(self.root).update(self.album("a" * 32, "b" * 32), now=1000)
+        self.assertEqual(pending, [])
+        self.assertFalse(any(v["isNew"] for v in fresh.values()))
+
+    def test_a_new_song_is_new_for_seven_days_and_announced_once(self):
+        Releases(self.root).update(self.album("a" * 32), now=1000)
+        tracks = self.album("a" * 32, "c" * 32)
+        fresh, pending = Releases(self.root).update(tracks, now=2000)
+        self.assertTrue(fresh["c" * 32]["isNew"])
+        self.assertEqual(fresh["c" * 32]["firstAvailable"], 2000)
+        self.assertEqual(pending, ["c" * 32])
+        Releases(self.root).announced(["c" * 32])
+        fresh, pending = Releases(self.root).update(tracks, now=3000)     # a restart: still NEW, never announced again
+        self.assertTrue(fresh["c" * 32]["isNew"])
+        self.assertEqual(pending, [])
+        later = 2000 + NEW_DAYS * 86400
+        fresh, _ = Releases(self.root).update(tracks, now=later - 1)
+        self.assertTrue(fresh["c" * 32]["isNew"])
+        fresh, _ = Releases(self.root).update(tracks, now=later)
+        self.assertFalse(fresh["c" * 32]["isNew"])
+        fresh, _ = Releases(self.root).update(tracks, now=2500)            # the clock set back: the badge stays gone
+        self.assertFalse(fresh["c" * 32]["isNew"])
+        self.assertEqual(fresh["c" * 32]["firstAvailable"], 2000, "never reset")
+
+    def test_hidden_launcher_and_gameplay_songs_are_not_releases(self):
+        Releases(self.root).update({}, now=1000)
+        tracks = {**self.album("d" * 32, removed=True), **self.album("e" * 32, unavailable=True),
+                  "f" * 32: {"group": "gameplay", "origin": "bundled"}, "1" * 32: {"group": "album", "origin": "import"}}
+        fresh, pending = Releases(self.root).update(tracks, now=2000)
+        self.assertEqual((fresh, pending), ({}, []))
+
+    def test_a_song_an_update_brought_is_new_even_on_the_first_start_of_the_record(self):
+        releases = Releases(self.root)
+        releases.arrived = {"c" * 32}
+        fresh, pending = releases.update(self.album("a" * 32, "c" * 32), now=1000)
+        self.assertEqual(pending, ["c" * 32])
+        self.assertTrue(fresh["c" * 32]["isNew"])
+        self.assertFalse(fresh["a" * 32]["isNew"])
+
+    def test_a_damaged_record_starts_over_quietly(self):
+        (self.root / "releases.json").write_text("{not json", encoding="utf-8")
+        fresh, pending = Releases(self.root).update(self.album("a" * 32), now=1000)
+        self.assertEqual(pending, [])

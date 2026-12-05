@@ -106,7 +106,16 @@ export function settings(raw = {}) {
     resume: raw.resume !== false,
     // (0.6.0, J's VSR handoff) VSR's street labels and its Radio splash: cosmetic, both off unless chosen
     vsrLabels: raw.vsrLabels === true, vsrSplash: raw.vsrSplash === true,
-    jokes: raw.jokes !== false        // Crayon NOX's one-liners in the in-game icon's hover text (only with NOX)
+    jokes: raw.jokes !== false,       // Crayon NOX's one-liners in the in-game icon's hover text (only with NOX)
+    // (0.8.0) an album's shuffled order after "Shuffle available tracks" ({ setId: [track ids] })
+    albumOrder: Object.fromEntries(Object.entries(raw.albumOrder && typeof raw.albumOrder === "object" ? raw.albumOrder : {})
+      .filter(([set, ids]) => setId.test(set) && Array.isArray(ids))
+      .map(([set, ids]) => [set, ids.filter(id => typeof id === "string" && /^[a-f0-9]{32}$/.test(id)).slice(0, 200)])),
+    // (0.8.0) the one-time "New on VanaSync" notice for a newly released song (on unless switched off)
+    releaseNotice: raw.releaseNotice !== false,
+    // (0.8.0) the listening albums Radio has already been offered: a new album joins Radio once; a choice made after
+    // that (unticking it) stays
+    radioKnown: [...new Set(Array.isArray(raw.radioKnown) ? raw.radioKnown.filter(v => setId.test(v)) : [])]
   };
 }
 
@@ -353,8 +362,13 @@ export function trackTitle(filename) {
 export function queueOf(prefs, library) {
   if (prefs.active.startsWith("pl:")) return prefs.playlists.find(p => "pl:" + p.id === prefs.active)?.tracks ?? [];
   const set = prefs.active.slice(4);
-  return Object.entries(library?.tracks ?? {}).filter(([, t]) => t.set === set)
+  const inOrder = Object.entries(library?.tracks ?? {}).filter(([, t]) => t.set === set)
     .sort((a, b) => a[1].no - b[1].no).map(([id]) => id);
+  // (0.8.0) "Shuffle available tracks" keeps a shuffled order for the album; songs that came since go after it
+  const shuffled = prefs.albumOrder?.[set];
+  if (!Array.isArray(shuffled)) return inOrder;
+  const kept = shuffled.filter(id => inOrder.includes(id));
+  return [...kept, ...inOrder.filter(id => !kept.includes(id))];
 }
 
 export function newPlaylistId(prefs, random = Math.random) {
@@ -390,6 +404,43 @@ export function activeQueue(queue, library) {
   return queue.filter(id => !isRemoved(library, id));
 }
 
+// (0.8.0, J's Growing Album Library handoff) released album songs join Radio by themselves: a listening album that has a
+// playable song and that Radio has never been offered is ticked once (initial migration included). An album the player
+// unticked later stays unticked; a hidden (removed) song never comes back this way. Returns true when prefs changed.
+export function offerNewAlbums(prefs, library) {
+  let changed = false;
+  for (const set of library?.sets ?? []) {
+    if (set.group !== "album" || !/^A\d{3}$/.test(set.id) || prefs.radioKnown.includes(set.id)) continue;
+    if (!Object.values(library.tracks ?? {}).some(t => t.set === set.id && radioEligible(t))) continue;
+    prefs.radioKnown.push(set.id);
+    if (!prefs.radio.includes(set.id)) prefs.radio.push(set.id);
+    changed = true;
+  }
+  return changed;
+}
+
+// (0.8.0) an album's songs as the library shows them: the playable ones and the approved titles still to come
+export function albumView(set, library) {
+  const tracks = Object.entries(library?.tracks ?? {}).filter(([, t]) => t.set === set.id);
+  const playable = tracks.filter(([, t]) => !t.removed && !t.unavailable);
+  const have = new Set(tracks.map(([, t]) => t.no));
+  const upcoming = (set.planned ?? []).filter(p => !have.has(p.no));
+  const size = Math.max(set.size || 0, playable.length + upcoming.length);
+  return { playable: playable.sort((a, b) => a[1].no - b[1].no).map(([id]) => id),
+    missing: tracks.filter(([, t]) => t.removed || t.unavailable).map(([id]) => id), upcoming, size,
+    progress: size ? playable.length + " of " + size + " tracks available" : "" };
+}
+
+// (0.8.0) the one-time release notice's text, or "" when there is nothing to say
+export function releaseNoticeText(ids, library) {
+  const songs = ids.map(id => [id, library?.tracks?.[id]]).filter(([, t]) => t && radioEligible(t));
+  if (!songs.length) return "";
+  if (songs.length > 1) return songs.length + " new songs are available in VanaSync.";
+  const [, t] = songs[0];
+  return "New on VanaSync: " + (t.title || "a new song") + (t.artist ? " — " + t.artist : "")
+    + (t.album ? " (" + t.album + " · Available in Albums and Radio)" : "");
+}
+
 export function radioPool(prefs, library) {
   const chosen = new Set(prefs.radio);
   const out = [];
@@ -417,6 +468,14 @@ export class Radio {
 
   // The pool changed (albums chosen, catalog changed): keep the round if it still fits, otherwise start a new one.
   sync(pool, random = Math.random) {
+    // (0.8.0, J: "the radio still plays songs in the same order") with no round yet (a fresh launch), the songs used to
+    // be put in one by one after the first, so the round kept the pool's sorted order and every launch began with the
+    // same song. A fresh round is a shuffled one.
+    if (!this.round.length) {
+      this.round = shuffleRound(pool, this.last ?? null, random);
+      this.index = 0;
+      return;
+    }
     const allowed = new Set(pool);
     const current = this.current();
     this.round = this.round.filter(id => allowed.has(id));
@@ -433,6 +492,7 @@ export class Radio {
 
   next(pool, random = Math.random) {
     if (!pool.length) return null;
+    this.last = this.current();
     if (this.index + 1 < this.round.length) this.index++;
     else {
       this.round = shuffleRound(pool, this.current(), random);
@@ -442,7 +502,7 @@ export class Radio {
   }
 
   start(pool, random = Math.random) {
-    this.round = shuffleRound(pool, null, random);
+    this.round = shuffleRound(pool, this.last ?? null, random);
     this.index = 0;
     return this.current();
   }

@@ -492,3 +492,8 @@ header { position: relative; }
 /* (0.7.0, J's Single Playback handoff) shown in a window that is not playing because another one is */
 .standby { margin: 6px 0; padding: 6px 8px; border-radius: 6px; background: rgba(255, 196, 0, 0.12); }
 .standby button { margin-left: 6px; }
+
+/* (0.8.0, J's Growing Album Library handoff) the NEW badge, the album's progress line and its Upcoming titles */
+.tag.new { color: var(--accent, #EAB64F); font-weight: 600; }
+.album-bar button { margin-left: .3em; }
+ol.upcoming li { opacity: .6; }
