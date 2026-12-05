@@ -18,7 +18,7 @@ are kept. Its height follows the number of squad mates by itself.
 
 How it works: it asks the squad server with the same chat commands you could type yourself:
   !squad panel           the mate list (names, jobs, out or away), every 30 seconds
-  !squad sheet <slot>    one mate's sheet (its EXP), one every 6 seconds: a mate that is out every 20 s, an away one
+  !squad sheet <slot> exp  one mate's EXP (one line; an older server sends the whole sheet), one every 6 seconds: a mate that is out every 20 s, an away one
                          every 5 minutes
 The answers (squadpanel: / squadsheet: lines) are kept out of the chat log. Answers asked for by servermenu are read
 too, so with both loaded the box is fresher and asks less. Lines are spaced 2.2 s apart (the game drops a chat line
@@ -28,7 +28,7 @@ Settings: config/addons/squadexp/settings.cfg
 
 addon.name    = 'squadexp';
 addon.author  = 'UnNamedKiller (XI: Forever Offline)';
-addon.version = '1.08';   -- (1.08) the XIUI background no longer fills the screen when the box is dragged partly off it; (1.07) never docks: dragged to a screen edge it no longer fills the screen, it can go off the edge; (1.06) XIUI's window background (its party list's theme, the pictures from addons/XIUI), no title bar, /sqexp theme; (1.05) the height follows the number of mates (width still by hand); (1.04) text size 75% by default; (1.03) right-click the box: Text size, Background and Text and bars sliders, /sqexp alpha; (1.02) the box is shown at every load; (1.01) text size by PushFont: Ashita's ImGui has no SetWindowFontScale
+addon.version = '1.09';   -- (1.09) asks for the EXP line only (!squad sheet <slot> exp, one squadexp: line), not a whole sheet of 100+ lines that lagged the game (Dexee, P2); (1.08) the XIUI background no longer fills the screen when the box is dragged partly off it; (1.07) never docks: dragged to a screen edge it no longer fills the screen, it can go off the edge; (1.06) XIUI's window background (its party list's theme, the pictures from addons/XIUI), no title bar, /sqexp theme; (1.05) the height follows the number of mates (width still by hand); (1.04) text size 75% by default; (1.03) right-click the box: Text size, Background and Text and bars sliders, /sqexp alpha; (1.02) the box is shown at every load; (1.01) text size by PushFont: Ashita's ImGui has no SetWindowFontScale
 addon.desc    = 'Squad mates\' names, jobs and EXP bars in a small movable, resizable box.';
 addon.link    = '';
 
@@ -232,6 +232,15 @@ local function onSheet(payload)
     end
 end
 
+-- (1.09) squadexp:<slot>|<main>|<level>|<sub or ->|<sub level>|<own level>|<exp>|<needed>: the answer to !squad sheet <slot> exp
+local function onExp(payload)
+    local slot, job, level, sub, subLevel, own, cur, needed =
+        payload:match('^(%d+)|([^|]*)|(%d+)|([^|]*)|(%d+)|(%d+)|(%d+)|(%d+)');
+    if not slot then return; end
+    S.exp[tonumber(slot)] = { exp = { job = job, level = tonumber(own), cur = tonumber(cur), needed = tonumber(needed) },
+                              job = job, level = tonumber(level), sub = sub, subLevel = tonumber(subLevel), at = now() };
+end
+
 -- ---------------------------------------------------------------- what to ask next
 local function tick(t)
     if S.cfg.visible ~= 'true' or not inWorld() then return; end
@@ -255,7 +264,7 @@ local function tick(t)
     end
     if pick then
         S.lastSheet, S.tried[pick.slot] = t, t;
-        enqueue(string.format('/say !squad sheet %d', pick.slot));
+        enqueue(string.format('/say !squad sheet %d exp', pick.slot));
     end
 end
 
@@ -697,6 +706,8 @@ ashita.events.register('text_in', 'squadexp_text_in', function (e)
     if at then e.blocked = true; onPanel(text:sub(at + 11)); return; end
     local sheetAt = text:find('squadsheet:', 1, true);
     if sheetAt then e.blocked = true; onSheet(text:sub(sheetAt + 11)); return; end
+    local expAt = text:find('squadexp:', 1, true);
+    if expAt then e.blocked = true; onExp(text:sub(expAt + 9)); return; end
     if e.blocked or now() >= S.hideUntil then return; end
     -- the echo of our own asks, and the generic line the game prints after an add-on's /say
     if text:match('^%.%.%.%s*A command error occurred%.$') or text:match('^!squad') or text:match(':%s*!squad%s') then

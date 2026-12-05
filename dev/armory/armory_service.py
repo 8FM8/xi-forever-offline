@@ -372,12 +372,45 @@ class Armory:
         except OSError:
             pass
 
+    # (2026-12-04: Luis, Etreyu05, thatguymikee reinstalled and their own old install still held their character's
+    # name, so the phone could not sync it) A name is held only while its launcher keeps showing it: one no launcher has
+    # synced for NAME_IDLE_DAYS can be taken by another. And by hand on the hub: names in <data>/release.txt (one per
+    # line) are let go at the next sync, then the file is emptied.
+    NAME_IDLE_DAYS = 7
+
+    def release_requested(self):
+        path = os.path.join(self.folder, "release.txt")
+        try:
+            with open(path, encoding="utf-8") as handle:
+                names = [line.strip().lower() for line in handle if line.strip()]
+        except OSError:
+            return []
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        for key in names:
+            self.state["names"].pop(key, None)
+            self.drop_card(key)
+            self.cards.pop(key, None)
+        return names
+
+    def held_by_other(self, key, owner, now=None):
+        holder = self.state["names"].get(key)
+        if not holder or holder == owner:
+            return False
+        rec = self.cards.get(key) or {}
+        idle = (now or time.time()) - (rec.get("synced") or 0)
+        return idle < self.NAME_IDLE_DAYS * 86400
+
     # ------------------------------------------------------------ launcher side
     def sync(self, owner, body):
         results = {}
         cards = body.get("cards") if isinstance(body.get("cards"), list) else []
         vis = body.get("visibility") if isinstance(body.get("visibility"), dict) else {}
         with self.lock:
+            if self.release_requested():
+                self.save()
             for raw in cards[:40]:
                 try:
                     card = clean_card(raw)
@@ -385,8 +418,7 @@ class Armory:
                     results[str((raw or {}).get("name", "?"))[:20] if isinstance(raw, dict) else "?"] = f"not taken ({e})"
                     continue
                 key = card["name"].lower()
-                holder = self.state["names"].get(key)
-                if holder and holder != owner:
+                if self.held_by_other(key, owner):
                     results[card["name"]] = "taken: another player already shows a character with this name"
                     continue
                 self.state["names"][key] = owner
