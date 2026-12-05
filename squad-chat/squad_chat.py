@@ -1613,12 +1613,23 @@ def parse_json(raw: str | None) -> dict | None:
     return None
 
 
+# (2026-12-04, Hurami: "the ai party mates aren't responding in chat") a backstory that failed is not tried again for a
+# while: the roster names a mate with no sheet every few seconds, and four failing mates (16 s each) kept the one model
+# busy for good, so party chat waited behind them
+PROFILE_RETRY_SECONDS = 1800
+PROFILE_FAILED: dict[str, float] = {}
+# the most squad mates a new backstory writes relationships for (with 26 mates the JSON ran past num_predict and was cut)
+PROFILE_RELATION_MATES = 6
+
+
 def generate_profile(name: str, race_value, job: str, level, nation: str, force: bool = False) -> dict | None:
     name = clean_line(name)
     if not name:
         return None
     if name in PROFILES and not force:
         return PROFILES[name]
+    if not force and time.time() - PROFILE_FAILED.get(name, 0) < PROFILE_RETRY_SECONDS:
+        return None
     if not force and profile_path(name).exists():
         # (2026-12-02) a sheet saved in the launcher after squad chat started: use it, never write over it
         try:
@@ -1632,9 +1643,13 @@ def generate_profile(name: str, race_value, job: str, level, nation: str, force:
             log(f"could not read the sheet on disk for {name}: {exc}")
 
     race, sex, pronouns = race_info(race_value)
+    # the mates out with the leader first, then any others, at most PROFILE_RELATION_MATES of them
+    out_now = [n for n in active_profiles() if n != name]
+    rest = [n for n in PROFILES if n != name and n not in out_now]
+    chosen = (out_now + rest)[:PROFILE_RELATION_MATES]
     others = [
-        f"{profile['name']} ({profile.get('race', '')} {job_full(profile.get('job', ''))}): {profile.get('personality', '')[:180]}"
-        for profile in PROFILES.values() if profile["name"] != name
+        f"{PROFILES[n]['name']} ({PROFILES[n].get('race', '')} {job_full(PROFILES[n].get('job', ''))}): {PROFILES[n].get('personality', '')[:180]}"
+        for n in chosen
     ]
     other_text = "\n".join(f"- {item}" for item in others) or "- (none yet)"
 
@@ -1662,15 +1677,16 @@ Write four paragraphs of past-tense third-person backstory (280-380 words) that:
 - avoids modern references and game-mechanic talk.
 
 Return ONLY a JSON object with these keys:
-backstory (string with \\n\\n between paragraphs), personality, voice, quirk, goal, fear, hooks (array of 3 strings), relationships (object keyed by {leader()} and each existing mate by name), chat_examples (array of 3 short lines), appearance, origin.
+backstory (string with \\n\\n between paragraphs), personality, voice, quirk, goal, fear, hooks (array of 3 strings), relationships (object keyed by {leader()} and each mate listed above by name, one short sentence each), chat_examples (array of 3 short lines), appearance, origin.
 """
     messages = [
         {"role": "system", "content": "You are a careful lore writer for a private FINAL FANTASY XI 75-era server. Return valid JSON only."},
         {"role": "user", "content": prompt},
     ]
-    raw = call_ollama(messages, num_predict=1200, json_mode=True)
+    raw = call_ollama(messages, num_predict=2400, json_mode=True)
     data = parse_json(raw)
     if data is None:
+        PROFILE_FAILED[name] = time.time()
         try:
             LOG_DIR.mkdir(parents=True, exist_ok=True)
             stamp = time.strftime("%Y%m%d-%H%M%S")
