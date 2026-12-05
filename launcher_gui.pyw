@@ -1958,8 +1958,9 @@ class RatesTab(tk.Frame):
             R[k], row = row, row + 1
         row = header("World", row)
         # (34-35: crowd members through the gates / stopping for each other; 36-39: bot players' emotes, death memory,
-        #  life stories, gate travel - the 2026-11-21 additions, extras.lua; 43: bots get Signet)
-        for k in (3, 1, 4, 5, 34, 35, 6, 7, 8, 9, 10, 11, 12, 13, 14, 28, 36, 37, 38, 39, 43):   # (28: bots pass all loot)
+        #  life stories, gate travel - the 2026-11-21 additions, extras.lua; 43: bots get Signet; 44: XITrove - it had 40,
+        #  which buff range below also uses, so the two boxes shared one row)
+        for k in (3, 1, 4, 5, 34, 35, 6, 7, 8, 9, 10, 11, 12, 13, 14, 28, 36, 37, 38, 39, 43, 44):   # (28: bots pass all loot)
             R[k], row = row, row + 1
         row = header("Squad and AI", row)
         for k in (15, 16, 19, 26, 29, 27, 21, 22, 17, 40):   # (26: squad gear, you keep the item; 29: all gear; 27: training dummies; 40: buff range)
@@ -1967,6 +1968,17 @@ class RatesTab(tk.Frame):
         self.all_crafts = tk.BooleanVar(value=rates.get("all_crafts", True))
         tk.Checkbutton(inner, text="Every craft can reach 100 (off = only one, like the retail rule)", variable=self.all_crafts, bg=BG, fg=FG,
                        selectcolor=PANEL, activebackground=BG, activeforeground=FG).grid(row=R[0], column=0, columnspan=2, sticky="w", padx=6, pady=2)
+        # (XITrove M3) off by default, and not part of the profiles (BOOL_KEYS): a shared set of rates never switches it on
+        self.xitrove = tk.BooleanVar(value=bool(rates.get("xitrove", False)))
+        tk.Checkbutton(inner, text="XITrove (test): account storage for 1,000 item stacks, shared by your characters. Off = "
+                       "nothing is deleted; stored items wait until it is on again. It is checked at every PLAY and stays "
+                       "off when a check fails (the log says why). Use it on ONE PC per character; load the XITrove "
+                       "add-on on the Addons page.",
+                       variable=self.xitrove, bg=BG, fg=FG, selectcolor=PANEL, activebackground=BG, activeforeground=FG,
+                       wraplength=520, justify="left").grid(row=R[44], column=0, columnspan=2, sticky="w", padx=6, pady=2)
+        # (2026-12-03 evening) level 3, squad bags for the whole world: not released, so no box here; the new Rules page
+        # shows it only where it may be shown (launcher_settings "xitrove_squad_bags", dev / preview)
+        self.xitrove_squad_bags = tk.BooleanVar(value=bool(rates.get("xitrove_squad_bags", False)))
         self.ah_sim = tk.BooleanVar(value=rates.get("ah_sim", False))
         tk.Checkbutton(inner, text="Auction house simulator (stocks the auction house, buys what you list)", variable=self.ah_sim, bg=BG, fg=FG,
                        selectcolor=PANEL, activebackground=BG, activeforeground=FG).grid(row=R[1], column=0, columnspan=2, sticky="w", padx=6, pady=2)
@@ -2380,6 +2392,8 @@ class RatesTab(tk.Frame):
         rates["squad_chat"] = bool(self.squad_chat.get())
         rates["squad_call_cooldown"] = core.clean_call_cooldown(self.squad_call_cooldown.get())
         rates["full_bags"] = bool(self.full_bags.get())
+        rates["xitrove"] = bool(self.xitrove.get())
+        rates["xitrove_squad_bags"] = bool(self.xitrove_squad_bags.get())
         rates["modern_stacks"] = bool(self.modern_stacks.get())
         rates["spell_scrolls"] = bool(self.spell_scrolls.get())
         rates["squad_keep_gear"] = bool(self.squad_keep_gear.get())
@@ -3614,7 +3628,30 @@ class UpdatesTab(tk.Frame):
                                            "Cancel: do nothing.")
         if answer is None:
             return
-        self.start(["undo"] + (["--restore-db"] if answer else []))
+        args = ["undo"]
+        if answer:
+            # (XITrove M3) "anything you did since is lost" may include XITrove transfers and cancellations. The saved
+            # database is read and judged first (nothing is changed), the numbers are shown, and the undo is told
+            # exactly what was agreed to: if the numbers differ when it runs, it does not put the database back.
+            args.append("--restore-db")
+            try:
+                import server_update, launcher_trove
+                self.config(cursor="watch")
+                self.update_idletasks()
+                try:
+                    text, key = server_update.undo_consequences(self.app.cfg)
+                finally:
+                    self.config(cursor="")
+                if key is not None:
+                    if key != "0:0" and not messagebox.askyesno("Undo the last update", text + "\n\nPut the saved database back?"):
+                        return
+                    args += ["--accept-loss", key]
+            except launcher_trove.TroveRefusal as e:
+                messagebox.showwarning("Undo the last update", str(e))
+                return
+            except Exception:
+                pass                           # (could not be judged beforehand: the undo itself asks or refuses)
+        self.start(args)
 
     def promote(self):
         name = simpledialog.askstring("Make a character a GM", "Character name (log that character out first):", parent=self)
@@ -5267,6 +5304,34 @@ class App(tk.Tk):
             self.world_only = False            # (a world-only start never carries over to the next PLAY)
             self.q.put(("done", None))
 
+    def xitrove_before_database(self, cfg):
+        """XITrove (M3), BEFORE the database is started: an unfinished whole-world restore stops PLAY here. The restore
+        exchanges the database's folder, so that folder may be missing or not verified yet. This reads files only.
+        (launcher_setup.start_mariadb refuses in that state as well; this is the same answer with the better message.)"""
+        try:
+            import launcher_trove
+            gate = launcher_trove.gate_before_database(cfg, HERE)
+        except Exception as e:
+            self.say(f"XITrove's check before the database start could not be made ({e}).")
+            return
+        if not gate["start"]:
+            raise RuntimeError(gate["message"])
+
+    def xitrove_gate(self, cfg):
+        """XITrove (M3), once the database is up: an unfinished whole-world restore stops PLAY (RuntimeError, as every
+        other reason PLAY cannot go on); otherwise the XITrove switch is honoured only when its safety check passes
+        (self.xitrove_ok, handed to apply_rates). A problem with the check itself never stops PLAY: XITrove stays off."""
+        self.xitrove_ok = False
+        try:
+            import launcher_trove
+            gate = launcher_trove.start_gate(cfg, HERE, self.rates, log=self.say)
+        except Exception as e:
+            self.say(f"XITrove could not be checked ({e}) - it stays off for this session.")
+            return
+        if not gate["start"]:
+            raise RuntimeError(gate["message"])
+        self.xitrove_ok = bool(gate["xitrove_ok"])
+
     def launch(self):
         cfg = self.cfg
         self.say("Cleaning up old processes...")
@@ -5368,10 +5433,14 @@ class App(tk.Tk):
                 launcher_setup.record_era_state(HERE, cfg.get("ffxi_client_dir", ""))
             except Exception:
                 pass
+            if not dev:                       # (a dev install has no database folder of the kit's: nothing to exchange)
+                self.xitrove_before_database(cfg) # (an unfinished whole-world restore: the database is not even started)
             started = None if dev else launcher_setup.start_portable(cfg)
             if started is not None:
                 self.db_proc = started
                 self.say("Database started.")
+            if not dev:                       # (a dev install: after its database service is up, below)
+                self.xitrove_gate(cfg)        # (before anything below touches the database: an unfinished restore stops PLAY)
             try:                              # the map server stops at start when a trigger is missing
                 if not dev:                   # (a dev install's database is brought up to date by dbtool below)
                     launcher_setup.ensure_triggers(cfg, cfg["server_dir"], log=self.say)
@@ -5386,6 +5455,7 @@ class App(tk.Tk):
             svc = cfg.get("mariadb_service", "MariaDB")
             if not core.ensure_service(svc):
                 raise RuntimeError(f"The database service '{svc}' was not found or would not start.")
+            self.xitrove_gate(cfg)            # (before the database update below touches it)
             try:                              # (2026-11-30) the dev world's database follows the server's commits, as a player's does after an update
                 import launcher_devdb
                 launcher_devdb.update(cfg["server_dir"], log=self.say)
@@ -5427,10 +5497,17 @@ class App(tk.Tk):
         except (TypeError, ValueError):
             pass
         try:
-            for note in core.apply_rates(cfg["server_dir"], dict(self.rates, coop_hosting=hosting)):
+            for note in core.apply_rates(cfg["server_dir"], dict(self.rates, coop_hosting=hosting,
+                                                                 xitrove_ok=getattr(self, "xitrove_ok", False))):
                 self.say(note)
         except Exception as e:
             self.say(f"Could not apply the rates ({e}) - starting with the server's normal settings.")
+        try:                               # (2026-12-05, the owner) the XITrove add-on loads while XITrove is on for this session
+            import launcher_trove
+            launcher_trove.sync_addon(getattr(self, "scripts", None), self.ashita,
+                                      bool(self.rates.get("xitrove")) and getattr(self, "xitrove_ok", False) is True, log=self.say)
+        except Exception as e:
+            self.say(f"XITrove: the add-on's load line could not be checked ({e}).")
         if self.rates.get("bots_head_start") and not self.rates.get("bots_head_start_done"):
             # the one-time bot head start went into bots_config.lua: the server keeps it from here, the switch goes away
             self.rates["bots_head_start"], self.rates["bots_head_start_done"] = False, True

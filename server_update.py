@@ -3,7 +3,9 @@
 
   python server_update.py check            what is new (changes nothing except downloading the list)
   python server_update.py update           back up, merge the new version in, apply database changes, rebuild
-  python server_update.py undo [--restore-db]   go back to the version before the last update
+  python server_update.py undo [--restore-db [--accept-loss N:M]]   go back to the version before the last update
+                                           (N XITrove transfers and M cancellations made since are lost with --restore-db;
+                                            without --accept-loss you are asked, or told the numbers)
 
 How the update stays safe:
   * Your edits to the server's own files (our squad patches, the Goblin Tailor quest, init.txt ...) are saved as ONE local commit
@@ -105,14 +107,99 @@ def db_tool(cfg, name):
     return [exe] + ([f"-P{cfg['db_port']}"] if cfg.get("db_port") else [])
 
 def default_backup_db(cfg, path):
-    cmd = db_tool(cfg, "mysqldump") + [f"-h{cfg.get('db_host', '127.0.0.1')}", f"-u{cfg['db_user']}", f"-p{cfg['db_pass']}", cfg["db_name"], f"--result-file={path}"]
-    return subprocess.run(cmd, capture_output=True, text=True, creationflags=NO_WINDOW).returncode == 0
+    """The whole database to `path`, with its manifest (XITrove M3: launcher_trove.dump_database - one consistent
+    snapshot, complete or not there at all)."""
+    import launcher_trove
+    try:
+        launcher_trove.dump_database(cfg, path, reason="before-update", kit=HERE, log=say)
+        return True
+    except (RuntimeError, launcher_trove.TroveRefusal) as e:
+        say("!! The database could not be saved: " + str(e)[:300])
+        return False
 
 
-def default_restore_db(cfg, path):
+def import_dump(cfg, path):
+    """The import as it always was: the dump's statements run over the game database, table by table (not atomic)."""
     cmd = db_tool(cfg, "mysql") + [f"-h{cfg.get('db_host', '127.0.0.1')}", f"-u{cfg['db_user']}", f"-p{cfg['db_pass']}", cfg["db_name"]]
     with open(path, "rb") as f:
         return subprocess.run(cmd, stdin=f, capture_output=True, creationflags=NO_WINDOW).returncode == 0
+
+
+# What the person who asked for the database to be put back has agreed to lose, as "<transfers>:<cancellations>"
+# (--accept-loss; the launcher window passes it after showing exactly those numbers). None = nothing was agreed to.
+ACCEPT_LOSS = None
+
+
+def loss_key(lost):
+    """'<XITrove transfers>:<cancellations>' of what a restore would roll back."""
+    return f"{int(lost.get('put', 0)) + int(lost.get('take', 0))}:{int(lost.get('void', 0))}"
+
+
+def confirm_restore(info, accept=None, ask=None):
+    """The decision at the one point where a whole-world restore can still be called off (the backup has been read
+    and judged, nothing has been changed). True only when the consequences shown here are the ones that were accepted:
+      * accept given (--accept-loss)  -> it must name exactly the numbers found now;
+      * nothing of XITrove is lost    -> the question that led here ("put the saved database back?") was the consent;
+      * otherwise                     -> `ask` (a person at the keyboard) decides; without one it is refused, and the
+                                         refusal says how to agree."""
+    key = loss_key(info["lost"])
+    say(info["text"])
+    if accept is not None:
+        if str(accept) == key:
+            return True
+        say(f"!! That is not what was agreed to ({accept}): the database was NOT put back. Nothing was changed.")
+        return False
+    if key == "0:0":
+        return True
+    if ask is not None:
+        answer = ask(info)
+        if answer is not None:             # (None: there was nobody to answer - e.g. no real keyboard behind stdin)
+            return bool(answer)
+    say(f"!! The database was NOT put back, because XITrove transfers or cancellations would be lost and nobody agreed "
+        f"to that. To agree, run: python server_update.py undo --restore-db --accept-loss {key}")
+    return False
+
+
+def ask_at_keyboard(info):
+    try:
+        return input("Type YES to put the saved database back and lose the above: ").strip() == "YES"
+    except (EOFError, OSError):
+        return None
+
+
+def undo_consequences(cfg):
+    """For the launcher window, before it asks: what putting the saved database of the last update back would lose.
+    Returns (text, loss key) - or (None, None) when there is no saved database with a manifest (then nothing of
+    XITrove can be judged beforehand and default_restore_db decides). Raises launcher_trove.TroveRefusal when the
+    backup cannot be restored at all. Reads the backup into a new database folder of its own and removes that folder again; the world in use is not touched."""
+    import launcher_trove
+    state = load_state() or {}
+    path = state.get("db_backup")
+    if not path or not os.path.exists(path) or not os.path.exists(launcher_trove.manifest_path(path)):
+        return None, None
+    try:
+        info = launcher_trove.restore_consequences(cfg, path, kit=HERE)
+    except launcher_trove.TroveRefusal as e:
+        if e.code == "no-root":            # (not the kit's own database: default_restore_db decides what is possible)
+            return None, None
+        raise
+    return info["text"], loss_key(info["lost"])
+
+
+def default_restore_db(cfg, path):
+    """Puts a saved database back. XITrove M3 (launcher_trove.restore_dump): a backup with a manifest is restored as
+    a verified whole-world restore (read into a new database folder beside the one in use and checked there, then the two folders are
+    exchanged by renaming under a journal; new world epoch; the folder of before is kept until the operator removes it); one
+    without a manifest is imported as before only when this world has no XITrove items or history, else refused.
+    The restore goes ahead only with consent to what it rolls back: see confirm_restore."""
+    import launcher_trove
+    ask = ask_at_keyboard if (ACCEPT_LOSS is None and sys.stdin is not None and sys.stdin.isatty()) else None
+    try:
+        return launcher_trove.restore_dump(cfg, path, kit=HERE, log=say, legacy=import_dump,
+                                           confirm=lambda info: confirm_restore(info, accept=ACCEPT_LOSS, ask=ask))
+    except launcher_trove.TroveRefusal as e:
+        say("!! " + str(e))
+        return False
 
 
 def stream(cmd, cwd):
@@ -398,6 +485,9 @@ def main(argv):
     if mode == "update":
         return update(cfg)
     if mode == "undo":
+        global ACCEPT_LOSS
+        if "--accept-loss" in argv and argv.index("--accept-loss") + 1 < len(argv):
+            ACCEPT_LOSS = argv[argv.index("--accept-loss") + 1]
         return undo(cfg, restore_db="--restore-db" in argv)
     raise SystemExit(__doc__)
 

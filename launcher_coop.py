@@ -2469,21 +2469,10 @@ def full_backup(cfg, kit, log=print, run=subprocess.run):
     backups = os.path.join(kit, "backups")
     os.makedirs(backups, exist_ok=True)
     path = os.path.join(backups, f"db-before-coop-{time.strftime('%Y%m%d-%H%M%S')}.sql")
-    env = None
-    if cfg.get("mariadb_dir") and os.name != "nt":       # Linux: the kit's MariaDB package (and never /etc/my.cnf)
-        import launcher_setup
-        tool = launcher_setup.mariadb_cmd(cfg["mariadb_dir"], "mariadb-dump")
-        env = launcher_setup.mariadb_env(cfg["mariadb_dir"])
-    elif cfg.get("mariadb_dir"):
-        tool = [os.path.join(cfg["mariadb_dir"], "bin", "mariadb-dump.exe")]
-    else:
-        tool = [shutil.which("mariadb-dump") or shutil.which("mysqldump") or "mysqldump"]
-    command = tool + [f"--host={cfg.get('db_host', '127.0.0.1')}", f"--port={int(cfg.get('db_port', 3306))}", f"--user={cfg['db_user']}",
-               f"--password={cfg['db_pass']}", "--single-transaction", f"--result-file={path}", cfg["db_name"]]
     try:
-        result = run(command, capture_output=True, text=True, errors="replace", creationflags=NO_WINDOW, timeout=900,
-                     **({"env": env} if env else {}))
-        if result.returncode == 0 and os.path.exists(path):
+        import launcher_trove                # (XITrove M3: one dump function - complete with its manifest, or not there)
+        launcher_trove.dump_database(cfg, path, reason="before-coop", kit=kit, log=log, run=run)
+        if os.path.exists(path):
             log("Co-op: saved a copy of your database first (backups folder).")
             return path
     except Exception:

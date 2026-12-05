@@ -7,6 +7,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 import launcher_world_keep as wk  # noqa: E402
 import launcher_setup as setup    # noqa: E402
+import launcher_trove             # noqa: E402
 
 
 class Result:
@@ -25,6 +26,10 @@ class Erase(unittest.TestCase):
         open(os.path.join(self.mdb, "xiforever-db.json"), "w").write('{"root": "R", "xi": "P"}')
         self.cfg = {"mariadb_dir": self.mdb, "db_port": 3307, "db_name": "xiforever", "db_user": "xi", "db_pass": "P"}
         self.calls = []
+        # (XITrove M3) this stand-in world never used XITrove; the stand-in database programs could not say so
+        asked = launcher_trove.require_no_history
+        launcher_trove.require_no_history = lambda *a, **k: None
+        self.addCleanup(setattr, launcher_trove, "require_no_history", asked)
 
     def run_ok(self, cmd, **kw):
         self.calls.append(cmd)

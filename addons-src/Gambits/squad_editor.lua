@@ -94,9 +94,26 @@ M.say = say
 -- ---------------------------------------------------------------- rule codec (the same as gambits_squad.lua)
 -- (F10, server version 12) burstcap = a magic burst of at most tier <name> (1-6)
 -- (0.4.3, 2026-11-30, server cap pact1) pact = a Blood Pact of a squad Summoner's avatar, the name = the pact
-local KIND_CODE = { family = 'f', ja = 'j', spell = 's', ranged = 'r', nuke = 'n', burst = 'b', burstcap = 'c', gaweak = 'g', pact = 'p', enweak = 'e' }
-local CODE_KIND = { f = 'family', j = 'ja', s = 'spell', r = 'ranged', n = 'nuke', b = 'burst', c = 'burstcap', g = 'gaweak', p = 'pact' }
-M.NAMED_KINDS   = { family = true, ja = true, spell = true, burstcap = true, pact = true } -- kinds with a name (ranged, nuke, burst have none)
+-- (0.4.14, 2026-12-03, server cap item1) item = "Use item" on the mate itself, the name = the item (ECHO_DROPS ...)
+-- (0.4.14) CODE_KIND also reads e (enweak): a saved enweak rule came back from the server as "?" before
+local KIND_CODE = { family = 'f', ja = 'j', spell = 's', ranged = 'r', nuke = 'n', burst = 'b', burstcap = 'c', gaweak = 'g', pact = 'p', enweak = 'e', item = 'i' }
+local CODE_KIND = { f = 'family', j = 'ja', s = 'spell', r = 'ranged', n = 'nuke', b = 'burst', c = 'burstcap', g = 'gaweak', p = 'pact', e = 'enweak', i = 'item' }
+M.NAMED_KINDS   = { family = true, ja = true, spell = true, burstcap = true, pact = true, item = true } -- kinds with a name (ranged, nuke, burst have none)
+M.KIND_CODE, M.CODE_KIND = KIND_CODE, CODE_KIND
+-- (0.4.14) the items "Use item" offers (the server's squad_item_rule.lua: the medicines and the juices), in menu order
+M.ITEM_CHOICES = {
+    { 'ECHO_DROPS', 'Echo Drops (Silence)' }, { 'ANTIDOTE', 'Antidote (Poison)' }, { 'EYE_DROPS', 'Eye Drops (Blindness)' },
+    { 'HOLY_WATER', 'Holy Water (Doom, Curse)' }, { 'REMEDY', 'Remedy (Silence, Blind, Poison, Paralysis, Disease)' },
+    -- (0.4.15, 2026-12-04, D25) HP / MP items: used only while the mate misses HP / MP (the rule's condition says how much)
+    { 'POTION', 'Potion (HP)' }, { 'HI_POTION', 'Hi-Potion (HP)' }, { 'X_POTION', 'X-Potion (HP)' },
+    { 'ETHER', 'Ether (MP)' }, { 'HI_ETHER', 'Hi-Ether (MP)' }, { 'SUPER_ETHER', 'Super Ether (MP)' },
+    { 'ELIXIR', 'Elixir (HP and MP)' }, { 'HI_ELIXIR', 'Hi-Elixir (HP and MP)' },
+    { 'ORANGE_JUICE', 'Orange Juice (Refresh)' }, { 'APPLE_JUICE', 'Apple Juice (Refresh)' }, { 'TOMATO_JUICE', 'Tomato Juice (Refresh)' },
+    { 'PINEAPPLE_JUICE', 'Pineapple Juice (Refresh)' }, { 'GRAPE_JUICE', 'Grape Juice (Refresh 2)' },
+    { 'MELON_JUICE', 'Melon Juice (Refresh 2)' }, { 'VAMPIRE_JUICE', 'Vampire Juice (Refresh 2, Regen)' },
+    { 'STRANGE_JUICE', 'Strange Juice (Refresh 2)' }, { 'KITRON_JUICE', 'Kitron Juice (Refresh 3)' },
+    { 'YAGUDO_DRINK', 'Yagudo Drink (Refresh 2)' },
+}
 M.MIN_SERVER    = 3                                             -- the wire format this editor writes (gambits_squad.lua)
 
 -- (F22, server version 12) up to four conditions, all of them must hold; each about a subject: the rule's target (nil),
@@ -803,7 +820,12 @@ function M.check_draft(d, cat)
 
         if M.NAMED_KINDS[r.kind] and (r.name == nil or r.name == '') then
             return 'rule ' .. i .. ': choose the ' .. (r.kind == 'spell' and 'spell' or r.kind == 'ja' and 'job ability'
-                or r.kind == 'pact' and 'Blood Pact' or 'spell family')
+                or r.kind == 'pact' and 'Blood Pact' or r.kind == 'item' and 'item' or 'spell family')
+        end
+
+        -- (0.4.14) "Use item" works on the mate itself only (the server refuses any other target)
+        if r.kind == 'item' and r.target ~= 'SELF' then
+            return 'rule ' .. i .. ': Use item works on the mate itself: choose the target Self'
         end
 
         if not M.NAMED_KINDS[r.kind] and r.name ~= nil then
@@ -3505,15 +3527,17 @@ M.DEFAULT_RULES_HELP = 'Default job rules: the job\'s built-in rules, filtered b
     .. 'e.g. Damage cures only below 30% HP). An assigned Rule Set replaces them and is not filtered.'
 M.KIND_LABELS   = { family = 'Best spell of a family', spell = 'Specific spell', ja = 'Job ability', ranged = 'Ranged attack',
                     nuke = 'Best nuke for its weakness', burst = 'Magic burst', burstcap = 'Magic burst (max tier)',
-                    gaweak = 'Best -ga nuke for its weakness', pact = 'Blood Pact', enweak = 'Best Enspell for its weakness' }
+                    gaweak = 'Best -ga nuke for its weakness', pact = 'Blood Pact', enweak = 'Best Enspell for its weakness',
+                    item = 'Use item' }
 -- (job expansion) offered for new rules: ranged (RNG/COR), nuke (the best nuke for the enemy's weakness) and burst (the
 -- best spell for the open magic burst window) too. (F10) burstcap only with the server update (M.f22_ready).
 -- (2026-11-29) gaweak only when the server says "gaweak" (M.cap)
 -- (0.4.3) pact only for a Summoner mate, and only when the server says "pact1"
 -- (0.4.13, 2026-12-03) enweak only when the server says "healer1"
-M.NEW_KINDS     = { 'family', 'spell', 'ja', 'ranged', 'nuke', 'gaweak', 'enweak', 'burst', 'burstcap', 'pact' }
+-- (0.4.14, 2026-12-03) item only when the server says "item1"
+M.NEW_KINDS     = { 'family', 'spell', 'ja', 'ranged', 'nuke', 'gaweak', 'enweak', 'burst', 'burstcap', 'pact', 'item' }
 M.LATE_KINDS    = { burstcap = true } -- offered only when M.f22_ready()
-M.CAP_KINDS     = { gaweak = 'gaweak', pact = 'pact1', enweak = 'healer1' } -- offered only when the server has this capability word
+M.CAP_KINDS     = { gaweak = 'gaweak', pact = 'pact1', enweak = 'healer1', item = 'item1' } -- offered only when the server has this capability word
 M.JOB_KINDS     = { pact = 'SMN' } -- offered only for a mate of this main job
 M.TIER_NAMES    = { 'I', 'II', 'III', 'IV', 'V', 'VI' }
 M.KIND_HELP     = {
@@ -3532,6 +3556,11 @@ M.KIND_HELP     = {
         .. 'settings still are). "Out of combat" works for buffs between fights.',
     enweak = 'The Enspell (Enfire, Enblizzard ...) of the element the mate\'s enemy is weakest to, cast on the mate itself. '
         .. 'Use the target Self, e.g. "Self: Enspell missing -> Best Enspell for its weakness".',
+    item = 'The mate uses an item on itself: a medicine (Echo Drops, Remedy ...), a Potion / Ether / Elixir, or a juice '
+        .. '(Refresh). Target Self, e.g. "Self: Silence -> Use item Echo Drops" or "Self: HP < 50% -> Use item Hi-Potion". '
+        .. 'The item comes out of what the mate carries (what you gave it); nothing is free. A medicine is only used while '
+        .. 'the mate has a status it removes, a Potion only while it misses HP, an Ether only while it misses MP, a juice '
+        .. 'only without Refresh.',
     gaweak = 'The strongest -ga nuke (Firaga, Blizzaga ...) of the element the enemy is weakest to; if the mate has no -ga of '
         .. 'that element, its strongest -ga of any element. Nothing when it knows no -ga, so a single nuke rule below can act. '
         .. 'Hits every monster near the target: pair it with "Enemies: count".',
@@ -3879,6 +3908,10 @@ function M.action_text(r)
     if r.kind == 'burstcap' then
         -- (F10) "Magic burst, at most III"
         return 'Magic burst, at most ' .. (M.TIER_NAMES[tonumber(r.name) or 0] or tostring(r.name))
+    end
+
+    if r.kind == 'item' then
+        return 'Use ' .. M.pretty(r.name) -- (0.4.14) "Use Echo Drops"
     end
 
     return r.kind == 'family' and ('Best of ' .. M.pretty(r.name)) or M.pretty(r.name)
@@ -4692,6 +4725,10 @@ end
 function M.set_action(r, kind, name)
     if kind ~= r.kind then
         r.kind, r.name = kind, nil
+        -- (0.4.14) "Use item" only works on the mate itself
+        if kind == 'item' then
+            r.target = 'SELF'
+        end
     end
 
     if M.NAMED_KINDS[kind] then
@@ -6334,6 +6371,20 @@ local function name_picker(r, cat)
         r.name = combo('##gsq-tier', r.name or '3', tiers, function(v) return 'max ' .. (M.TIER_NAMES[tonumber(v) or 0] or '?') end,
             function(v) return string.format('Never above tier %s; a lower tier when that one cannot be cast in time.', M.TIER_NAMES[tonumber(v) or 0] or '?') end)
             or r.name
+        return
+    end
+
+    if r.kind == 'item' then
+        -- (0.4.14) the items the server's "Use item" knows (M.ITEM_CHOICES); a saved one not in the list stays selected
+        local names, labels = {}, {}
+        for _, c in ipairs(M.ITEM_CHOICES) do
+            names[#names + 1], labels[c[1]] = c[1], c[2]
+        end
+
+        same_if_fits(s(260), s(100))
+        width(fill_w(s(260), s(110)))
+        r.name = combo('##gsq-item', r.name, names, function(v) return labels[v or ''] or (v and M.pretty(v) or '(choose)') end)
+        tooltip('Out of what the mate carries (what you gave it); nothing is free.')
         return
     end
 

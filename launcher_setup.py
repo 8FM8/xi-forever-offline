@@ -329,18 +329,66 @@ def no_space_path(path, cache=None):
     return path
 
 
-def init_mariadb(mariadb_dir, root_password, port, run=subprocess.run):
-    """Creates the data folder once (mariadb-install-db)."""
-    data = os.path.join(mariadb_dir, "data")
+# ----- XITrove M3: a whole-world restore replaces the data folder by a new one (launcher_trove.py). While one is
+# unfinished, nothing but that restore may start MariaDB or create a data folder: the folder named "data" may be
+# missing for a moment, or be a world that is not verified yet. These two checks are in the only two functions that
+# start MariaDB or create its data folder, so every caller is covered.
+RESTORE_GUARD = "xitrove-restore.guard.json"                # in the MariaDB folder, beside "data"
+RESTORE_FOLDERS = ("data-new-", "data-before-restore-", "data-failed-")
+
+
+def restore_guard(mariadb_dir):
+    """The guard of an unfinished whole-world restore ({'id': ...}), or None. A guard that cannot be read still counts."""
+    path = os.path.join(mariadb_dir, RESTORE_GUARD)
+    if not os.path.exists(path) and not os.path.exists(path + ".part"):
+        return None
+    try:
+        with open(path, encoding="utf-8") as handle:
+            found = json.load(handle)
+        return found if isinstance(found, dict) else {"id": None}
+    except (OSError, ValueError):
+        return {"id": None}
+
+
+def restore_folders(mariadb_dir):
+    """Folders a whole-world restore made beside "data" (a replacement, the folder from before, a withdrawn one)."""
+    try:
+        return sorted(n for n in os.listdir(mariadb_dir)
+                      if n.startswith(RESTORE_FOLDERS) and os.path.isdir(os.path.join(mariadb_dir, n)))
+    except OSError:
+        return []
+
+
+def require_no_restore_guard(mariadb_dir, guard=None, creating=False):
+    """Raises RuntimeError when MariaDB must not be started (or, creating=True, its data folder must not be created)
+    in this folder now. `guard`: the id of the restore that is itself asking."""
+    found = restore_guard(mariadb_dir)
+    if found is not None and (guard is None or found.get("id") != guard):
+        raise RuntimeError("A restore of the whole world is unfinished, so the database is not started. Finish it first "
+                           "(CHARACTERS page, Whole database: Finish the interrupted restore, or: python launcher_trove.py recover).")
+    if not os.path.isdir(os.path.join(mariadb_dir, "data")) and restore_folders(mariadb_dir) and (guard is None or creating):
+        # the data folder is missing but folders of a restore are there: this is NOT a new installation
+        raise RuntimeError("The database folder is missing, and folders of a whole-world restore lie beside it ("
+                           + ", ".join(restore_folders(mariadb_dir)) + "). Nothing was started or created. "
+                           "Run: python launcher_trove.py status")
+
+
+def init_mariadb(mariadb_dir, root_password, port, run=subprocess.run, data=None, guard=None):
+    """Creates the data folder once (mariadb-install-db). data / guard: only for a whole-world restore, which creates
+    a second data folder beside the usual one."""
+    require_no_restore_guard(mariadb_dir, guard, creating=data is None)
+    data = data or os.path.join(mariadb_dir, "data")
     if os.path.isdir(os.path.join(data, "mysql")):
         return "The database folder already exists."
     if IS_WINDOWS:
-        cmd = [mariadb_exe(mariadb_dir, "mariadb-install-db"), f"--datadir={data}", f"--password={root_password}",
-               f"--port={port}"]
+        # (root_password None - a whole-world restore: no password on the command line; it sets the passwords itself,
+        #  over the connection, before anything is in the new folder)
+        cmd = [mariadb_exe(mariadb_dir, "mariadb-install-db"), f"--datadir={data}"] + (
+            [f"--password={root_password}"] if root_password else []) + [f"--port={port}"]
     else:   # Linux: root starts with no password; set_root_password() gives it one once the server runs
         base = no_space_path(mariadb_dir)          # (the script can't take paths with spaces)
         cmd = mariadb_cmd(base, "mariadb-install-db") + [
-            f"--basedir={base}", f"--datadir={os.path.join(base, 'data')}", "--auth-root-authentication-method=normal",
+            f"--basedir={base}", f"--datadir={os.path.join(base, os.path.basename(data))}", "--auth-root-authentication-method=normal",
             "--skip-test-db", "--loose-innodb-buffer-pool-size-max=2G"] + (["--user=root"] if _as_root() else [])   # (passed on to the server: see start_mariadb)
     result = run(cmd, capture_output=True, text=True, errors="replace", creationflags=NO_WINDOW,
                  **({} if IS_WINDOWS else {"env": mariadb_env(mariadb_dir), "cwd": base}))
@@ -407,14 +455,19 @@ def set_aria_logs_aside(mariadb_dir):
     return moved
 
 
-def start_mariadb(mariadb_dir, port, popen=subprocess.Popen, wait=30, _retry=True):
+def start_mariadb(mariadb_dir, port, popen=subprocess.Popen, wait=30, _retry=True, data=None, guard=None):
     """Starts the portable server in the background if nothing answers on its port. Returns the process (or None).
-    If it stops at once because its Aria logs are broken, the logs are set aside and it is started once more."""
+    If it stops at once because its Aria logs are broken, the logs are set aside and it is started once more.
+    data / guard: only for a whole-world restore (launcher_trove.py), which runs a second server on a second data
+    folder; it never has log files set aside (_retry is off for it)."""
+    require_no_restore_guard(mariadb_dir, guard)
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.settimeout(0.3)
         if s.connect_ex(("127.0.0.1", int(port))) == 0:
             return None
-    data = os.path.join(mariadb_dir, "data")
+    if data is not None:
+        _retry = False
+    data = data or os.path.join(mariadb_dir, "data")
     linux = [] if IS_WINDOWS else [f"--basedir={mariadb_dir}", f"--socket={socket_path(mariadb_dir, port)}",
                                    f"--pid-file={os.path.join(data, 'mariadb.pid')}",
                                    f"--log-error={os.path.join(data, 'mariadb.err')}",
@@ -531,6 +584,11 @@ def ensure_triggers(cfg, server_dir, log=print, run=subprocess.run):
     wanted = trigger_names(server_dir)
     if not wanted:
         return []
+    # (XITrove M3) during an unfinished whole-world restore the database is being imported again from a verified file,
+    # triggers included; the recovery puts the right ones back. Nothing is re-created here until then.
+    import launcher_trove
+    if launcher_trove.restore_pending() is not None:
+        return []
     mdb, port, pw = cfg["mariadb_dir"], int(cfg.get("db_port", 3306)), cfg["db_pass"]
     have = set(sql(mdb, port, cfg.get("db_user", DB_USER), pw,
                    "SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE()",
@@ -569,6 +627,9 @@ def ensure_module_tables(cfg, server_dir, log=print, run=subprocess.run):
     SQL file is imported again (they are written to be imported at each update). Returns the tables that were missing."""
     wanted = module_tables(server_dir)
     if not wanted:
+        return []
+    import launcher_trove                  # (XITrove M3) nothing is added to a database whose restore is unfinished
+    if launcher_trove.restore_pending() is not None:
         return []
     mdb, port, pw = cfg["mariadb_dir"], int(cfg.get("db_port", 3306)), cfg["db_pass"]
     have = set(sql(mdb, port, cfg.get("db_user", DB_USER), pw, "SHOW TABLES",
@@ -727,6 +788,9 @@ def update_config(kit, values, drop=()):
 # ----- the kit's own addons -----
 # (2026-11-19) "Gambits" is now the squad Rule Set editor (wildcabbagepatch's Gambits v2, first shipped as GambitsV2);
 # the addon that had the name before (your own character's rules, Parser, EXP Watch, Enemy Info) is "autobox".
+# (XITrove M3) "XITrove" is copied like the others but is NOT in START_ADDONS: copying it never loads it.
+# (2026-12-05, the owner) PLAY loads it instead: launcher_trove.sync_addon puts "/addon load XITrove" in the main start
+# script while XITrove is on for that session (RULES page levels 2 and 3, and the check passed) and takes it out while off.
 OWN_ADDONS = ("Gambits", "autobox", "followme", "servermenu", "squadpanel", "stinkshell", "autora", "hcicons",
               "vanasync",   # (2026-11-25) VanaSync: copied, not started (off by default)
               "venture",    # (2026-11-26) Ventures in the game: copied, not started (the Squads menu's Ventures button loads it)
@@ -734,7 +798,8 @@ OWN_ADDONS = ("Gambits", "autobox", "followme", "servermenu", "squadpanel", "sti
               "weather",    # (2026-11-28) Vana'diel weather with Biscuit the newsdog (/weather): copied, not started (off by default; the Addons page turns it on)
               "squadtrade", # (2026-11-29, UnNamedKiller) /sqtrade: give gear and spell scrolls to the squad from any bag: copied, not started (off by default)
               "squadpass",  # (2026-12-03, Kiko) squad mates beside you stop holding you up: copied, and switched on once (ONCE_ADDONS, below)
-              "craftzilla") # (2026-12-03) Craftzilla in the game (/craftzilla): Biscuit crafts with what is in your bags: copied, not started (off by default; the Addons page turns it on)
+              "craftzilla", # (2026-12-03) Craftzilla in the game (/craftzilla): Biscuit crafts with what is in your bags: copied, not started (off by default; the Addons page turns it on)
+              "XITrove")    # (XITrove M3) copied, not started here: PLAY loads it while XITrove is on (see above)
 STOCK_ADDONS = ("distance", "fps", "move", "timestamp", "tparty", "checker", "drawdistance", "allmaps")
 STOCK_PLUGINS = ("minimap",)
 START_ADDONS = ("Gambits", "servermenu", "crystalboy")          # loaded at startup on a new install

@@ -84,6 +84,12 @@ def player_install(app):
     return bool(app.cfg.get("mariadb_dir"))
 
 
+def preview_flags(app):
+    """(2026-12-03) Unreleased options this install may show anyway: config.json "preview": ["squad_bags"] (DEV)."""
+    value = app.cfg.get("preview") or ()
+    return tuple(v for v in value if isinstance(v, str)) if isinstance(value, (list, tuple)) else ()
+
+
 def log_problem(what):
     """A problem that the launcher carries on from: kept in logs\\new-pages-error.log to look at later."""
     import traceback
@@ -168,7 +174,7 @@ class SettingsPage(w.ScrollPage):
         pass
 
     def build_columns(self):
-        columns = st.sections(self.page, self.player)
+        columns = st.sections(self.page, self.player, preview_flags(self.app))
         grid = tk.Frame(self.body, bg=BG)
         grid.pack(fill="x", pady=(12, 0))
         for index, column in enumerate(columns):
@@ -440,6 +446,13 @@ class RulesPage(SettingsPage):
                 warning.pack_forget()
         missing = st.missing_keys(rates)
         self.missing.configure(text=f"{len(missing)} newer setting(s) are only on the classic list for now." if missing else "")
+        # (2026-12-04, D10) at squad bags level 3 the switches that would make items free are greyed (not hidden): the
+        # server does not use them there; their values stay for levels 1-2
+        level3 = bool(rates.get("xitrove")) and bool(rates.get("xitrove_squad_bags"))
+        for key in getattr(st, "LEVEL3_UNUSED", ()):
+            control = self.controls.get(key)
+            if control is not None and hasattr(control, "set_enabled"):
+                control.set_enabled(not level3)
 
 
 def show_classic(app):
@@ -1078,6 +1091,14 @@ class CharactersPage(w.ScrollPage):
         bar.pack(fill="x", pady=(6, 2))
         w.button(bar, "Back up database now", self.backup_database).pack(side="left")
         w.button(bar, "Open backups folder", lambda: app.open_dir(os.path.join(G.HERE, "backups"))).pack(side="left", padx=8)
+        # (XITrove M3) only there when a restore of the whole database was interrupted: until it is finished PLAY, the
+        # backups and everything that loads a character are refused (launcher_trove.py keeps a journal in backups\)
+        try:
+            import launcher_trove
+            if launcher_trove.restore_pending(G.HERE) is not None:
+                w.button(bar, "Finish the interrupted restore", self.finish_restore).pack(side="left")
+        except Exception:
+            pass
 
         carry = w.Card(grid, "Play on another PC")
         carry.grid(row=0, column=1, rowspan=2, sticky="new", padx=(6, 0))
@@ -1221,6 +1242,12 @@ class CharactersPage(w.ScrollPage):
     def backup_database(self):
         open_system(self.app, "gm")             # its result is printed in the output box there
         self.app.updates_tab.run_script("setup_gm.py", ["backup"])
+
+    def finish_restore(self):
+        if getattr(self.app, "running", False):
+            return
+        open_system(self.app, "gm")             # its result is printed in the output box there
+        self.app.updates_tab.run_script("launcher_trove.py", ["recover"])
 
 
 class PatchNotesPage(w.ScrollPage):
