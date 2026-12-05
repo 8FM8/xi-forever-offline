@@ -472,6 +472,16 @@ def eligible(conn, bot_base=21000000):
         conn.rollback()
 
 
+def _release_own_trove(cur, charid):
+    """(2026-12-04) A hardcore character keeps its XITrove items in a trove of its own (xitrove.cpp: warehouse_item.owner
+    '<charid>:<creation time>'; '' = the account's shared trove). When it steps down to a regular character those items
+    join its account's trove, which it now uses. Nothing to do in a world without XITrove (or from before own troves)."""
+    if "owner" not in _columns(cur, "warehouse_item"):
+        return
+    cur.execute("UPDATE warehouse_item w JOIN chars c ON c.charid = ? SET w.owner = '' "
+                "WHERE w.accid = c.accid AND w.owner = CONCAT(c.charid, ':', CAST(UNIX_TIMESTAMP(c.timecreated) AS UNSIGNED))", (charid,))
+
+
 def step_down(conn, charid):
     """Silver / Steel -> Iron, Iron -> a regular character. The character must be logged out. Returns the new mode."""
     cur = conn.cursor()
@@ -489,6 +499,7 @@ def step_down(conn, charid):
             new = 1
         elif mode == 1:
             cur.execute("DELETE FROM char_vars WHERE charid = ? AND varname = ?", (charid, "[HC]Mode"))
+            _release_own_trove(cur, charid)
             new = 0
         elif mode == 4:
             raise RuntimeError("A Randomized character stays Randomized.")
