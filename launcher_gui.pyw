@@ -1487,6 +1487,14 @@ class SquadTab(tk.Frame):
             self.look_note.configure(text="Randomized: Fate rolled this look." if fate else
                                      "This look is set for good." if fixed else
                                      "Pick carefully: a look can be set only once.")
+        else:
+            # (2026-12-04, Hurami: a new mate on a regular character could not change race) the dev launcher (no lock on
+            # looks) kept the last Randomized mate's greyed-out race and face boxes and its "Fate rolled" note
+            for w in (self.race_box, self.face_box):
+                w.configure(state="readonly")
+            self.faces_button.configure(state="normal")
+            self.look_button.configure(state="normal")
+            self.look_note.configure(text="")
         self.show_cipher()                      # (2026-12-03) the Cipher look it wears and can wear; never raises
         # Only offer jobs this character has unlocked (plus whatever the mate already has set)
         self.choices = sorted((self.unlocked | {m["mjob"], m["sjob"]}) - {0})
