@@ -1622,6 +1622,76 @@ PROFILE_FAILED: dict[str, float] = {}
 PROFILE_RELATION_MATES = 6
 
 
+# (2026-12-04, Hurami: "when we let the AI write the personality can it fill everything in?") a sheet with a backstory
+# but empty boxes (the answer was cut off: Joran, Lanfort, Dhima, Soren) gets the missing ones in a second, short ask
+# that is given the backstory; nothing already written is changed
+FILL_KEYS = ("personality", "voice", "quirk", "goal", "fear")
+FILL_TRIED: dict[str, float] = {}
+
+
+def missing_parts(profile: dict) -> list[str]:
+    gaps = [key for key in FILL_KEYS if not clean_line(profile.get(key, ""))]
+    if not profile.get("hooks"):
+        gaps.append("hooks")
+    if not profile.get("chat_examples"):
+        gaps.append("chat_examples")
+    return gaps
+
+
+def fill_missing(profile: dict) -> bool:
+    """Fills the empty boxes of a sheet from its backstory. True when something was added."""
+    gaps = missing_parts(profile)
+    name = profile.get("name", "")
+    if not gaps or len(str(profile.get("backstory", ""))) < 120 or CONFIG.get("stub"):
+        return False
+    wanted = []
+    for key in gaps:
+        wanted.append({"hooks": "hooks (array of 3 short story hooks)",
+                       "chat_examples": "chat_examples (array of 3 short lines this character would say in party chat)",
+                       "personality": "personality (2-3 sentences)",
+                       "voice": "voice (how they talk, 1-2 sentences)"}.get(key, f"{key} (one sentence)"))
+    prompt = (f"Here is the backstory of {name}, a {profile.get('race', '')} {job_full(profile.get('job', ''))} "
+              f"in FINAL FANTASY XI (75-era):\n\n{profile.get('backstory', '')}\n\n"
+              f"Return ONLY a JSON object with these keys, true to that backstory: {', '.join(wanted)}.")
+    messages = [
+        {"role": "system", "content": "You are a careful lore writer for a private FINAL FANTASY XI 75-era server. Return valid JSON only."},
+        {"role": "user", "content": prompt},
+    ]
+    data = parse_json(call_ollama(messages, num_predict=900, json_mode=True))
+    if not isinstance(data, dict):
+        log(f"could not fill the empty parts of {name}'s sheet")
+        return False
+    added = []
+    for key in gaps:
+        if key in ("hooks", "chat_examples"):
+            items = [clean_line(item) for item in (data.get(key) or []) if clean_line(item)]
+            if key == "chat_examples":
+                items = [re.sub(rf"^{re.escape(name)}\s*:\s*", "", item, flags=re.IGNORECASE).strip(' "\'“”') for item in items]
+            items = [item for item in items if item][:4]
+            if items:
+                profile[key] = items
+                added.append(key)
+        elif clean_line(data.get(key, "")):
+            profile[key] = clean_line(data.get(key, ""))
+            added.append(key)
+    if added:
+        log(f"filled {', '.join(added)} on {name}'s sheet")
+    return bool(added)
+
+
+def fill_sheet_gaps(name: str) -> None:
+    """A sheet the AI wrote (or an unmarked old one) with empty boxes: filled once per hour at most. Never a sheet the
+    player wrote: their empty boxes are their choice."""
+    profile = PROFILES.get(name)
+    if not profile or profile.get("written_by") == "player" or not missing_parts(profile):
+        return
+    if time.time() - FILL_TRIED.get(name, 0) < 3600:
+        return
+    FILL_TRIED[name] = time.time()
+    if fill_missing(profile):
+        save_profile(profile)
+
+
 def generate_profile(name: str, race_value, job: str, level, nation: str, force: bool = False) -> dict | None:
     name = clean_line(name)
     if not name:
@@ -1733,6 +1803,8 @@ backstory (string with \\n\\n between paragraphs), personality, voice, quirk, go
         log(f"backstory generation for {name} returned too little text")
         return None
     profile["written_by"] = "ai"
+    if missing_parts(profile):
+        fill_missing(profile)
     save_profile(profile, replace=True)
     PROFILES[name] = profile
     write_out("NOTE", "", f"Backstory ready for {name}. Open squad-chat/mates/{slug(name)}.json to read or edit it.")
@@ -1759,6 +1831,7 @@ def handle_roster(name: str, race_value, job: str, level, nation: str) -> None:
     if profile is None:
         generate_profile(name, race_value, job, level, nation)
         return
+    fill_sheet_gaps(name)
 
     changed = False
     job = clean_line(job).upper()
