@@ -385,6 +385,18 @@ STUB = {
 }
 
 
+def refresh_settings():
+    """(2026-12-05) (seconds between swaps, lines per swap) once the pool is full. The hub's ai-cloud.json may set them
+    (refresh_minutes, refresh_lines); a player's own world has no such file and keeps 3 lines every 15 minutes."""
+    try:
+        cloud = ai_cloud.load_config() if ai_cloud is not None else None
+    except Exception:
+        cloud = None
+    if not cloud:
+        return FULL_PAUSE, 3
+    return cloud["refresh_minutes"] * 60, cloud["refresh_lines"]
+
+
 def one_round(cfg, server, pool, stub=False, cats=None):
     cats = list(cats or TARGET)
     need = {k: max(0, TARGET[k] - len(pool[k])) for k in cats}
@@ -404,7 +416,7 @@ def one_round(cfg, server, pool, stub=False, cats=None):
         avoid = [x if isinstance(x, str) else x[0] for x in pool[category]]
         content = ask_model(cfg, category, avoid)
         new = parse(category, content)
-    added = add_lines(pool, category, new[:3] if full else new, swap=full)
+    added = add_lines(pool, category, new[:refresh_settings()[1]] if full else new, swap=full)
     save_pool(server, pool)
     log(f"{category}: +{added} (pool: " + ", ".join(f"{k} {len(pool[k])}/{TARGET[k]}" for k in TARGET) + ")")
     return full
@@ -443,13 +455,13 @@ def main():
             elif args.bots_only:
                 # no crowds: only the bots' linkshell chatter pool (and their tells, below)
                 full = one_round(cfg, server, pool, stub=args.stub, cats=BOTS_ONLY)
-                wait = FULL_PAUSE if full else PAUSE * 2
+                wait = refresh_settings()[0] if full else PAUSE * 2
             elif not args.stub and squad_busy():
                 log("squad chat is busy - waiting")
                 wait = 30
             else:
                 full = one_round(cfg, server, pool, stub=args.stub)
-                wait = FULL_PAUSE if full else PAUSE
+                wait = refresh_settings()[0] if full else PAUSE
         except Exception as exc:
             if ai_cloud is not None and isinstance(exc, ai_cloud.CloudBusy):
                 log(f"town small talk waits: {exc}")          # (answers to players still go first)

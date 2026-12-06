@@ -45,6 +45,10 @@ DEFAULTS = {
     "per_day": 2500,                             # requests a Pacific day, all models together
     "background_share": 0.3,                     # the most of either limit that background work may use
     "timeout": 30,
+    # (2026-12-05, Hurami: fresher town chatter on the hub) once the small-talk pool is full, this many lines are swapped
+    # for new ones this often (crowd_chat_ai.py; before: always 3 lines every 15 minutes)
+    "refresh_minutes": 15,
+    "refresh_lines": 3,
 }
 KINDS = ("reply", "background")
 BUSY_REST = 120                                  # seconds a model rests after Google says it is busy
@@ -76,7 +80,8 @@ def load_config(kit=KIT):
     out.update({k: v for k, v in given.items() if k in DEFAULTS})
     models = [m for m in (out.get("models") or []) if isinstance(m, str) and re.fullmatch(r"[a-z0-9][a-z0-9.\-]{1,60}", m)]
     out["models"] = models or list(DEFAULTS["models"])
-    for key, low, high in (("per_minute", 1, 1000), ("per_day", 1, 1000000), ("timeout", 5, 120)):
+    for key, low, high in (("per_minute", 1, 1000), ("per_day", 1, 1000000), ("timeout", 5, 120),
+                           ("refresh_minutes", 1, 120), ("refresh_lines", 1, 12)):
         try:
             out[key] = max(low, min(high, int(out[key])))
         except (TypeError, ValueError):
@@ -387,7 +392,8 @@ def status_lines(kit=KIT):
              f"Today ({m.state['day']}, Pacific): {m.total()} of {cfg['per_day']} requests "
              f"({m.state['used'].get('reply', 0)} answers to players, {m.state['used'].get('background', 0)} background), "
              f"{m.state.get('answers', 0)} answered, {m.state.get('errors', 0)} errors",
-             f"Limits: {cfg['per_minute']} a minute, {cfg['per_day']} a day, background at most {int(cfg['background_share'] * 100)}%"]
+             f"Limits: {cfg['per_minute']} a minute, {cfg['per_day']} a day, background at most {int(cfg['background_share'] * 100)}%",
+             f"Town chatter: {cfg['refresh_lines']} new lines every {cfg['refresh_minutes']} minutes once the pool is full"]
     for model, until in sorted(m.state["resting"].items()):
         lines.append(f"{model} is resting until " + time.strftime("%Y-%m-%d %H:%M", time.localtime(until)))
     return lines
