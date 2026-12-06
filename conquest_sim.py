@@ -288,6 +288,13 @@ def tick(conn, state, now, dry_run=False):
         notes.append(f"one-time repair: the bots' Home Points no longer count for the beastmen, {returned} region(s) given back")
     if not dry_run:
         state["bot_homepoints_repaired"] = True
+    # (2026-12-05, datadecay: after Start Over no nation held any region) a world that was started over (or set up
+    # again) has the game's fresh table, every region neutral with no influence, while this file still remembers the
+    # old world's last step: build the history again, as on a first run
+    fresh = all(r["ctrl"] == NEUTRAL and r["prev"] == NEUTRAL and not any(r["inf"]) for r in rows)
+    if fresh and "last_step" in state:
+        notes.append("the conquest table is fresh (a world started over): history built again")
+        state.pop("last_step", None)
     if "last_step" not in state:                 # first run: build a few weeks of history so the map is not blank
         weeks = int(state["history_weeks"])
         j_tally = j_now - (j_now % STEPS_PER_WEEK)            # the most recent tally

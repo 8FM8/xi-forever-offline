@@ -1230,8 +1230,31 @@ class SquadTab(tk.Frame):
 
     # ----- personality (the sheet squad chat uses: squad-chat\mates\<name>.json) -----
     def build_personality_page(self, pages):
-        page = tk.Frame(pages, bg=BG)
-        pages.add(page, text=" Personality ")
+        # (2026-12-05, Guffaw: the bottom of the page, Talkativeness and Save, was cut off with no way to scroll) the
+        # page scrolls when the window is shorter than it
+        outer = tk.Frame(pages, bg=BG)
+        pages.add(outer, text=" Personality ")
+        canvas = tk.Canvas(outer, bg=BG, highlightthickness=0)
+        bar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+        page = tk.Frame(canvas, bg=BG)
+        window = canvas.create_window((0, 0), window=page, anchor="nw")
+        page.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window, width=e.width))
+        canvas.configure(yscrollcommand=bar.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        bar.pack(side="right", fill="y")
+
+        def wheel(event):
+            # only for the pointer over this page while it is shown (one handler for the whole window, added to any other)
+            try:
+                if not str(event.widget).startswith(str(outer)) or not outer.winfo_ismapped():
+                    return
+            except (tk.TclError, AttributeError):
+                return
+            if canvas.yview() != (0.0, 1.0):
+                canvas.yview_scroll(-1 if (getattr(event, "num", 0) == 4 or getattr(event, "delta", 0) > 0) else 1, "units")
+        for name in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            canvas.bind_all(name, wheel, add="+")
         self.pers_title = tk.Label(page, text="Personality", bg=BG, fg=FG, font=(UI_FONT, 10, "bold"))
         self.pers_title.pack(anchor="w", padx=10, pady=(8, 0))
         tk.Label(page, text="Who this mate is when they talk in party chat (squad chat, part of Living world + AI chat). "

@@ -76,6 +76,86 @@ def _keep(kit, parts):
     return os.path.join(kit, "backups", "wyvern-colours", "-".join(parts) + ".original")
 
 
+def _dxt3_decode(blocks, w, h):
+    """DXT3 blocks -> RGBA bytes, w x h."""
+    px = bytearray(w * h * 4)
+    at = 0
+    for by in range(0, h, 4):
+        for bx in range(0, w, 4):
+            alpha, c0, c1, idx = struct.unpack_from("<QHHI", blocks, at)
+            at += 16
+            def rgb(c):
+                r, g, b = (c >> 11) & 31, (c >> 5) & 63, c & 31
+                return ((r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2))
+            e0, e1 = rgb(c0), rgb(c1)
+            pal = [e0, e1, tuple((2 * x + y) // 3 for x, y in zip(e0, e1)), tuple((x + 2 * y) // 3 for x, y in zip(e0, e1))]
+            for i in range(16):
+                x, y = bx + (i & 3), by + (i >> 2)
+                q = pal[(idx >> (2 * i)) & 3]
+                a = (alpha >> (4 * i)) & 15
+                o = (y * w + x) * 4
+                px[o:o + 4] = bytes((q[0], q[1], q[2], a * 17))
+    return px
+
+
+def _shrink(px, w, h, nw, nh):
+    """Box-average RGBA down by whole factors (256x512 -> 128x256)."""
+    fx, fy = w // nw, h // nh
+    out = bytearray(nw * nh * 4)
+    n = fx * fy
+    for y in range(nh):
+        for x in range(nw):
+            acc = [0, 0, 0, 0]
+            for dy in range(fy):
+                row = ((y * fy + dy) * w + x * fx) * 4
+                for dx in range(fx):
+                    o = row + dx * 4
+                    acc[0] += px[o]; acc[1] += px[o + 1]; acc[2] += px[o + 2]; acc[3] += px[o + 3]
+            o = (y * nw + x) * 4
+            out[o:o + 4] = bytes(v // n for v in acc)
+    return out
+
+
+def _dxt3_encode(px, w, h):
+    """RGBA bytes -> DXT3 blocks (brightest / darkest visible pixel as the two ends, as the art script does)."""
+    out = bytearray()
+    for by in range(0, h, 4):
+        for bx in range(0, w, 4):
+            pts = []
+            for y in range(by, by + 4):
+                o = (y * w + bx) * 4
+                pts += [px[o + i * 4:o + i * 4 + 4] for i in range(4)]
+            alpha = 0
+            for i, p in enumerate(pts):
+                alpha |= (p[3] >> 4) << (4 * i)
+            seen = [p for p in pts if p[3] >= 32] or pts
+            lum = [p[0] * 2 + p[1] * 5 + p[2] for p in seen]
+            hi, lo = seen[lum.index(max(lum))], seen[lum.index(min(lum))]
+            c0 = ((hi[0] >> 3) << 11) | ((hi[1] >> 2) << 5) | (hi[2] >> 3)
+            c1 = ((lo[0] >> 3) << 11) | ((lo[1] >> 2) << 5) | (lo[2] >> 3)
+            if c0 < c1:
+                c0, c1 = c1, c0
+            def rgb(c):
+                r, g, b = (c >> 11) & 31, (c >> 5) & 63, c & 31
+                return ((r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2))
+            e0, e1 = rgb(c0), rgb(c1)
+            pal = [e0, e1, tuple((2 * x + y) // 3 for x, y in zip(e0, e1)), tuple((x + 2 * y) // 3 for x, y in zip(e0, e1))]
+            idx = 0
+            for i, p in enumerate(pts):
+                dist = [(p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 for q in pal]
+                idx |= dist.index(min(dist)) << (2 * i)
+            out += struct.pack("<QHHI", alpha, c0, c1, idx)
+    return bytes(out)
+
+
+def _fits_smaller(have, made):
+    """(2026-12-05, Mystryman, Rebirthofsword: \"its texture is 128x256, not 256x512\") the game's wyvern can carry a
+    smaller texture than the one the colours were painted on; whole-number smaller with the same shape is scaled."""
+    (w, h), (pw, ph) = have, made
+    return (w > 0 and h > 0 and w % 4 == 0 and h % 4 == 0 and pw % w == 0 and ph % h == 0
+            and pw // w == ph // h)
+
+
 def model_files(kit, game):
     """The slot files as "ROM9/0/44.DAT" paths (texture packs must not carry their own copies of these)."""
     out = {}
@@ -97,7 +177,9 @@ def apply(kit, game, log=print):
     with open(src, "rb") as handle:
         source = handle.read()
     found = _texture(source)
-    if found is None or [found[1], found[2]] != list(patch["size"]):
+    pw, ph = patch["size"]
+    scale = found is not None and [found[1], found[2]] != [pw, ph] and _fits_smaller((found[1], found[2]), (pw, ph))
+    if found is None or ([found[1], found[2]] != [pw, ph] and not scale):
         why = ("no wyvern texture in %s" % "/".join(parts)) if found is None else \
             ("its texture is %dx%d, not %dx%d" % (found[1], found[2], patch["size"][0], patch["size"][1]))
         return "Wyvern colours: the game's wyvern file is not laid out as expected (%s); wyverns keep their blue." % why
@@ -109,9 +191,11 @@ def apply(kit, game, log=print):
             problems.append("%s: not in the patch" % element)
             continue
         blocks = zlib.decompress(base64.b64decode(entry["dxt3"]))
-        if len(blocks) != n or hashlib.md5(blocks).hexdigest() != entry["md5"]:
+        if len(blocks) != pw * ph or hashlib.md5(blocks).hexdigest() != entry["md5"]:
             problems.append("%s: damaged patch" % element)
             continue
+        if scale:
+            blocks = _dxt3_encode(_shrink(_dxt3_decode(blocks, pw, ph), pw, ph, found[1], found[2]), found[1], found[2])
         parts = file_path(game, model_file_id(model))
         if parts is None:
             problems.append("%s: model slot %d not in this game" % (element, model))
