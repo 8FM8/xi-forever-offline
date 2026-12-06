@@ -285,7 +285,8 @@ S("short_quest_waits", "rules", "Comforts", SWITCH, "Short quest waits",
   tip="Chocobo's Wounds 1 minute between feedings (era: a game day each), Forge Your Destiny 1 hour at the forge "
       "(era: three game days), Aht Urhgan missions about 1 minute between missions (era: a game day or Japanese "
       "midnight), relic weapons at Switchstix under an hour / 2 hours / 1 hour (era: Japanese midnight / 7 days / "
-      "84 hours). Off = the era waits.")
+      "84 hours), ENM key items 1 hour (era: 5 days), the Requiem of Sin letter about 1 hour (era: the next conquest "
+      "tally). Off = the era waits.")
 S("main.NEW_CHARACTER_CUTSCENE", "rules", "Comforts", FLAG, "New-character cutscenes")
 # (2026-11-22, suggestions) out of era, so off by default
 S("main.CASKET_SHOW_CODE", "rules", "Comforts", FLAG, "Caskets tell you the code",
