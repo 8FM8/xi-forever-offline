@@ -638,7 +638,9 @@ def download(item, kit, found, fetch=_get):
 def plan(item, names):
     """Where each file in the download goes: [(name in the download, relative destination)]."""
     out = []
-    for name in names:
+    for raw in names:
+        # (2026-12-05) a zip made on Windows can store "a\\b.txt": match on forward slashes, read by the stored name
+        name = raw.replace("\\", "/")
         if name.endswith("/"):
             continue
         for source, dest in item.get("files", []):
@@ -648,17 +650,17 @@ def plan(item, names):
                 if not rest:
                     continue
                 if pattern == "":
-                    out.append((name, dest + rest))
+                    out.append((raw, dest + rest))
                     break
                 if rest.startswith(pattern):
-                    out.append((name, dest + rest[len(pattern):]))
+                    out.append((raw, dest + rest[len(pattern):]))
                     break
             elif source == "" or source.endswith("/"):   # "" = every file, from the download's root (2026-11-25, Journal 0.4.6)
                 if name.startswith(source):
-                    out.append((name, dest + name[len(source):]))
+                    out.append((raw, dest + name[len(source):]))
                     break
             elif fnmatch.fnmatch(name, source) or name == source:
-                out.append((name, dest))
+                out.append((raw, dest))
                 break
     for _name, dest in out:
         parts = dest.replace("\\", "/").split("/")

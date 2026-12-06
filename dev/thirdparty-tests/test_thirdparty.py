@@ -732,5 +732,23 @@ class ThirdPartyTests(unittest.TestCase):
             self.assertIn('remove_old=bool(self.cfg.get("remove_old_files", True))', handle.read())
 
 
+class WindowsZipPaths(unittest.TestCase):
+    # (2026-12-05) NaturalGhast's character editor zip stores "XIForeverCharEditor\\x.exe" (made on Windows)
+    def test_backslash_names_are_matched_and_read_by_their_stored_name(self):
+        item = {"name": "t", "files": [["XIForeverCharEditor/", "XIForeverCharEditor/"]]}
+        names = ["XIForeverCharEditor\\", "XIForeverCharEditor\\XIForeverCharEditor.exe",
+                 "XIForeverCharEditor\\_internal\\a.dll"]
+        self.assertEqual(tp.plan(item, names), [
+            ("XIForeverCharEditor\\XIForeverCharEditor.exe", "XIForeverCharEditor/XIForeverCharEditor.exe"),
+            ("XIForeverCharEditor\\_internal\\a.dll", "XIForeverCharEditor/_internal/a.dll")])
+
+    def test_the_character_editor_is_listed_off_by_default(self):
+        items = {i["id"]: i for i in json.load(open(os.path.join(KIT, "thirdparty.json"), encoding="utf-8-sig"))["items"]}
+        editor = items["xifedit"]
+        self.assertFalse(editor.get("required"))
+        self.assertEqual((editor["author"], editor["license"]), ("NaturalGhast", "MIT"))
+        self.assertEqual(editor["source"]["repo"], "NaturalGhast/xif-char-editor")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
