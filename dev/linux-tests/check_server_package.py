@@ -51,10 +51,20 @@ def main(argv):
             procs[name], _log = core.start_server(cfg, name, logs)
             time.sleep(1)
         start, ready = time.time(), False
+        retries = {}
         while time.time() - start < 900:
-            for name, proc in procs.items():
+            for name, proc in list(procs.items()):
                 if proc.poll() is not None:
-                    print(f"{name} stopped (code {proc.returncode}). Its log:\n" + core.tail(os.path.join(logs, name + ".log"), 40))
+                    log_tail = core.tail(os.path.join(logs, name + ".log"), 40)
+                    # (2026-12-05, v0.4.14: xi_profile could not bind 51220 on the build machine) a port still held by
+                    # something else on the runner is not a fault of the package: wait and start that server again
+                    if "Address already in use" in log_tail and retries.get(name, 0) < 3:
+                        retries[name] = retries.get(name, 0) + 1
+                        print(f"{name}: its port is still in use; trying again in 15 s ({retries[name]} of 3).")
+                        time.sleep(15)
+                        procs[name], _log = core.start_server(cfg, name, logs)
+                        continue
+                    print(f"{name} stopped (code {proc.returncode}). Its log:\n" + log_tail)
                     return 1
             if core.map_ready(logs):
                 ready = True

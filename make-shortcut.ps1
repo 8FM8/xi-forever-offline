@@ -12,6 +12,15 @@ if ($exe) {
   Write-Host "Created: $lnk" -ForegroundColor Green
   exit 0
 }
+# (2026-12-05, Rebirthofsword) a player's folder without the exe got a shortcut to his own Python, which has none of
+# the launcher's packages (Pillow, the MariaDB driver), so the launcher half-worked. Only a dev copy (a git checkout)
+# falls back to Python now.
+if (-not (Test-Path (Join-Path $PSScriptRoot ".git"))) {
+  Write-Host "XI Forever Offline.exe is missing from this folder, so no shortcut was made." -ForegroundColor Red
+  Write-Host "Your antivirus may have moved it to quarantine: restore it there (and allow this folder), or download the" -ForegroundColor Yellow
+  Write-Host "latest kit again and copy XI Forever Offline.exe into $PSScriptRoot. Then run this again." -ForegroundColor Yellow
+  exit 1
+}
 $pyw = (Get-Command pythonw -ErrorAction SilentlyContinue).Source
 if (-not $pyw) { $pyw = Join-Path (Split-Path (Get-Command python).Source) "pythonw.exe" }
 if (-not (Test-Path $pyw)) { Write-Host "Could not find pythonw.exe. Is Python installed?" -ForegroundColor Red; exit 1 }
