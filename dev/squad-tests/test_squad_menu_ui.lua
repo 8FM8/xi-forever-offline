@@ -2422,5 +2422,33 @@ do
     O.close()
 end
 
+section('22. (1.61) Camp: Others MP (cap othersmp, campothersmp line)')
+do
+    local function feedCamp(W, caps2)
+        feed(W, { cap = false })
+        W.line('squadpanel:camp|1|2|0|3'); W.line('squadpanel:campst|1|0|idle|3|0|0')
+        W.line('squadpanel:cap|reapply1,campmove,pullopener')
+        if caps2 then W.line('squadpanel:cap2|' .. caps2) end
+        W.line('squadpanel:end')
+    end
+    local W = world()
+    W.command('/menu squad'); feedCamp(W, 'campwait,readyhp,othersmp')
+    W.line('squadpanel:campreadyhp|60|0'); W.line('squadpanel:campothersmp|30|0')
+    W.frame(); W.frame(1.2)
+    check(W.combos['##campothersmp'] == '30%', 'Others MP shows the server\'s 30%: ' .. tostring(W.combos['##campothersmp']))
+    local n = #W.sent + 1
+    W.openCombo, W.pick = '##campothersmp', 'No wait'; W.frame(); W.openCombo, W.pick = nil, nil
+    for _ = 1, 3 do W.frame(2.5) end
+    check(W.said('!squad camp othersmp 0', n) == 1, 'No wait sends othersmp 0')
+    W.line('squadpanel:campothersmp|45|1'); W.frame()
+    check(W.combos['##campothersmp'] == '45%', 'a value set with the command is shown')
+    W.close()
+    local O = world()
+    O.command('/menu squad'); feedCamp(O, 'campwait,readyhp')
+    O.line('squadpanel:campreadyhp|60|0'); O.line('squadpanel:campothersmp|30|0'); O.frame(); O.frame(1.2)
+    check(O.combos['##campothersmp'] == nil and O.combos['##campreadyhp'] ~= nil, 'a server without cap othersmp: no Others MP')
+    O.close()
+end
+
 io.write(string.format('\npassed %d, failed %d\n', passed, failed))
 os.exit(failed == 0 and 0 or 1)
