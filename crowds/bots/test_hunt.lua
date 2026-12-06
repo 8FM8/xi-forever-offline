@@ -576,7 +576,13 @@ check('28-36: the jungles most of the time', (d30[123] or 0) + (d30[124] or 0) >
 local dFull = draws(12, function(z) return z == 103 and 10 or 0 end)
 check('a full Valkurm (10 parties): never drawn while another zone has room (2026-12-06), Buburimu takes most of its share', (dFull[103] or 0) == 0 and (dFull[118] or 0) > 600, (dFull[103] or 0) .. '/' .. (dFull[118] or 0))
 local dAll = draws(12, function() return 10 end)
-check('... every zone of the band full: they are still drawn (by their weights)', (dAll[103] or 0) > 300, dAll[103])
+check('... every zone of the band full (10 each): only the big camps are drawn, they hold 10 (2026-12-06, 16:05)', (dAll[103] or 0) > 700 and (dAll[118] or 0) > 700 and (dAll[103] or 0) + (dAll[118] or 0) == 2000, (dAll[103] or 0) .. '/' .. (dAll[118] or 0))
+-- (2026-12-06, 16:05: Valkurm 16 and Buburimu 15 parties for 10, the small zones 4-5 for 4, and Valkurm still drawn 43 in 100)
+local dOver = draws(13, function(z) return ({ [103] = 16, [118] = 15, [102] = 5, [108] = 4 })[z] or 6 end)
+check('... all full and crowded: the zones with the most room left (La Theine 5 of 4 is not, Konschtat 4 of 4 is)', (dOver[108] or 0) == 2000, (dOver[108] or 0) .. ' of 2000, Valkurm ' .. (dOver[103] or 0))
+local function never(l, z) for _ = 1, 400 do if H.partyArea(l, none) == z then return false end end return true end
+check("Korroloka Tunnel only from 18 (its Lv24-25 jellies wiped a Lv15 party twice, 2026-12-06)", never(15, 173) and never(17, 173) and not never(18, 173))
+check("Ordelle's Caves only from 12 (its Lv20 bats, 2026-12-06)", never(10, 193) and never(11, 193) and not never(12, 193))
 check('every level 10-75 has somewhere to go', (function() for l = 10, 75 do if H.mainArea(l) == nil then return false end end return true end)())
 local nextId = 9000
 local function fake(job, lvl)
@@ -1397,6 +1403,22 @@ do
     check('... no real player there: left alone', H.nudge(fakeBot(965, 3), 'test') == false and setTo == nil)
     GetPlayerByID, BotMoveTo = realGet, realMove
     ents[0x7F0001].gone = true
+end
+-- 30. (2026-12-06, 16:05: 942 "put back on the ground" in 2 hours, a quarter of them 1.3-1.5 above or below) a bot standing
+-- still is put on the ground only past what the strict walk takes: 1.5 above or below
+do
+    local zg = zone(966)
+    function zg:findClosestNavPoint(p) return { x = p.x, y = 0, z = p.z } end
+    local setTo
+    local function stander(y)
+        return { getID = function() return 0x7F0003 end, getName = function() return 'Stander' end, getZone = function() return zg end,
+                 getPos = function() return { x = 5, y = y, z = 5, rot = 0 } end, setPos = function(_, x, yy, z) setTo = { x = x, y = yy, z = z } end }
+    end
+    NOW = NOW + 1000
+    H.onGround(stander(1.4), {}, NOW)
+    check('1.4 above the walking map: left where it stands (the strict walk takes it)', setTo == nil, setTo and setTo.y)
+    H.onGround(stander(1.6), {}, NOW)
+    check('1.6 above: put back on the ground', setTo ~= nil and setTo.y == 0, setTo and setTo.y)
 end
 print(string.format('\n%d passed, %d failed', passes, failures))
 os.exit(failures == 0 and 0 or 1)
