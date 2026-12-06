@@ -158,8 +158,36 @@ EQUIP_SLOTS = [
 ]
 
 
+def _mariadb():
+    # (2026-12-05, Rebirthofsword: "module 'mariadb' has no attribute 'connect'") the kit folder is on sys.path and
+    # holds the MariaDB server in a folder named "mariadb"; when that folder is found first it is taken as an empty
+    # namespace package. Drop it and import the real driver with the kit folder out of the way.
+    import importlib
+    import sys
+    mod = sys.modules.get("mariadb")
+    if mod is None:
+        import mariadb as mod  # installed with the server's Python requirements
+    if hasattr(mod, "connect"):
+        return mod
+    sys.modules.pop("mariadb", None)
+    kit = os.path.normcase(os.path.dirname(os.path.abspath(__file__)))
+    saved = sys.path[:]
+    sys.path[:] = [p for p in saved if os.path.normcase(os.path.abspath(p or os.getcwd())) != kit]
+    try:
+        importlib.invalidate_caches()
+        mod = importlib.import_module("mariadb")
+    except ImportError:
+        mod = None
+    finally:
+        sys.path[:] = saved
+    if mod is None or not hasattr(mod, "connect"):
+        raise RuntimeError("The MariaDB driver for Python is missing from the launcher. Reinstall the launcher "
+                           "(download the latest kit) and try again.")
+    return mod
+
+
 def connect(cfg):
-    import mariadb  # installed with the server's Python requirements
+    mariadb = _mariadb()
 
     return mariadb.connect(
         host=cfg.get("db_host", "127.0.0.1"),
