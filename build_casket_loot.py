@@ -64,7 +64,15 @@ def query(conn, sql, params=()):
     return rows
 
 
+# (2026-12-05, Rysan: a Lustreless Scale, a Unity upgrade material, came out of a blue casket in Maze of Shakrami) items
+# from after the 75 era that the number ceiling lets through (later expansions reused low numbers): Abyssea / Adoulin
+# arrow and bolt heads and fletchings, Unity and Reive materials, the 2010 ninja tools, textile dyes, crepes and macarons.
+LATER_ITEMS = {2553, 2642, 2643, 2644, 2650, 2651, 2706, 2707, 2708, 2709, 2970, 2971, 2972, 2973, 2974, 3305, 3306, 3505, 3506, 3507, 3937, 3942, 4086, 5766, 5767, 5775, 5776, 5779}
+
+
 def in_era(itemid, equipment, level, ilevel, su_level, era):
+    if itemid in LATER_ITEMS:
+        return False
     if equipment:
         if level > era["equipment_max_level"] or ilevel > 0 or su_level > 0:
             return False

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Conquest simulator: lets the other nations and the beastmen act while you are away.
 
-The game's conquest only moves when a player acts, and its weekly tally (Sunday 00:00 JST = Saturday 15:00 UTC) only happens if the
+The game's conquest only moves when a player acts, and its weekly tally (Monday 00:00 JST = Sunday 15:00 UTC) only happens if the
 server is running at that moment. On a single-player server neither happens, so nothing ever changes. This tool runs when you press
 PLAY (before the servers start) and catches the world up on the time you were away:
 
@@ -31,8 +31,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_PATH = os.path.join(HERE, "conquest_sim.json")
 BACKUPS = os.path.join(HERE, "backups")
 
-# ---------- time: tallies are every Saturday 15:00 UTC; a step is 6 hours, so every tally falls on a step boundary ----------
-ANCHOR = 2 * 86400 + 15 * 3600       # Saturday 3 January 1970, 15:00 UTC (= Sunday 00:00 JST), in seconds since 1970
+# ---------- time: tallies are every Sunday 15:00 UTC; a step is 6 hours, so every tally falls on a step boundary ----------
+# (2026-12-05, Mechachu: a friend's regions changed hands a day before the game's tally) the game's week starts at Monday
+# 00:00 JST (world time_server.cpp's weekly tick, earth_time::get_next_game_week); this used Sunday 00:00 JST, a day early.
+ANCHOR = 3 * 86400 + 15 * 3600       # Sunday 4 January 1970, 15:00 UTC (= Monday 00:00 JST), in seconds since 1970
+OLD_ANCHOR_SHIFT = 4                 # steps: last_step numbers saved with the old Saturday anchor are 4 higher
 STEP = 6 * 3600
 STEPS_PER_WEEK = 28
 
@@ -204,6 +207,10 @@ def load_state():
             state[key], changed = value, True
     if "seed" not in state:
         state["seed"], changed = random.SystemRandom().randrange(10 ** 9), True
+    if not state.get("anchor_monday"):             # (2026-12-05) once: renumber a step saved with the old anchor
+        if "last_step" in state:
+            state["last_step"] = int(state["last_step"]) - OLD_ANCHOR_SHIFT
+        state["anchor_monday"], changed = True, True
     if changed:
         save_state(state)
     return state

@@ -700,6 +700,8 @@ def call_ollama(
         with urllib.request.urlopen(request, timeout=float(ollama["timeout"])) as response:
             body = json.loads(response.read().decode("utf-8"))
         content = body.get("message", {}).get("content")
+        if not json_mode and body.get("done_reason") == "length":
+            content = trim_cut_reply(content)  # (2026-12-05, Capt. Destro: "they cut themselves off a lot")
         log(f"ollama {time.time() - started:.1f}s, {len(str(content or ''))} chars")
         hood("squad chat", model, messages, content, time.time() - started)
         return content
@@ -710,6 +712,20 @@ def call_ollama(
         log(f"ollama request failed: {exc}")
         hood("squad chat", model, messages, f"(no reply: {exc})", time.time() - started)
     return None
+
+
+def trim_cut_reply(text: str | None) -> str | None:
+    """A reply that ran out of tokens ends mid-sentence: keep it up to its last finished sentence (at least 12 characters);
+    with no finished sentence, it trails off with "..." instead of stopping mid-word."""
+    if not text:
+        return text
+    body = text.rstrip()
+    ends = [m.end() for m in re.finditer(r"[.!?~\u2026](?:[\"')\]*_]*)(?=\s|$)", body)]
+    if ends and ends[-1] == len(body):
+        return body
+    if ends and ends[-1] >= 12:
+        return body[: ends[-1]]
+    return body.rstrip(" ,;:-") + "..."
 
 
 THINKING_MODELS = ("gemma4", "qwen3", "deepseek-r1", "gpt-oss", "magistral")
