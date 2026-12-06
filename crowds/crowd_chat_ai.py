@@ -35,6 +35,12 @@ except Exception:  # (no bot players installed)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(HERE)
+try:
+    if KIT not in sys.path:
+        sys.path.insert(0, KIT)
+    import ai_backend
+except Exception:
+    ai_backend = None
 
 TARGET = {"say": 160, "pairs": 80, "outpost": 80, "react": 40, "shout": 60, "ls": 120}
 BOTS_ONLY = ("ls",)         # with the crowds off (--bots-only): only the bots' linkshell chatter is kept filled
@@ -136,25 +142,30 @@ THINKING_MODELS = ("gemma4", "qwen3", "deepseek-r1", "gpt-oss", "magistral")
 _installed = {"at": 0, "names": None}
 
 
-def installed_models(url):
-    """The models Ollama has pulled (asked at most every 5 minutes), or None when Ollama does not answer."""
+def installed_models(url, provider="ollama", api_key=""):
+    """The models the server has available (asked at most every 5 minutes), or None when it does not answer."""
     if time.time() - _installed["at"] < 300 and _installed["names"] is not None:
         return _installed["names"]
     try:
-        with urllib.request.urlopen(url.rstrip("/") + "/api/tags", timeout=3) as resp:
-            names = [m.get("name", "") for m in json.loads(resp.read().decode("utf-8")).get("models", [])]
+        if provider == "openai" and ai_backend is not None:
+            names = ai_backend.list_models(url, api_key=api_key, backend="openai", timeout=3)
+        else:
+            with urllib.request.urlopen(url.rstrip("/") + "/api/tags", timeout=3) as resp:
+                names = [m.get("name", "") for m in json.loads(resp.read().decode("utf-8")).get("models", [])]
     except Exception:
         names = None
     _installed.update(at=time.time(), names=names)
     return names
 
 
-def pick_model(wanted, fallback, url):
-    """The wanted model if it is pulled, else the fallback (so a model you have not downloaded yet never breaks chat)."""
-    names = installed_models(url)
+def pick_model(wanted, fallback, url, provider="ollama", api_key=""):
+    """The wanted model if it is available, else the fallback (so a model you have not downloaded yet never breaks chat)."""
+    names = installed_models(url, provider=provider, api_key=api_key)
     if not names:
         return wanted
     def has(m):
+        if provider == "openai":
+            return m in names or m.split(":", 1)[0] in names
         return m in names or (":" not in m and m + ":latest" in names)
     if has(wanted) or not fallback or not has(fallback):
         return wanted
@@ -178,6 +189,7 @@ def squad_config():
     """Model and address from squad chat's own settings, so both use the model you already have.
     "model" is the one to use; "fallback_model" (mistral-nemo) is used until the new one is pulled."""
     cfg = {"model": "gemma4:12b", "ollama_url": "http://127.0.0.1:11434", "fallback_model": "mistral-nemo:latest"}
+    sc = {}
     try:
         with open(os.path.join(KIT, "squad-chat", "config.json"), encoding="utf-8-sig") as f:
             sc = json.load(f)
@@ -188,6 +200,19 @@ def squad_config():
         pass
     if ai_cloud is not None and ai_cloud.ready(KIT):      # (ai-cloud.json and a key: the hub, never a player's PC)
         cfg.update(provider="google", model=ai_cloud.load_config(KIT)["models"][0], ollama_url="Google's Gemini API")
+        return cfg
+    if ai_backend is not None and ai_backend.is_openai_backend(sc):
+        loaded = ai_backend.load_config(KIT)
+        cfg.update(
+            provider="openai",
+            ollama_url=loaded["url"],
+            api_key=loaded["api_key"],
+            disable_thinking=loaded["disable_thinking"],
+            model=loaded["model"],
+            fallback_model=loaded["fallback_model"],
+        )
+        cfg["model"] = pick_model(cfg["model"], cfg["fallback_model"], cfg["ollama_url"],
+                                  provider="openai", api_key=cfg["api_key"])
         return cfg
     cfg["model"] = pick_model(cfg["model"], cfg["fallback_model"], cfg["ollama_url"])
     return cfg
@@ -296,6 +321,21 @@ def ask_model(cfg, category, avoid):
         content = ai_cloud.chat(payload["messages"], {"temperature": 1.0, "top_p": 0.95, "top_k": 64, "num_predict": 700},
                                 kind="background", fmt="json", kit=KIT)
         log(f"google {category}: {time.time() - started:.1f}s")
+        hood(f"town crowd lines ({category})", cfg["model"], payload["messages"], content, time.time() - started)
+        return content
+    if cfg.get("provider") == "openai" and ai_backend is not None:
+        content, _ = ai_backend.chat_completion(
+            cfg["ollama_url"],
+            cfg["model"],
+            payload["messages"],
+            options=payload["options"],
+            json_mode=True,
+            timeout=180,
+            api_key=cfg.get("api_key", ""),
+            backend="openai",
+            disable_thinking=cfg.get("disable_thinking", True) is not False,
+        )
+        log(f"llama {category}: {time.time() - started:.1f}s")
         hood(f"town crowd lines ({category})", cfg["model"], payload["messages"], content, time.time() - started)
         return content
     req = urllib.request.Request(cfg["ollama_url"].rstrip("/") + "/api/chat", data=json.dumps(payload).encode("utf-8"),

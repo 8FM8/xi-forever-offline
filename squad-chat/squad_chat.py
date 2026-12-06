@@ -43,6 +43,13 @@ from collections import deque
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
+KIT = BASE.parent
+try:
+    if str(KIT) not in sys.path:
+        sys.path.insert(0, str(KIT))
+    import ai_backend
+except Exception:
+    ai_backend = None
 MATES = BASE / "mates"
 MEMORY = BASE / "memory"
 LORE_FILE = BASE / "lore" / "ffxi_era.md"
@@ -76,8 +83,14 @@ RACE_BASE = {
 }
 
 DEFAULT_CONFIG = {
+    "backend": "auto",              # "auto", "ollama", or "openai" / "llama.cpp" / "llama-swap"
     "model": "gemma4:12b",          # the Downloads tab / first-run setup pulls this one; mistral-nemo is the fallback
     "ollama_url": "http://127.0.0.1:11434",
+    "api_url": "",                  # OpenAI-compatible base URL (e.g. http://127.0.0.1:8080 for llama-swap / llama-server)
+    "api_key": "",                  # optional Bearer key (or set api_key_env / LLAMA_API_KEY / XIFO_AI_API_KEY)
+    "api_key_env": "",
+    "api_key_file": "",
+    "disable_thinking": True,
     "stub": False,
     "reply": {
         "general_chance": 0.6,
@@ -670,24 +683,55 @@ def call_ollama(
 
     ollama = CONFIG["ollama"]
     model = current_model()
+    opts = {
+        "temperature": ollama["temperature"] if temperature is None else temperature,
+        "top_p": ollama["top_p"],
+        "num_ctx": ollama["num_ctx"],
+        "num_predict": num_predict if num_predict is not None else ollama["num_predict"],
+    }
+    if model.lower().startswith("gemma") and temperature is None:
+        opts.update(temperature=1.0, top_p=0.95, top_k=64)  # (Gemma's own sampling)
+
+    if ai_backend is not None and ai_backend.is_openai_backend(CONFIG):
+        url = ai_backend.endpoint_url(CONFIG)
+        api_key = ai_backend.resolve_api_key(CONFIG, kit=str(KIT))
+        started = time.time()
+        try:
+            content, finish_reason = ai_backend.chat_completion(
+                url,
+                model,
+                messages,
+                options=opts,
+                json_mode=json_mode,
+                timeout=float(ollama["timeout"]),
+                api_key=api_key,
+                backend="openai",
+                disable_thinking=CONFIG.get("disable_thinking", True) is not False,
+            )
+            if not json_mode and finish_reason == "length":
+                content = trim_cut_reply(content)
+            log(f"llama {time.time() - started:.1f}s, {len(str(content or ''))} chars")
+            hood("squad chat", model, messages, content, time.time() - started)
+            return content
+        except urllib.error.URLError as exc:
+            log(f"llama connection failed: {exc}")
+            hood("squad chat", model, messages, f"(no reply: {exc})", time.time() - started)
+        except (ValueError, OSError, TimeoutError) as exc:
+            log(f"llama request failed: {exc}")
+            hood("squad chat", model, messages, f"(no reply: {exc})", time.time() - started)
+        return None
+
     payload = {
         "model": model,
         "messages": messages,
         "stream": False,
-        "options": {
-            "temperature": ollama["temperature"] if temperature is None else temperature,
-            "top_p": ollama["top_p"],
-            "num_ctx": ollama["num_ctx"],
-            "num_predict": num_predict if num_predict is not None else ollama["num_predict"],
-        },
+        "options": opts,
         "keep_alive": ollama["keep_alive"],
     }
     if json_mode:
         payload["format"] = "json"
     if model.split(":")[0].lower().startswith(THINKING_MODELS):
         payload["think"] = False  # (chat needs the answer, not the model's reasoning)
-    if model.lower().startswith("gemma") and temperature is None:
-        payload["options"].update(temperature=1.0, top_p=0.95, top_k=64)  # (Gemma's own sampling)
 
     request = urllib.request.Request(
         CONFIG["ollama_url"].rstrip("/") + "/api/chat",
@@ -733,7 +777,7 @@ _MODEL = {"name": None, "at": 0.0}
 
 
 def current_model() -> str:
-    """config.json "model" once Ollama has it pulled, else "fallback_model" (checked every 5 minutes), so switching to a
+    """config.json "model" once the server has it available, else "fallback_model" (checked every 5 minutes), so switching to a
     model you have not downloaded yet never breaks the chat."""
     wanted = CONFIG.get("model", "gemma4:12b")
     fallback = CONFIG.get("fallback_model", "mistral-nemo:latest")
@@ -741,18 +785,29 @@ def current_model() -> str:
         return _MODEL["name"]
     choice = wanted
     try:
-        with urllib.request.urlopen(CONFIG["ollama_url"].rstrip("/") + "/api/tags", timeout=3) as response:
-            names = [m.get("name", "") for m in json.loads(response.read().decode("utf-8")).get("models", [])]
+        if ai_backend is not None and ai_backend.is_openai_backend(CONFIG):
+            url = ai_backend.endpoint_url(CONFIG)
+            api_key = ai_backend.resolve_api_key(CONFIG, kit=str(KIT))
+            names = ai_backend.list_models(url, api_key=api_key, backend="openai", timeout=3) or []
 
-        def has(m: str) -> bool:
-            return m in names or (":" not in m and m + ":latest" in names)
+            def has_openai(m: str) -> bool:
+                return m in names or m.split(":", 1)[0] in names
 
-        if not has(wanted) and fallback and has(fallback):
-            choice = fallback
+            if names and not has_openai(wanted) and fallback and has_openai(fallback):
+                choice = fallback
+        else:
+            with urllib.request.urlopen(CONFIG["ollama_url"].rstrip("/") + "/api/tags", timeout=3) as response:
+                names = [m.get("name", "") for m in json.loads(response.read().decode("utf-8")).get("models", [])]
+
+            def has(m: str) -> bool:
+                return m in names or (":" not in m and m + ":latest" in names)
+
+            if not has(wanted) and fallback and has(fallback):
+                choice = fallback
     except Exception:
         pass
     if choice != _MODEL["name"]:
-        log(f"model: {choice}" + (f" ({wanted} is not pulled yet)" if choice != wanted else ""))
+        log(f"model: {choice}" + (f" ({wanted} is not available yet)" if choice != wanted else ""))
     _MODEL.update(name=choice, at=time.time())
     return choice
 
@@ -762,7 +817,8 @@ def warm_up() -> None:
     would otherwise land on the first line of the session."""
     started = time.time()
     if call_ollama([{"role": "user", "content": "hi"}], num_predict=1) is None:
-        log("warm-up failed: is Ollama running?")
+        which = "llama.cpp / llama-swap" if (ai_backend is not None and ai_backend.is_openai_backend(CONFIG)) else "Ollama"
+        log(f"warm-up failed: is {which} running?")
     else:
         log(f"model warm ({time.time() - started:.1f}s)")
 
