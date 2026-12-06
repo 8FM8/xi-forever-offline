@@ -96,7 +96,8 @@ section('C++: the check runs for every squad mate, and the bindings answer for s
 do
     local tc = readAll(SERVER_ROOT .. '/src/map/ai/controllers/trust_controller.cpp') or ''
     check(tc:find('if (PAbility != nullptr && POwner->GetLocalVar("SQUAD_ID") != 0)', 1, true)
-        and tc:find('luautils::OnAbilityCheck(POwner, PTarget, PAbility, &PMsgTarget) != 0', 1, true),
+        and (tc:find('luautils::OnAbilityCheck(POwner, PTarget, &checked, &PMsgTarget) != 0', 1, true) -- (2026-12-06) on a copy
+            or tc:find('luautils::OnAbilityCheck(POwner, PTarget, PAbility, &PMsgTarget) != 0', 1, true)),  -- (an older server)
         'CTrustController::Ability runs onAbilityCheck for every squad mate (not only Corsairs)')
     check(not tc:find('PAbility->getJob() == xi::Job::COR && POwner->GetLocalVar("SQUAD_ID")', 1, true), '... the Corsair-only test is gone')
     local lb = readAll(SERVER_ROOT .. '/src/map/lua/lua_base_entity.cpp') or ''
