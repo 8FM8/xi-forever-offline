@@ -2,6 +2,26 @@
 
 Newest first. The launcher shows this file on SYSTEM > Patch notes; the same notes go to #patch-notes on Discord.
 
+## v0.4.14 · 4 December 2026
+
+### New
+• XITrove: account storage shared by your characters, and squad bags with levels (level 3 is a preview). By wildcabbagepatch. Hardcore and Randomized characters get their own trove; a character that steps down to regular brings its items into the account's.
+• Squad update by wildcabbagepatch: Camp "Ready HP" (how much HP everyone needs before the next pull, and a healer cures whoever is short), an opener spell for the puller, a dragoon's wyvern uses Healing Breath after the dragoon's spells, pets count for Fight on, Behind and Treasure Attack partners hold their spot while the enemy is on them, enemy-only spells on a Self rule go to the enemy, TP rules hold the weapon skill, and bard walk is retired. Gambits 0.4.16 adds "takes physical / magic damage" conditions; Squads menu 1.58. Thanks Art-Machine, Cove and Jaymz.
+• World monitor by kenny-wong: a live page of your world (bot players, every NM and its timers, the server, the local AI and every ! command). Switch it on in OPTIONS > Addons; it opens in your browser, in game with the worldmonitor add-on (/wm, off by default), and in the app's Wiki > World on the PC.
+• VanaSync 0.8.0: JØ's three albums with their upcoming titles, NEW badges and "Faded Memories"; the Radio shuffles on every launch. The Windurst Theme is credited to Kaza.
+• Drag a character card onto another on PLAY's character screen to change their order.
+• Inner Horutoto Ruins' Sealed Portal opens solo when you, your squad mates and the bot players in your party are a White, a Black and a Red Mage between you. Thanks jamiehavok.
+• Squad chat: the AI can fill in every box of a mate's sheet, and fills the gaps of sheets it left half-written.
+
+### Fixes
+• Crystal Boy starts again (v0.4.13 left out one of its files), and the old emulator files it no longer needs are removed. Thanks FalconX51 and Sunie.
+• The squad EXP box no longer makes the game lag: it asks the server for the EXP alone instead of a whole mate sheet every few seconds. Thanks Dexee, P2 and Gevan.
+• !skip never puts a character back on a mission it has already passed, and keeps its progress. Thanks Kusa7.
+• Squad mates' weapons get their added effects (Boreas Cesti's wind damage). Thanks Rysan.
+• A failed squad mate backstory no longer stops party chat.
+• Deleting a character frees its name, and a new character no longer picks up anything from a deleted one (such as Randomized mode). A regular character's squad mates get their race and face boxes back on the Squad page.
+• Steam Deck and handhelds in Game Mode: the update question shows inside the launcher (no more pressing PLAY twice), and the launcher's window fits the screen again. Thanks mark devlin and Sunie.
+
 ## v0.4.13 · 4 December 2026
 
 ### New
