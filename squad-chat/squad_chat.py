@@ -50,6 +50,10 @@ try:
     import ai_backend
 except Exception:
     ai_backend = None
+try:
+    import squad_tactics
+except Exception:
+    squad_tactics = None
 MATES = BASE / "mates"
 MEMORY = BASE / "memory"
 LORE_FILE = BASE / "lore" / "ffxi_era.md"
@@ -1646,6 +1650,12 @@ def handle_chat(speaker: str, text: str, from_bot: bool = False) -> None:
         CROSSTALK_QUEUE.clear()
 
     RECENT_LINES.append(f"{speaker}: {text}")
+    if squad_tactics is not None:
+        directive = squad_tactics.parse_directive(text, active_profiles())
+        if directive is not None:
+            squad_tactics.apply_directive(str(BASE), directive, speaker=speaker)
+            write_out("NOTE", "", f"[Tactics] {directive['target']}: {directive['summary']}")
+            log(f"tactics {speaker}: {directive['target']} -> {directive['action']}={directive['value']}")
     responders = choose_responders(text)
     # Log the line and who took it: without this, a quiet squad and a broken one look the same in the log.
     log(f"chat {speaker}: {text[:90]} -> {', '.join(responders) or 'nobody'}")

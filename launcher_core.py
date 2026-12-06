@@ -1861,12 +1861,88 @@ def game_dir_value(game_dir):
     return launcher_linux.windows_path(game_dir)
 
 
+def _set_high_dpi_compat(exe_paths, reg_writer=None):
+    """Mark executables as High-DPI aware in HKCU AppCompatFlags\\Layers so Windows 4K scaling (150%/200%)
+    never offsets ImGui / Print Screen menu cursor clicks. Returns list of updated exe paths."""
+    updated = []
+    if os.name != "nt" and reg_writer is None:
+        return updated
+    if reg_writer is not None:
+        for path in exe_paths:
+            if path and os.path.isfile(path):
+                reg_writer(os.path.abspath(path), "~ HIGHDPIAWARE")
+                updated.append(os.path.abspath(path))
+        return updated
+    try:
+        import winreg
+        key_path = r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers"
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_READ | winreg.KEY_WRITE) as key:
+            for path in exe_paths:
+                if not path or not os.path.isfile(path):
+                    continue
+                abs_path = os.path.abspath(path)
+                try:
+                    existing, _ = winreg.QueryValueEx(key, abs_path)
+                except OSError:
+                    existing = ""
+                tokens = [t for t in str(existing).split() if t and t != "~"]
+                if "HIGHDPIAWARE" not in [t.upper() for t in tokens]:
+                    tokens.append("HIGHDPIAWARE")
+                    winreg.SetValueEx(key, abs_path, 0, winreg.REG_SZ, "~ " + " ".join(tokens))
+                updated.append(abs_path)
+    except OSError:
+        pass
+    return updated
+
+
+def apply_4k_dpi_fix(values, ashita_dir=None, game_dir=None, reg_writer=None):
+    """Fix 4K / High-DPI ImGui cursor-offset issues:
+    1. When screen_w >= 2560 (1440p/4K), sync menu_w/menu_h to screen_w/screen_h so Ashita's ImGui overlay
+       and Windows mouse coordinates share the exact same resolution space.
+    2. Mark Ashita-cli.exe, xiloader.exe, and pol.exe as HIGHDPIAWARE in HKCU AppCompatFlags\\Layers so
+       Windows display scaling (150%/200%) does not shift clicks off-target.
+    Returns (fixed_values, report_dict)."""
+    fixed = clean_graphics(values)
+    matched_menu = False
+    is_hidpi = fixed["screen_w"] >= 2560 or fixed["screen_h"] >= 1440
+    if is_hidpi and (fixed["menu_w"] != fixed["screen_w"] or fixed["menu_h"] != fixed["screen_h"]):
+        fixed["menu_w"] = fixed["screen_w"]
+        fixed["menu_h"] = fixed["screen_h"]
+        matched_menu = True
+
+    exes = []
+    if ashita_dir and os.path.isdir(ashita_dir):
+        exes.extend([
+            os.path.join(ashita_dir, "Ashita-cli.exe"),
+            os.path.join(ashita_dir, "bootloader", "xiloader.exe"),
+            os.path.join(ashita_dir, "xiloader.exe"),
+        ])
+    if game_dir and os.path.isdir(game_dir):
+        exes.extend([
+            os.path.join(game_dir, "pol.exe"),
+            os.path.join(game_dir, "PlayOnlineViewer", "pol.exe"),
+            os.path.join(os.path.dirname(os.path.abspath(game_dir)), "PlayOnlineViewer", "pol.exe"),
+        ])
+    dpi_exes = _set_high_dpi_compat(exes, reg_writer=reg_writer) if is_hidpi else []
+    rec_menu_scale = 1.75 if fixed["screen_w"] >= 3200 else (1.25 if fixed["screen_w"] >= 2560 else 1.0)
+    rec_gambits_scale = 160 if fixed["screen_w"] >= 3200 else (125 if fixed["screen_w"] >= 2560 else 100)
+    return fixed, {
+        "hidpi": is_hidpi,
+        "matched_menu": matched_menu,
+        "dpi_exes": dpi_exes,
+        "recommended_menu_scale": rec_menu_scale,
+        "recommended_gambits_scale": rec_gambits_scale,
+    }
+
+
 def apply_graphics(ini_path, values, game_dir=None):
     """Writes the chosen display values into [ffxi.registry]; every other line in the file stays exactly as it was.
     With game_dir, key 0042 is pointed at the real game folder too (Ashita's example file says C:\\Program Files (x86),
     and the game crashed on PrintScreen when that folder did not exist).
+    At 1440p/4K, syncs menu resolution to screen resolution and applies High-DPI awareness so ImGui clicks align.
     The original file is saved once as <file>.before-graphics."""
-    values = clean_graphics(values)
+    ashita_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(ini_path)))) if ini_path else None
+    values, _dpi_report = apply_4k_dpi_fix(values, ashita_dir=ashita_dir, game_dir=game_dir)
     shot_dir = game_dir_value(game_dir)
     with open(ini_path, "r", encoding="utf-8-sig", newline="") as f:   # newline="" keeps the file's own line endings
         text = f.read()
@@ -1955,7 +2031,7 @@ def restore_graphics(ini_path):
 
 
 def aspect_warning(values):
-    """The menu and the screen should have the same shape, or the game can crash or look stretched."""
+    """The menu and the screen should have the same shape (and exact match at 4K/1440p so ImGui clicks align)."""
     try:
         screen = values["screen_w"] / values["screen_h"]
         menu = values["menu_w"] / values["menu_h"]
@@ -1963,6 +2039,8 @@ def aspect_warning(values):
         return ""
     if abs(screen - menu) > 0.02:
         return "The menu resolution is a different shape from the screen resolution. That can make the game crash or look stretched."
+    if values.get("screen_w", 0) >= 2560 and (values.get("menu_w") != values.get("screen_w") or values.get("menu_h") != values.get("screen_h")):
+        return "At 1440p/4K, menu resolution should match screen resolution so ImGui menu clicks line up (applied automatically on save)."
     return ""
 
 

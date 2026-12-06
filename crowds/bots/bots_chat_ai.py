@@ -23,6 +23,10 @@ except Exception:
     ai_cloud = None
 KIT = os.path.dirname(os.path.dirname(HERE))
 try:
+    import world_chronicle
+except Exception:
+    world_chronicle = None
+try:
     if KIT not in sys.path:
         sys.path.insert(0, KIT)
     import ai_backend
@@ -457,6 +461,17 @@ def answer_lines(cfg, req, stub=False):
     world_text = ("Talk around the server lately (other players): " + "; ".join(gossip) + ".\n") if gossip else ""
     world_text += romance_text(SERVER_DIR, bot, to)
     world_text += festival_text(SERVER_DIR)
+    if world_chronicle is not None:
+        try:
+            chronicle_block, triggered = world_chronicle.process_player_message(
+                bot, to, text, info=info, server_dir=SERVER_DIR
+            )
+            if chronicle_block:
+                world_text += chronicle_block
+            if triggered:
+                log(f"{bot}: action {triggered['lua_action']}({triggered['arg'] or '-'}) triggered by {to}")
+        except Exception:
+            pass
     examples = examples_for(text, req.get("kind"), persona)
     if examples:
         world_text += ("How you and the people around you type (only the feel, never copy these): "

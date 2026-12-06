@@ -237,6 +237,7 @@
 !/squad-chat/
 /squad-chat/*
 !/squad-chat/squad_chat.py
+!/squad-chat/squad_tactics.py
 !/squad-chat/README.md
 !/squad-chat/lore/
 !/squad-chat/examples/

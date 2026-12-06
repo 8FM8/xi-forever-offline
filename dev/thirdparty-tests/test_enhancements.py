@@ -1,0 +1,106 @@
+"""Unit tests for Track 1 (4K/High-DPI fix), Track 2 (Squad Tactics), and Track 3 (World Chronicle)."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if KIT not in sys.path:
+    sys.path.insert(0, KIT)
+sys.path.insert(0, os.path.join(KIT, "squad-chat"))
+sys.path.insert(0, os.path.join(KIT, "crowds", "bots"))
+
+import launcher_core as core
+import squad_tactics
+import world_chronicle as wc
+
+
+class TestTrack1FourKDpiFix(unittest.TestCase):
+    def test_4k_syncs_menu_resolution_and_sets_dpi_compat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ashita = os.path.join(tmp, "ashita")
+            game = os.path.join(tmp, "ffxi")
+            os.makedirs(ashita)
+            os.makedirs(game)
+            for p in (os.path.join(ashita, "Ashita-cli.exe"), os.path.join(game, "pol.exe")):
+                open(p, "wb").write(b"MZ")
+            written = []
+            vals = dict(core.GRAPHICS_DEFAULTS, screen_w=3840, screen_h=2160, menu_w=1920, menu_h=1080)
+            self.assertIn("4K", core.aspect_warning(vals))
+            fixed, report = core.apply_4k_dpi_fix(
+                vals, ashita_dir=ashita, game_dir=game, reg_writer=lambda p, v: written.append((p, v))
+            )
+            self.assertEqual((fixed["menu_w"], fixed["menu_h"]), (3840, 2160))
+            self.assertTrue(report["matched_menu"])
+            self.assertEqual(report["recommended_menu_scale"], 1.75)
+            self.assertEqual(report["recommended_gambits_scale"], 160)
+            self.assertEqual(len(written), 2)
+            self.assertTrue(all(v == "~ HIGHDPIAWARE" for _, v in written))
+
+
+class TestTrack2SquadTactics(unittest.TestCase):
+    def test_parse_natural_directives_and_presets(self):
+        d1 = squad_tactics.parse_directive("Kael hold tp for my skillchain", ["Kael", "Lyra"])
+        self.assertEqual(d1["target"], "Kael")
+        self.assertEqual((d1["action"], d1["value"]), ("hold_tp", "on"))
+
+        d2 = squad_tactics.parse_directive("everyone play defensive and focus healing", ["Kael", "Lyra"])
+        self.assertEqual(d2["target"], "ALL")
+        self.assertEqual((d2["action"], d2["value"]), ("stance", "defensive"))
+
+        d3 = squad_tactics.parse_directive("Lyra switch to MP-Conserve Healer gambits", ["Kael", "Lyra"])
+        self.assertEqual(d3["target"], "Lyra")
+        self.assertEqual((d3["action"], d3["value"]), ("gambit_preset", "mp_saver_healer"))
+
+    def test_apply_directive_persists_state_and_emits_cmd(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = squad_tactics.parse_directive("Kael hold tp", ["Kael"])
+            squad_tactics.apply_directive(tmp, d, speaker="Hero")
+            out = open(squad_tactics.out_path(tmp), encoding="utf-8").read()
+            self.assertIn("CMD\tKael\thold_tp\ton", out)
+            ctx = squad_tactics.prompt_context(tmp, "Kael")
+            self.assertIn("hold_tp=on", ctx)
+
+
+class TestTrack3WorldChronicle(unittest.TestCase):
+    def test_signet_and_camp_interactions_persist_history_and_emit_actions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = os.path.join(tmp, "world_history.db")
+            server = os.path.join(tmp, "server")
+            os.makedirs(os.path.join(server, "modules", "custom", "lua"))
+            ch = wc.WorldChronicle(db)
+            ch.set_goal("Aldric", "needs_signet", status="open")
+
+            prompt, trig = wc.process_player_message(
+                "Aldric", "Hero", "talk to the gate guard by the exit for signet!",
+                info={"zone": "South San d'Oria"}, server_dir=server, chronicle=ch,
+            )
+            self.assertIsNotNone(trig)
+            self.assertEqual(trig["lua_action"], "get_signet")
+            self.assertEqual(trig["relationship"]["role"], "mentor")
+            self.assertIn("mentor", prompt)
+            self.assertIn("Signet", prompt)
+
+            # Camp recommendation triggers go_hunt
+            prompt2, trig2 = wc.process_player_message(
+                "Aldric", "Hero", "try hunting in Valkurm once you hit 12",
+                info={"zone": "South San d'Oria"}, server_dir=server, chronicle=ch,
+            )
+            self.assertEqual(trig2["lua_action"], "go_hunt")
+            self.assertEqual(trig2["arg"].lower(), "valkurm")
+
+            actions_file = os.path.join(server, "modules", "custom", "lua", "bots_actions_out.txt")
+            lines = open(actions_file, encoding="utf-8").read().splitlines()
+            self.assertEqual(len(lines), 2)
+            self.assertTrue(lines[0].startswith("ACTION\tAldric\tget_signet\t"))
+            self.assertTrue(lines[1].startswith("ACTION\tAldric\tgo_hunt\tValkurm\tHero"))
+
+            # Weeks later: history still recalls both events
+            hist = ch.history_for("Aldric", "Hero")
+            self.assertEqual(len(hist["shared"]), 2)
+            self.assertGreaterEqual(hist["relationship"]["affinity"], 40)
+
+
+if __name__ == "__main__":
+    unittest.main()

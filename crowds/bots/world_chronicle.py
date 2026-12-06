@@ -1,0 +1,298 @@
+"""Dwarf-Fortress-style World Chronicle & Goal-Driven Interaction Harness for FFXI Bot Players.
+
+Maintains a shared SQLite database (<bots>/chat_memory/world_history.db) of:
+  - Permanent life events per bot (mentors, wipes, hunts, trades, advice received)
+  - Persistent relationship graph (affinity, role: mentor/friend/party_buddy/rival)
+  - Active goals/needs (needs_signet, looking_for_camp, looking_for_party, needs_ah)
+
+Matches player /say, /tell, and party replies against a structured FFXI interaction database
+to emit real gameplay actions (bots_actions_out.txt: ACTION<TAB>bot<TAB>action<TAB>arg<TAB>by)
+and ground the bot's LLM replies in real shared history.
+
+Standard library only (sqlite3).
+"""
+from __future__ import annotations
+
+from contextlib import contextmanager
+import os
+import re
+import sqlite3
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_DB = os.path.join(HERE, "chat_memory", "world_history.db")
+
+CAMP_ZONES = (
+    "valkurm", "dunes", "qufim", "ronfaure", "gustaberg", "sarutabaruta",
+    "jugner", "la theine", "konschtat", "tahrongi", "buburimu",
+    "crawlers nest", "garlaige", "yuhtunga", "yhoator", "bibiki",
+)
+
+# Structured FFXI behavioral interaction database:
+# (id, goal_name, trigger_regex, lua_action, affinity_delta, role_upgrade, summary_template)
+INTERACTIONS = [
+    {
+        "id": "signet",
+        "goal": "needs_signet",
+        "pattern": re.compile(r"\b(signet|gate\s+guard|guard\s+by\s+the\s+(?:gate|exit)|conquest\s+guard|talk\s+to\s+the\s+guard)\b", re.I),
+        "lua_action": "get_signet",
+        "affinity": 25,
+        "role": "mentor",
+        "memory": "{other} showed me where to get Signet",
+        "prompt_hint": "You just learned where to get Signet from {other} and are heading to the gate guard to get Signet before going out to hunt.",
+    },
+    {
+        "id": "camp",
+        "goal": "looking_for_camp",
+        "pattern": re.compile(r"\b(" + "|".join(re.escape(z) for z in CAMP_ZONES) + r")\b", re.I),
+        "lua_action": "go_hunt",
+        "affinity": 15,
+        "role": "friend",
+        "memory": "{other} recommended hunting in {arg}",
+        "prompt_hint": "You are taking {other}'s advice and heading to {arg} to hunt monsters.",
+    },
+    {
+        "id": "party",
+        "goal": "looking_for_party",
+        "pattern": re.compile(r"\b(join\s+(?:my|our)\s+(?:party|pt)|want\s+a\s+(?:party|pt)|come\s+(?:exp|hunt|level)\s+with\s+(?:me|us)|send(?:ing)?\s+(?:you\s+)?(?:an?\s+)?inv(?:ite)?)\b", re.I),
+        "lua_action": "invite_ready",
+        "affinity": 20,
+        "role": "party_buddy",
+        "memory": "{other} invited me to party up",
+        "prompt_hint": "{other} just asked you to party up; you are excited to group with them.",
+    },
+    {
+        "id": "auction_house",
+        "goal": "needs_ah",
+        "pattern": re.compile(r"\b(auction\s+house|\bah\b|sell\s+it\s+on\s+ah|check\s+(?:the\s+)?ah)\b", re.I),
+        "lua_action": "visit_ah",
+        "affinity": 10,
+        "role": "friend",
+        "memory": "{other} pointed me to the Auction House",
+        "prompt_hint": "You are heading to the Auction House based on {other}'s tip.",
+    },
+]
+
+
+class WorldChronicle:
+    """SQLite-backed Dwarf-Fortress-style history, relationship, and goal store."""
+
+    def __init__(self, db_path: str = DEFAULT_DB):
+        self.db_path = db_path
+        os.makedirs(os.path.dirname(db_path), exist_ok=True)
+        self._init_schema()
+
+    @contextmanager
+    def _connect(self):
+        conn = sqlite3.connect(self.db_path, timeout=5.0)
+        conn.row_factory = sqlite3.Row
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
+    def _init_schema(self) -> None:
+        with self._connect() as conn:
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts INTEGER NOT NULL,
+                    bot TEXT NOT NULL,
+                    other TEXT NOT NULL DEFAULT '',
+                    zone TEXT NOT NULL DEFAULT '',
+                    event_type TEXT NOT NULL,
+                    detail TEXT NOT NULL,
+                    sentiment INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS idx_events_bot ON events(bot, ts DESC);
+                CREATE INDEX IF NOT EXISTS idx_events_pair ON events(bot, other, ts DESC);
+
+                CREATE TABLE IF NOT EXISTS relationships (
+                    bot TEXT NOT NULL,
+                    other TEXT NOT NULL,
+                    affinity INTEGER NOT NULL DEFAULT 0,
+                    role TEXT NOT NULL DEFAULT 'acquaintance',
+                    interactions INTEGER NOT NULL DEFAULT 0,
+                    updated_ts INTEGER NOT NULL,
+                    PRIMARY KEY (bot, other)
+                );
+
+                CREATE TABLE IF NOT EXISTS goals (
+                    bot TEXT NOT NULL,
+                    goal TEXT NOT NULL,
+                    target TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'open',
+                    opened_ts INTEGER NOT NULL,
+                    updated_ts INTEGER NOT NULL,
+                    PRIMARY KEY (bot, goal)
+                );
+                """
+            )
+
+    def record_event(self, bot: str, event_type: str, detail: str, other: str = "",
+                     zone: str = "", sentiment: int = 0, ts: int | None = None) -> None:
+        now = int(time.time() if ts is None else ts)
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO events (ts, bot, other, zone, event_type, detail, sentiment) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (now, str(bot), str(other), str(zone), str(event_type), str(detail)[:300], int(sentiment)),
+            )
+
+    def update_relationship(self, bot: str, other: str, delta: int = 0, role: str | None = None,
+                            ts: int | None = None) -> dict:
+        now = int(time.time() if ts is None else ts)
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT affinity, role, interactions FROM relationships WHERE bot = ? AND other = ?",
+                (bot, other),
+            ).fetchone()
+            if row is None:
+                affinity = max(-100, min(100, int(delta)))
+                cur_role = role or ("friend" if affinity >= 20 else "acquaintance")
+                interactions = 1
+                conn.execute(
+                    "INSERT INTO relationships (bot, other, affinity, role, interactions, updated_ts) VALUES (?, ?, ?, ?, ?, ?)",
+                    (bot, other, affinity, cur_role, interactions, now),
+                )
+            else:
+                affinity = max(-100, min(100, int(row["affinity"]) + int(delta)))
+                cur_role = role or row["role"]
+                if cur_role == "acquaintance" and affinity >= 25:
+                    cur_role = "friend"
+                elif affinity <= -25:
+                    cur_role = "rival"
+                interactions = int(row["interactions"]) + 1
+                conn.execute(
+                    "UPDATE relationships SET affinity = ?, role = ?, interactions = ?, updated_ts = ? WHERE bot = ? AND other = ?",
+                    (affinity, cur_role, interactions, now, bot, other),
+                )
+        return {"affinity": affinity, "role": cur_role, "interactions": interactions}
+
+    def set_goal(self, bot: str, goal: str, target: str = "", status: str = "open", ts: int | None = None) -> None:
+        now = int(time.time() if ts is None else ts)
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO goals (bot, goal, target, status, opened_ts, updated_ts)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(bot, goal) DO UPDATE SET target=excluded.target, status=excluded.status, updated_ts=excluded.updated_ts
+                """,
+                (bot, goal, target, status, now, now),
+            )
+
+    def open_goals(self, bot: str) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT goal, target, opened_ts FROM goals WHERE bot = ? AND status = 'open' ORDER BY opened_ts DESC",
+                (bot,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def history_for(self, bot: str, other: str = "", limit: int = 5) -> dict:
+        with self._connect() as conn:
+            rel = None
+            if other:
+                r = conn.execute(
+                    "SELECT affinity, role, interactions FROM relationships WHERE bot = ? AND other = ?",
+                    (bot, other),
+                ).fetchone()
+                rel = dict(r) if r else None
+                shared = [
+                    dict(x) for x in conn.execute(
+                        "SELECT ts, zone, event_type, detail FROM events WHERE bot = ? AND other = ? ORDER BY ts DESC LIMIT ?",
+                        (bot, other, limit),
+                    ).fetchall()
+                ]
+            else:
+                shared = []
+            life = [
+                dict(x) for x in conn.execute(
+                    "SELECT ts, other, zone, event_type, detail FROM events WHERE bot = ? ORDER BY ts DESC LIMIT ?",
+                    (bot, limit),
+                ).fetchall()
+            ]
+        return {"relationship": rel, "shared": shared, "life": life}
+
+    def match_interaction(self, bot: str, other: str, text: str, info: dict | None = None) -> dict | None:
+        """Check whether `text` from `other` fulfills a bot's goal or triggers a real FFXI interaction."""
+        raw = str(text or "").strip()
+        if not raw:
+            return None
+        info = info or {}
+        zone = str(info.get("zone") or "")
+        for rule in INTERACTIONS:
+            m = rule["pattern"].search(raw)
+            if not m:
+                continue
+            arg = m.group(1).strip() if m.lastindex else ""
+            detail = rule["memory"].format(other=other, arg=arg)
+            self.record_event(bot, rule["id"], detail, other=other, zone=zone, sentiment=rule["affinity"])
+            rel = self.update_relationship(bot, other, delta=rule["affinity"], role=rule["role"])
+            self.set_goal(bot, rule["goal"], target=arg, status="done")
+            return {
+                "id": rule["id"],
+                "lua_action": rule["lua_action"],
+                "arg": arg,
+                "detail": detail,
+                "prompt_hint": rule["prompt_hint"].format(other=other, arg=arg),
+                "relationship": rel,
+            }
+        return None
+
+    def prompt_block(self, bot: str, other: str, triggered: dict | None = None) -> str:
+        """Build a concise chronicle block for the bot's LLM system prompt."""
+        hist = self.history_for(bot, other, limit=4)
+        parts = []
+        rel = hist["relationship"]
+        if rel:
+            parts.append(f"Your history with {other}: {rel['role']} (affinity {rel['affinity']}, {rel['interactions']} exchanges).")
+        if hist["shared"]:
+            items = "; ".join(e["detail"] for e in hist["shared"][:3])
+            parts.append(f"Shared memories with {other}: {items}.")
+        if hist["life"] and not hist["shared"]:
+            items = "; ".join(e["detail"] for e in hist["life"][:3])
+            parts.append(f"Notable life events: {items}.")
+        if triggered and triggered.get("prompt_hint"):
+            parts.append(triggered["prompt_hint"])
+        return ("\n".join(parts) + "\n") if parts else ""
+
+
+def emit_lua_action(server_dir: str | None, bot: str, action: str, arg: str = "", by_player: str = "") -> bool:
+    """Append a structured ACTION line to <server>/modules/custom/lua/bots_actions_out.txt."""
+    if not server_dir:
+        return False
+    lua_dir = os.path.join(server_dir, "modules", "custom", "lua")
+    if not os.path.isdir(lua_dir):
+        return False
+    path = os.path.join(lua_dir, "bots_actions_out.txt")
+    clean = lambda s: re.sub(r"[\t\r\n]+", " ", str(s or "")).strip()
+    try:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(f"ACTION\t{clean(bot)}\t{clean(action)}\t{clean(arg)}\t{clean(by_player)}\n")
+        return True
+    except OSError:
+        return False
+
+
+_DEFAULT_CHRONICLE: WorldChronicle | None = None
+
+
+def default_chronicle() -> WorldChronicle:
+    global _DEFAULT_CHRONICLE
+    if _DEFAULT_CHRONICLE is None:
+        _DEFAULT_CHRONICLE = WorldChronicle(DEFAULT_DB)
+    return _DEFAULT_CHRONICLE
+
+
+def process_player_message(bot: str, other: str, text: str, info: dict | None = None,
+                           server_dir: str | None = None, chronicle: WorldChronicle | None = None) -> tuple[str, dict | None]:
+    """Process one player message: match behavioral rules, emit Lua action if triggered, and return (prompt_block, triggered)."""
+    ch = chronicle or default_chronicle()
+    triggered = ch.match_interaction(bot, other, text, info=info)
+    if triggered is not None:
+        emit_lua_action(server_dir, bot, triggered["lua_action"], triggered["arg"], by_player=other)
+    else:
+        ch.update_relationship(bot, other, delta=1)
+    return ch.prompt_block(bot, other, triggered=triggered), triggered

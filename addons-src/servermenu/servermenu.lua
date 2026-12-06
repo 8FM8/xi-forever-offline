@@ -1436,7 +1436,18 @@ local function has(name) return imgui ~= nil and type(imgui[name]) == 'function'
 -- (1.16) /menu scale <0.75-3>: our windows (the Squads button, the menu, the mate sheets) drawn bigger or smaller,
 -- for 4K screens where the window and menu resolutions must match (Senna). Only our windows; XIUI has its own.
 local function userScale()
-    local v = tonumber(S.cfg.scale or '1') or 1;
+    local raw = S.cfg.scale;
+    if raw == nil or raw == '' or raw == 'auto' then
+        if has('GetIO') then
+            local ok, io = pcall(imgui.GetIO);
+            if ok and io and io.DisplaySize and type(io.DisplaySize.x) == 'number' then
+                if io.DisplaySize.x >= 3200 then return 1.75; end
+                if io.DisplaySize.x >= 2500 then return 1.25; end
+            end
+        end
+        return 1;
+    end
+    local v = tonumber(raw) or 1;
     return math.max(0.75, math.min(3, v));
 end
 
