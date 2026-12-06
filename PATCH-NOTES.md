@@ -2,6 +2,31 @@
 
 Newest first. The launcher shows this file on SYSTEM > Patch notes; the same notes go to #patch-notes on Discord.
 
+## v0.4.15 · 5 December 2026
+
+### New
+• Squad update by wildcabbagepatch: an "Also out of combat" switch for Gambits rules (Gambits 0.4.17), undead are immune to Aspir, no automatic area weapon skills, mates follow your limit break, and the camp's pull levels can count from you or from the lowest level in the party (Squads menu 1.60). Thanks notsensible.
+• VirtualReality's squad gear lab: the Squads menu's gear lists open instantly and are no longer cut off at 150 pieces, and the Profile window is lighter.
+• Bot players live more like players, by SprinklesAK: they keep and wear the gear they earn, keep their bags tidy, and use the auction house by your simulator setting. From DelicateCode: bot healers are seen casting, and a party rest is no longer held up by MP that never comes back. The Hub gets the better bots too.
+• XI Forever Character Editor by NaturalGhast, on the Addons page (off until you press Install). A hardcore character changed with it becomes a regular character.
+• VanaSync 0.9.0 by JØ: Battle Themes 2, and Resonance of Vana'diel tracks 01-06 plus a bonus track. 0.8.1 fixes the player not starting after the last update.
+• Steel and Silver characters get a second copy of every quest spell scroll (one for you, one for your squad), also for quests already finished. Thanks Akiraheaven and Zerikferil.
+• Short quest waits cover ENM key items and the Requiem of Sin letter (about an hour each). Thanks Phenomffxi.
+• Randomized characters can find the job-quest Ciphers (Zeid, Luzaf, Qultada, Halver) on Ventures. Thanks Hasuko.
+• About 146 more in-era weapons on the auction house. Thanks blitz.
+
+### Fixes
+• A PC clock that jumps backwards no longer leaves hours-long recasts or squad call timers: they reset at your next log in. Thanks Phenomffxi and VirtualReality.
+• The delivery box works again with hundreds of items waiting, and !deliverybox takes them all. Thanks NaturalGhast and notsensible.
+• Kills by a squad mate's pet (automaton, wyvern, avatar) give exp. Thanks Tazdude.
+• Temple Knight Key: once A Hard Day's Knight is done, Quelveuiat takes both crest keys and gives it. Thanks Magnum and kentutan85.
+• One Good Deed: the ??? gives the Deed once all six Peerifools are down, whoever defeated them. Thanks InsidiousDecay.
+• Text menus such as the Survival Guides no longer leave you stuck when they close. Thanks ArrynRoyce.
+• CoP 6-4 One to Be Feared: a retry starts from the first phase again (from Lydya-nick77's LandSandBoat fix).
+• Auto-equip no longer keeps MP-to-HP gear (Physical Earring) on jobs without MP. Thanks blitz.
+• Wyvern colours fit games with a smaller wyvern texture (thanks Mystryman and Rebirthofsword), conquest gets owners again after Start Over (thanks datadecay), and the Personality page scrolls (thanks Guffaw).
+• Launcher: the Squad page reconnects after a dropped database connection (thanks Hexblood) and works when the kit's database folder gets in the way (thanks Rebirthofsword), the local AI lets go of its memory when the game closes (thanks Dexee), no netstat error boxes with the World monitor (thanks Redacted), and the tutorial text works with every game version (thanks PikaFox, bleebar and Frost).
+
 ## v0.4.14 · 4 December 2026
 
 ### New
