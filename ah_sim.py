@@ -107,7 +107,10 @@ DEFAULTS = {
     },
     "bot_listings": {                        # (2026-12-03) bot players' unsold listings that never sell (reprice_bot_listings)
         "fix_above_shop": True,              # priced above what an NPC shop sells it for: down to the shop's price at once
-        "reprice_after_days": 7,             # unsold this long: down to the fair price, then lower again each further period
+        # (2026-12-06) 2, was 7: the search server sends a listing back after EXPIRE_DAYS (3 by default,
+        # settings/default/search.lua), so at 7 a bot's listing went back unsold before it was ever priced lower. A
+        # reprice is a relist (the date is reset): a listing still not selling stays up and gets cheaper.
+        "reprice_after_days": 2,             # unsold this long: down to the fair price, then lower again each further period
         "weekly_drop": 0.10,                 # ... by this share each time (never at or below what a shop pays for it)
     },
 }
@@ -740,7 +743,7 @@ def reprice_bot_listings(conn, settings, items, now, dry_run=False):
     sale is set, and this never touches a row with a sale), and real players' listings are never touched.
     Returns the changes [(id, old price, new price)]; dry_run=True changes nothing."""
     cfg = settings.get("bot_listings", {})
-    period = int(cfg.get("reprice_after_days", 7)) * 86400
+    period = int(float(cfg.get("reprice_after_days", 2)) * 86400)
     drop = float(cfg.get("weekly_drop", 0.10))
     fix_above_shop = bool(cfg.get("fix_above_shop", True))
     if period <= 0 and not fix_above_shop:

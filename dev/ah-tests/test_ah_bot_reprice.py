@@ -1,6 +1,6 @@
 """ah_sim.py reprice_bot_listings (2026-12-03, DelicateCode): a bot player's listing that never sells is priced lower, as a
-player would relist it. Above the NPC shop's price -> the shop's price at once; unsold 7 days -> the fair price, then 10% lower
-each further week, never at or below what a shop pays. Only unsold listings of bot accounts change, only their price and
+player would relist it. Above the NPC shop's price -> the shop's price at once; unsold 2 days -> the fair price, then 10% lower
+each further 2 days, never at or below what a shop pays. Only unsold listings of bot accounts change, only their price and
 date; nothing is ever paid out (the real auction_house_buy trigger is copied here and must never fire). A stand-in database
 (sqlite in memory); nothing is written anywhere else.
   python test_ah_bot_reprice.py
@@ -105,18 +105,20 @@ check(row(c, a)[0] == 50 and row(c, b)[0] == 600 and row(c, d)[0] == 483, "above
 check(row(c, a)[1] == NOW, "... the listing date is reset (as a relist)")
 check(len(changes) == 3 and all(new < old for _i, old, new in changes), "... three changes reported, each lower")
 
-# 2. a fair listing younger than 7 days is left alone; 7 days old: to fair, then 10% lower each further week
+# 2. a fair listing younger than 2 days is left alone; 2 days old: to fair, then 10% lower each further 2 days
+# (2026-12-06: 2, was 7 - the search server sends a listing back after 3 days, before a 7-day reprice ever came)
+check(settings["bot_listings"]["reprice_after_days"] < 3, "the reprice comes before the search server's 3-day expiry")
 c = world()
-young = listing(c, 1002, 0, BOT, 300, 6)
-old_above = listing(c, 1002, 0, BOT, 330, 7)
-old_fair = listing(c, 1002, 0, BOT, 300, 8)
+young = listing(c, 1002, 0, BOT, 300, 1.5)
+old_above = listing(c, 1002, 0, BOT, 330, 2)
+old_fair = listing(c, 1002, 0, BOT, 300, 2.5)
 ah_sim.reprice_bot_listings(c, settings, items, NOW)
-check(row(c, young)[0] == 300 and row(c, young)[1] == NOW - 6 * DAY, "6 days old at the fair price: left alone (price and date)")
-check(row(c, old_above)[0] == 300, "7 days old above fair: down to fair")
-check(row(c, old_fair)[0] == 270, "8 days old at fair: 10% lower")
+check(row(c, young)[0] == 300 and row(c, young)[1] == NOW - int(1.5 * DAY), "1.5 days old at the fair price: left alone (price and date)")
+check(row(c, old_above)[0] == 300, "2 days old above fair: down to fair")
+check(row(c, old_fair)[0] == 270, "2.5 days old at fair: 10% lower")
 check(ah_sim.reprice_bot_listings(c, settings, items, NOW) == [], "run again at once: nothing more (no churn, once per period)")
-later = ah_sim.reprice_bot_listings(c, settings, items, NOW + 7 * DAY)
-check(row(c, old_above)[0] == 270 and row(c, old_fair)[0] == 243 and len(later) == 3, "a week later, still unsold: 10% lower again")
+later = ah_sim.reprice_bot_listings(c, settings, items, NOW + 2 * DAY)
+check(row(c, old_above)[0] == 270 and row(c, old_fair)[0] == 243 and len(later) == 3, "2 days later, still unsold: 10% lower again")
 
 # 3. never at or below what a shop pays (basesell + 1); at that floor it stays, date untouched
 c = world()
