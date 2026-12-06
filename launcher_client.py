@@ -216,19 +216,40 @@ def tutorial_text(kit, game, log=print):
     text files (ROM/25/39, 44, 50); a file that is not the expected one is left alone."""
     with open(os.path.join(kit, "client-patches", "tutorial_text.json"), encoding="utf-8") as handle:
         patches = json.load(handle)["patches"]
+    def fresh_rows(data, rel):
+        """(2026-12-05, PikaFox, Frost, bleebar: "3 town text files were not the expected ones", so Selele and Alaune
+        still sent players for a Trust permit) the saved patch fits one version of the files; the era files follow the
+        game's version now, so a file of another version is patched by finding the tutorial lines in it, as
+        dev/client/make_tutorial_text_patch.py does. None when that can't be done."""
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location(
+                "make_tutorial_text_patch", os.path.join(kit, "dev", "client", "make_tutorial_text_patch.py"))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod.build(bytes(data), rel)
+        except BaseException:             # (it raises SystemExit when the lines are not found)
+            return None
+
     changed, skipped = 0, 0
     for patch in patches:
         path = os.path.join(game, *patch["file"].split("/"))
-        if not os.path.exists(path) or os.path.getsize(path) != patch["size"]:
+        if not os.path.exists(path):
             skipped += 1
             continue
         with open(path, "rb") as handle:
             data = bytearray(handle.read())
-        if all(data[at] == new for at, _old, new in patch["bytes"]):
+        rows = patch["bytes"] if len(data) == patch["size"] else None
+        if rows is not None and all(data[at] == new for at, _old, new in rows):
             continue
-        if not all(data[at] in (old, new) for at, old, new in patch["bytes"]):
-            skipped += 1
-            continue
+        if rows is None or not all(data[at] in (old, new) for at, old, new in rows):
+            rows = fresh_rows(data, patch["file"])
+            if not rows:
+                ours = bytes(b ^ 0x80 for b in b"there is one more thing every adventurer should know about")
+                if ours not in data:   # (a file patched this way before has our line in it: nothing to do)
+                    skipped += 1
+                continue
+        patch = dict(patch, bytes=rows)
         keep = os.path.join(kit, "backups", "tutorial-text", patch["file"].replace("/", "_") + ".before")
         if not os.path.exists(keep):
             os.makedirs(os.path.dirname(keep), exist_ok=True)

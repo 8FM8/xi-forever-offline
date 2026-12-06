@@ -79,16 +79,45 @@ def prepare(kit, cfg, ashita, boot_name, run=subprocess.run):
     return ("World monitor: " + said[:300]) if said else None
 
 
+def _quiet_errors():
+    """(2026-12-05, Redacted: "NETSTAT.EXE - System Error ... snmpapi.dll was not found" every 15-20 seconds) the monitor
+    asks netstat which program listens on a port; on a Windows without snmpapi.dll each try opened that box. A process
+    passes its error mode to the programs it starts, so the monitor is started with Windows' error boxes for a missing
+    DLL turned off: netstat then just fails quietly and the monitor does without it. Returns the mode to put back."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        old = k32.SetErrorMode(0)
+        k32.SetErrorMode(old | 0x0001 | 0x0002 | 0x8000)   # SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX
+        return old
+    except Exception:
+        return None
+
+
+def _restore_errors(old):
+    if old is None:
+        return
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetErrorMode(old)
+    except Exception:
+        pass
+
+
 def start(kit, logs_dir, popen=subprocess.Popen):
     """Starts the monitor without a browser. Returns the process."""
     import launcher_core as core
     os.makedirs(logs_dir, exist_ok=True)
     log = open(os.path.join(logs_dir, "world-monitor.log"), "ab")
+    old_mode = _quiet_errors()
     try:
         return popen(core.py_cmd(script(kit), "--no-browser", "--kit", kit, unbuffered=True),
                      cwd=os.path.join(kit, FOLDER), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                      creationflags=core.NO_WINDOW)
     finally:
+        _restore_errors(old_mode)
         log.close()     # the child has its own handle
 
 

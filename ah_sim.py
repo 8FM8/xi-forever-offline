@@ -328,7 +328,7 @@ def in_era(itemid, equipment, level, ilevel, su_level, era):
         # Brass Grip (19009) to the elemental grips (Dark Grip, 19038)
         return (era["armor_min_id"] <= itemid <= era["armor_max_id"] or (16000 <= itemid <= era["weapon_max_id"])
                 or (era.get("grip_min_id", 19009) <= itemid <= era.get("grip_max_id", 19038))
-                or itemid in TOAU_WEAPON_IDS)
+                or itemid in TOAU_WEAPON_IDS or itemid in era.get("later_ok_ids", ()))
     if era.get("stock_all_visible", True):
         return True
     return itemid <= era["other_max_id"]
@@ -487,12 +487,30 @@ def market_pair(itemid, single, stack, stack_size, thin_single=()):
     return single, min(int(STACK_HIGH * single * stack_size), max(stack, -int(-(STACK_LOW * single * stack_size) // 1)))
 
 
+def later_era_weapons(conn, era, market):
+    """(2026-12-05, blitz: Voulge, Kheten, Hydro Axe and most other great axes missing) weapons whose item numbers sit
+    above weapon_max_id but that the era has: sold on HorizonXI (a 75-era server), or made by a recipe of the era's
+    expansions (synth_recipes.content_tag, as spell_tags). Only 18200-19999; the newer armor ranges stay out."""
+    tags = set(era.get("spell_tags", ["", "ROTZ", "COP", "TOAU"]))
+    lo, hi = era["weapon_max_id"] + 1, 19999
+    out = {i for i in market if lo <= i <= hi}
+    try:
+        for result, hq1, hq2, hq3, tag in query(conn, "SELECT Result, ResultHQ1, ResultHQ2, ResultHQ3, content_tag "
+                                                      "FROM synth_recipes WHERE Desynth = 0"):
+            if (tag or "") in tags:
+                out.update(int(i) for i in (result, hq1, hq2, hq3) if i and lo <= int(i) <= hi)
+    except Exception:
+        pass
+    return frozenset(out)
+
+
 def eligible_items(conn, settings, price_data=None):
     rows = query(conn, "SELECT b.itemid, b.name, b.stackSize, b.BaseSell, e.itemId, e.level, e.ilevel, e.su_level "
                        "FROM item_basic b LEFT JOIN item_equipment e ON e.itemId = b.itemid "
                        "WHERE b.aH > 0")
     market = (price_data or {}).get("items", {})
     scrolls = out_of_era_scrolls(conn, settings["era"])
+    settings = dict(settings, era=dict(settings["era"], later_ok_ids=later_era_weapons(conn, settings["era"], market)))
     era_rows = []
     for itemid, name, stack_size, basesell, eq_id, level, ilevel, su_level in rows:
         if int(itemid) in scrolls:

@@ -1408,13 +1408,43 @@ class SquadTab(tk.Frame):
         self.msg.configure(text=text)
 
     def guard(self, fn):
-        """Run a database action; show a message instead of crashing on errors."""
+        """Run a database action; show a message instead of crashing on errors.
+        (2026-12-05, Hexblood: "Server has gone away") the page keeps one connection open for as long as the launcher
+        runs; when the database was stopped and started again (the world closed, PLAY again) or the connection sat idle
+        too long, every action failed. Now a dead connection is opened again and the action tried once more."""
+        def dead(e):
+            text = str(e).lower()
+            return any(w in text for w in ("gone away", "lost connection", "not connected", "connection was killed",
+                                           "can't connect", "broken pipe", "2006", "2013"))
         try:
+            if self.conn is not None:
+                try:
+                    self.conn.ping()
+                except Exception:
+                    self.reconnect()
             return fn()
         except Exception as e:
+            if dead(e):
+                try:
+                    self.reconnect()
+                    return fn()
+                except Exception as e2:
+                    e = e2
             self.say(f"Error: {e}")
             messagebox.showerror("Squad", str(e))
             return None
+
+    def reconnect(self):
+        try:
+            if self.conn is not None:
+                self.conn.close()
+        except Exception:
+            pass
+        self.conn = None
+        self.conn = sq.connect(self.cfg)
+        for child in getattr(self, "children", {}).values():      # the item picker and others keep the old one
+            if getattr(child, "conn", None) is not None:
+                child.conn = self.conn
 
     def load_characters(self):
         def go():
@@ -6177,7 +6207,7 @@ class App(tk.Tk):
             self.say(f"The conquest simulator did not run: {e}")
             return False
 
-    def unload_ollama(self):
+    def unload_ollama(self, why="AI chat is off"):
         # AI chat is off for this world: an Ollama left running (by us or by an earlier session) keeps its model in
         # memory for half an hour. Ask it to unload every loaded model now. Nothing happens if Ollama isn't running.
         import json, urllib.request
@@ -6198,7 +6228,7 @@ class App(tk.Tk):
                 body = json.dumps({"model": name, "keep_alive": 0}).encode()
                 req = urllib.request.Request(url + "/api/generate", data=body, headers={"Content-Type": "application/json"})
                 urllib.request.urlopen(req, timeout=10).close()
-                self.say("AI chat is off: unloaded %s from memory." % name)
+                self.say("%s: unloaded %s from memory." % (why, name))
             except Exception:
                 pass
 
@@ -6319,6 +6349,14 @@ class App(tk.Tk):
             relay.stop()
             self.venture_relay = None
         ollama = getattr(self, "ollama_proc", None)
+        if ollama is None and had_servers:
+            # (2026-12-05, Dexee: Ollama / llama-server kept running after the launcher closed) an Ollama this launcher
+            # didn't start (Ollama's own app starts with Windows) is left running, but the model the game loaded is
+            # let go now, so it no longer holds the memory and the graphics card
+            try:
+                self.unload_ollama("The game closed")
+            except Exception:
+                pass
         if ollama is not None:  # only the Ollama this launcher started (one you started yourself keeps running)
             # (2026-11-23, Sunie: Ollama kept running on Linux after the launcher closed) "ollama serve" starts a runner
             # process per loaded model; terminate() ended only the server, so the whole tree is stopped now
