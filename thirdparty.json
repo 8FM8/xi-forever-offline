@@ -581,6 +581,32 @@
       "check": "addons/auctioneer/auctioneer.lua"
     },
     {
+      "id": "xifedit",
+      "page": "addon",
+      "name": "XI Forever Character Editor",
+      "author": "NaturalGhast",
+      "license": "MIT",
+      "homepage": "https://github.com/NaturalGhast/xif-char-editor",
+      "into": "kit",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Made for XI: Forever Offline by NaturalGhast: a character editor for your own world on this PC (jobs and levels, unlocks, spells, skills and crafts, missions, merits, items, gil and points, fame, quests, key items, titles, name and looks), following the game's own rules and saving a backup first. Stop the world before applying changes. Its own In-game add-on tab can also install /xifedit, an in-game window (it refuses worlds open to visitors). Not installed unless you press Install; installs to the XIForeverCharEditor folder, run XIForeverCharEditor.exe. It updates itself from its GitHub releases.",
+      "source": {
+        "type": "github_release",
+        "repo": "NaturalGhast/xif-char-editor",
+        "tag": "v2.0.1",
+        "asset": "^XIForeverCharEditor-[0-9.]+\\.zip$"
+      },
+      "files": [
+        [
+          "XIForeverCharEditor/",
+          "XIForeverCharEditor/"
+        ]
+      ],
+      "check": "XIForeverCharEditor/XIForeverCharEditor.exe"
+    },
+    {
       "id": "xiloader",
       "name": "xiloader (Phoenix)",
       "author": "Phoenix / LandSandBoat",

@@ -1400,6 +1400,11 @@ class ListDownloads:
     @staticmethod
     def place(item):
         """("addon", "cadence"), ("plugin", "nameplate"), or None for anything else (it stays on Get more)."""
+        # (2026-12-05, Hurami: the character editor goes on the Addons page) "page": "addon" / "plugin" in thirdparty.json
+        # puts an item there even when it is not an Ashita add-on file (NaturalGhast's editor is a program with an
+        # in-game add-on of its own); it is listed under MORE ADDONS with its Install / Update button
+        if item.get("page") in ("addon", "plugin"):
+            return item["page"], str(item.get("id") or "").lower()
         parts = str(item.get("check") or "").replace("\\", "/").split("/")
         if item.get("into", "ashita") != "ashita":
             return None
