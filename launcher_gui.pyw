@@ -5546,6 +5546,18 @@ class App(tk.Tk):
                 launcher_devdb.update(cfg["server_dir"], log=self.say)
             except Exception as e:
                 self.say(f"Could not update the database ({e}) - starting anyway.")
+        try:                                  # (2026-12-05) hardcore characters changed with NaturalGhast's character editor
+            import launcher_hardcore_gui as hcg   # become regular characters (no shield), before the world starts
+            import launcher_hardcore as hcm
+            conn = hcg._connect(self)
+            try:
+                for name, was in hcm.strip_edited(conn, HERE):
+                    self.say(f"Hardcore: {name} was changed with the character editor, so it is a regular character "
+                             f"now (no longer {was}).")
+            finally:
+                conn.close()
+        except Exception as e:
+            self.say(f"Hardcore: the character editor check was skipped ({e}).")
 
         if linux is not None and self.ashita:  # Linux: the game's Windows folder in Proton (made/registered once)
             self.say("Getting Proton ready...")

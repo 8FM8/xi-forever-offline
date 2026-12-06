@@ -514,6 +514,62 @@ def step_down(conn, charid):
         cur.close()
 
 
+
+# (2026-12-05, Hurami: "if the editor is used on a hardcore character they just lose their icon") NaturalGhast's
+# character editor (Downloads: xifedit) saves "<Name>-before-editor-<time>.zip" in backups\ before it changes a
+# character, and is asked to mark a hardcore one with [HC]Edited (late/hardcore.lua also acts on that mark at log in).
+EDITOR_MARK = "-before-editor-"
+EDITOR_SEEN = "hardcore-editor-seen.json"
+
+
+def strip_edited(conn, kit, backup_dir=None, bot_base=21000000):
+    """Iron / Steel / Silver characters the editor changed become regular characters (no shield, regular rules), in one
+    step, as stepping down to a regular character does (own XITrove items join the account's trove). A fallen Silver
+    stays fallen; Randomized (not a hardcore mode) is left alone. Run with the world stopped. Returns [(name, mode)]."""
+    folder = backup_dir or os.path.join(kit, "backups")
+    seen_path = os.path.join(kit, EDITOR_SEEN)
+    seen = set(_read_json(seen_path, []) or [])
+    try:
+        files = [f for f in os.listdir(folder) if EDITOR_MARK in f and f.lower().endswith(".zip")]
+    except OSError:
+        files = []
+    fresh = [f for f in files if f not in seen]
+    by_name = {f.split(EDITOR_MARK)[0].lower() for f in fresh}
+    cur = conn.cursor()
+    out = []
+    try:
+        if _all(cur, "SELECT 1 FROM accounts_sessions LIMIT 1"):
+            return []                                   # someone is logged in: the world runs, try at the next PLAY
+        rows = _all(cur, "SELECT c.charid, c.charname, v.value FROM chars c JOIN char_vars v ON v.charid = c.charid "
+                         "AND v.varname = '[HC]Mode' WHERE v.value BETWEEN 1 AND 3 AND c.accid > 0 AND c.accid < ?",
+                    (bot_base,))
+        marked = {int(r[0]) for r in _all(cur, "SELECT charid FROM char_vars WHERE varname = '[HC]Edited' AND value > 0")}
+        hardcore = set()
+        for charid, name, mode in rows:
+            charid, mode = int(charid), int(mode)
+            hardcore.add(charid)
+            if charid not in marked and str(name).lower() not in by_name:
+                continue
+            dead = _all(cur, "SELECT value FROM char_vars WHERE charid = ? AND varname = '[HC]Dead'", (charid,))
+            if mode == 3 and dead and int(dead[0][0]) > 0:
+                continue
+            cur.execute("DELETE FROM char_vars WHERE charid = ? AND varname IN ('[HC]Mode', '[HC]Reset')", (charid,))
+            cur.execute("DELETE FROM char_vars WHERE charid = ? AND varname = '[HC]Edited'", (charid,))
+            cur.execute("INSERT INTO char_vars(charid, varname, value) VALUES(?, '[HC]Edited', 1)", (charid,))
+            _release_own_trove(cur, charid)
+            out.append((str(name), MODES.get(mode, str(mode))))
+        for charid in marked - hardcore:                # the server already took the mode off at log in
+            _release_own_trove(cur, charid)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cur.close()
+    if fresh:
+        _write_json(seen_path, sorted(seen | set(fresh)))
+    return out
+
 _MATE_SYL1 = ("Al", "Bra", "Cel", "Dar", "El", "Fa", "Gi", "Ha", "Is", "Jo", "Ka", "Le", "Ma", "Ne", "Or", "Pa", "Ri", "Sa",
               "Te", "Va", "Yo", "Zu")
 _MATE_SYL2 = ("ran", "lia", "dor", "mir", "ten", "sha", "rik", "nel", "vos", "ria", "ton", "na", "bel", "kas", "dri", "mo")

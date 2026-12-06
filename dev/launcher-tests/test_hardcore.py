@@ -200,6 +200,31 @@ try:
     db.commit()
     gone = hc.expire_fallen(db)
     check(sorted(gone) == ["Perma", "Silv"], "fallen: Silver and permadeath Randomized go after 7 days, not a normal Randomized or a recent fall")
+    # (2026-12-05) NaturalGhast's character editor: a hardcore character it changed becomes a regular character
+    ek = os.path.join(tmp, "editkit")
+    os.makedirs(os.path.join(ek, "backups"))
+    db.executemany("INSERT INTO chars VALUES(?, ?, ?)", [(70, 1000, "Ironed"), (71, 1000, "Steely"), (72, 1000, "Fallen"),
+                   (73, 1000, "Rando"), (74, 1000, "Untouched"), (75, 1000, "Flagged"), (76, 21000005, "Botty")])
+    db.executemany("INSERT INTO char_vars VALUES(?, ?, ?)", [(70, "[HC]Mode", 1), (71, "[HC]Mode", 2), (71, "[HC]Reset", 105),
+                   (72, "[HC]Mode", 3), (72, "[HC]Dead", int(__import__("time").time())), (73, "[HC]Mode", 4),
+                   (74, "[HC]Mode", 1), (75, "[HC]Mode", 3), (75, "[HC]Edited", 1), (76, "[HC]Mode", 1)])
+    db.commit()
+    for n in ("Ironed", "Steely", "Fallen", "Rando", "Botty"):
+        open(os.path.join(ek, "backups", n + "-before-editor-20261205-210000.zip"), "w").write("x")
+    open(os.path.join(ek, "backups", "Untouched-before-hub-20261205.zip"), "w").write("x")   # another kind of backup
+    got = dict(hc.strip_edited(db, ek))
+    mode = lambda c: (db.execute("SELECT value FROM char_vars WHERE charid = ? AND varname = '[HC]Mode'", (c,)).fetchone() or [0])[0]
+    check(got == {"Ironed": "Iron", "Steely": "Steel", "Flagged": "Silver"}, "editor: edited Iron/Steel and a marked Silver become regular")
+    check([mode(c) for c in (70, 71, 75)] == [0, 0, 0] and mode(72) == 3 and mode(73) == 4 and mode(74) == 1 and mode(76) == 1,
+          "editor: a fallen Silver stays fallen, Randomized and untouched characters and bots keep their mode")
+    check(db.execute("SELECT COUNT(*) FROM char_vars WHERE charid = 71 AND varname = '[HC]Reset'").fetchone()[0] == 0
+          and db.execute("SELECT COUNT(*) FROM char_vars WHERE charid IN (70, 71) AND varname = '[HC]Edited' AND value = 1").fetchone()[0] == 2,
+          "editor: Steel's waiting reset goes, and the mark stays on the character")
+    check(hc.strip_edited(db, ek) == [], "editor: each backup is acted on once")
+    db.execute("INSERT INTO accounts_sessions VALUES(74)")
+    db.execute("INSERT INTO char_vars VALUES(74, '[HC]Edited', 1)")
+    db.commit()
+    check(hc.strip_edited(db, ek) == [] and mode(74) == 1, "editor: nothing changes while someone is logged in")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 print(f"{passed} checks passed")
