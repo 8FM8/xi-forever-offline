@@ -2,11 +2,12 @@ import { SLOTS, KEYS, LISTEN, MOG_HOUSES, settings, CombatState, select, nextAlb
   newPlaylistId, radioPool, radioEligible, matchesSearch, Radio, credit, windowTitle, nowPlayingText, FISHING_HOLD, MOUNT_HOLD,
   playbackReason, isRemoved, activeQueue, hudSettings, SKINS, SKIN_NAMES, hudSkin, MODE_COLOURS, VSR_COLOURS,
   PROFILE_NAMES, profileTrack, Promos, promoPool, promoText, isCommercial, offerNewAlbums, albumView,
+  remapReplaced, battleLabel, BATTLE_MODES,
   releaseNoticeText } from "/core.js";
 import { Mixer } from "/audio.js";
 import { Leveller } from "/loudness.js";
 
-const VERSION = "0.8.0";
+const VERSION = "0.9.0";
 const $ = id => document.getElementById(id);
 const storageKey = "vanasync.settings.v1";
 const game = new CombatState();
@@ -56,6 +57,8 @@ const HELP = {
 let prefs;
 let catalog = {};
 let library = { sets: [], tracks: {} };
+// (0.8.1) declared up here: loadLibrary() runs during start-up, before the line this stood on in 0.8.0 (which threw)
+let releaseTimer = 0;
 let enabled = false;
 let emergency = false;
 let pending = false;
@@ -142,6 +145,14 @@ try {
   prefs = settings({ slots: defaults });
   log("Stored settings could not be read");
 }
+// (0.8.1) the album offer the first loadLibrary() had to skip (settings were not read yet); optional, so it never stops
+// the player
+try {
+  if (offerNewAlbums(prefs, library)) save();
+  if (remapReplaced(prefs, library)) save();
+} catch (error) {
+  log("Album offer skipped", { error: String(error) });
+}
 
 function log(event, detail) {
   journal.push({ at: new Date().toISOString(), event, ...(detail ? { detail } : {}) });
@@ -182,7 +193,10 @@ async function loadLibrary() {
     library = { sets: [], tracks: {} };
   }
   // (0.8.0) a newly released album joins Radio by itself, once; then the one-time "New on VanaSync" notice
-  if (offerNewAlbums(prefs, library)) save();
+  // (0.8.1) the first call runs before the settings are read (prefs is still empty): the offer is made right after they
+  // are, below. 0.8.0 called it here unguarded, which threw and stopped the player before any control was wired.
+  if (prefs && offerNewAlbums(prefs, library)) save();
+  if (prefs && remapReplaced(prefs, library)) save();       // (0.9.0) Roots: the album take replaces the launcher one
   releaseNoticeSoon();
 }
 
@@ -190,7 +204,6 @@ async function loadLibrary() {
 // icon has its own now-playing toasts; one surface per announcement). Shown only by the window that plays, only when
 // it can be seen, and marked as shown on the host afterwards, so a restart or a second window never shows it again.
 // Switched off (More settings): nothing is shown and the songs stay pending, never announced later in a burst.
-let releaseTimer = 0;
 function releaseNoticeSoon() {
   clearTimeout(releaseTimer);
   releaseTimer = setTimeout(showReleaseNotice, 1500);
@@ -670,11 +683,36 @@ function trackOptions() {
     .map(id => option(titleOf(id) + (library.tracks[id]?.artist ? " — " + library.tracks[id].artist : ""), id));
 }
 
+// (0.9.0, J's Battle Theme Organization handoff) the three battle menus: Solo, Party, Alliance in that order, each mode's
+// default first, then its alternatives by number, then the other battle themes; everything else after. Which one is
+// chosen shows as the menu's selection; "Default" always names VanaSync's designated theme, never the choice.
+const BATTLE_SLOTS = ["solo", "party", "alliance"];
+function battleOptions() {
+  const ids = Object.keys(catalog).filter(id => !isCommercial(library.tracks[id]));
+  const themes = ids.filter(id => battleLabel(library.tracks[id])).sort((a, b) => {
+    const x = library.tracks[a], y = library.tracks[b];
+    return BATTLE_MODES.indexOf(x.mode) - BATTLE_MODES.indexOf(y.mode) || (x.variant || 0) - (y.variant || 0)
+      || titleOf(a).localeCompare(titleOf(b));
+  });
+  const group = (label, list) => {
+    const g = document.createElement("optgroup");
+    g.label = label;
+    g.append(...list);
+    return g;
+  };
+  const otherBattle = ids.filter(id => !themes.includes(id) && library.tracks[id]?.set === "G001")
+    .sort((a, b) => titleOf(a).localeCompare(titleOf(b)))
+    .map(id => option(titleOf(id) + (library.tracks[id]?.artist ? " — " + library.tracks[id].artist : ""), id));
+  const rest = new Set([...themes, ...ids.filter(id => library.tracks[id]?.set === "G001")]);
+  return [group("Battle themes (Melodies of Forever)", [...themes.map(id => option(battleLabel(library.tracks[id]), id)),
+    ...otherBattle]), group("Other music", trackOptions().filter(o => !rest.has(o.value)))];
+}
+
 function renderAssignments() {
   for (const slot of SLOTS) {
     const field = $("slot-" + slot);
     const current = prefs.slots[slot];
-    const entries = [option("Unassigned", ""), ...trackOptions()];
+    const entries = [option("Unassigned", ""), ...(BATTLE_SLOTS.includes(slot) ? battleOptions() : trackOptions())];
     if (current && !catalog[current]) entries.push(option(library.tracks[current]?.unavailable
       ? "No longer in the launcher (assignment kept)" : isRemoved(library, current)
       ? "Removed from your library (assignment kept)" : "Missing file (assignment kept)", current));
@@ -946,11 +984,18 @@ function renderLibrary() {
   };
   const list = ids => {
     const ol = document.createElement("ol");
-    ol.append(...ids.map(id => {
+    // (0.9.0) a launcher song an album recording replaced is not browsed any more (its file stays the launcher's)
+    ol.append(...ids.filter(id => !library.tracks[id]?.replacedBy).map(id => {
       const li = document.createElement("li");
       const track = library.tracks[id];
       const info = credit(id, library, catalog[id] ? catalog : {});
       li.textContent = info.title + (info.artist ? " — " + info.artist : "");
+      // (0.9.0, J's Resonance Album Release handoff) an artist album shows its own track numbers; the bonus says so
+      if (track?.origin === "bundled" && track.group === "album" && track.no > 0) {
+        li.value = track.no;
+        if (track.bonus) li.textContent = "Bonus · " + li.textContent;
+      }
+      if (track?.mode && battleLabel(track)) li.textContent = battleLabel(track);
       if (track?.isNew) {
         // (0.8.0) new to this PC within the last week: a badge of its own, never part of the title or the file's tags
         const badge = document.createElement("span");
@@ -983,7 +1028,10 @@ function renderLibrary() {
   const gameplay = library.sets.filter(set => set.group === "gameplay");
   for (const set of gameplay.filter(s => s.section !== "zone")) {
     section(set.id + " · " + set.name);
-    list(inSet(set));
+    // (0.9.0) battle themes in the same order as the battle menus: Solo, Party, Alliance, default before alternatives
+    const rank = id => { const t = library.tracks[id]; const m = BATTLE_MODES.indexOf(t?.mode);
+      return m < 0 ? 1000 + (t?.no ?? 0) : m * 100 + (t.variant || 0); };
+    list(set.section === "battle" ? inSet(set).sort((a, b) => rank(a) - rank(b)) : inSet(set));
   }
   section("Zone Music", "mog");
   const zones = document.createElement("div");
@@ -1048,7 +1096,7 @@ function renderLibrary() {
         bar.append(button, " ");
       }
       parts.push(bar);
-      if (view.playable.length) list(view.playable);
+      if (view.main.length) list(view.main);
       if (view.upcoming.length) {
         const ol = document.createElement("ol");
         ol.className = "upcoming";
@@ -1063,6 +1111,7 @@ function renderLibrary() {
         }));
         parts.push(ol);
       }
+      if (view.bonus.length) list(view.bonus);    // (0.9.0) after track 11, never in place of an Upcoming title
       continue;
     }
     if (ids.length) list(ids);

@@ -1,73 +1,113 @@
 {
-  "solo": {
-    "file": "Against the Odds (Solo Battle Theme) (1).mp3",
-    "sha256": "78d5829eb5edc85aaea418f897e9e4bc751ad1df2026c8584122df5d53d35c43"
+ "solo": {
+  "file": "Against the Odds (Solo Battle Theme) (1).mp3",
+  "sha256": "78d5829eb5edc85aaea418f897e9e4bc751ad1df2026c8584122df5d53d35c43"
+ },
+ "party": {
+  "file": "Beyond the Veil (Party Battle Theme).mp3",
+  "sha256": "371d6059e3fd4ac4601d02feede4d9c2755beed6bbc1d9fde717cddbe7639bfa"
+ },
+ "alliance": {
+  "file": "The March of Many (Alliance Battle Theme).mp3",
+  "sha256": "2b914a51e1d9fdf0cc804fe65ac950c7bfdff01b7207418cc2b298d5a72fcab6"
+ },
+ "extras": [
+  {
+   "file": "Choose to Fight (Special Battle Theme XIFO Exclusive).mp3",
+   "sha256": "9c66b7937662c2ab3decdd756805756d65fd1dc23aebfd4a86832c8e1b9b3efd"
   },
-  "party": {
-    "file": "Beyond the Veil (Party Battle Theme).mp3",
-    "sha256": "371d6059e3fd4ac4601d02feede4d9c2755beed6bbc1d9fde717cddbe7639bfa"
+  {
+   "file": "Just One More Cast.mp3",
+   "sha256": "637919e33cab000692ebb548c65e41d2c6ff2d78fb7ef984d05a82aa77235d8c",
+   "slot": "fishing"
   },
-  "alliance": {
-    "file": "The March of Many (Alliance Battle Theme).mp3",
-    "sha256": "2b914a51e1d9fdf0cc804fe65ac950c7bfdff01b7207418cc2b298d5a72fcab6"
+  {
+   "file": "Beyond the Next Hill.mp3",
+   "sha256": "8996907e7d6ce42800f52a109524551ce46eb9a77cefd1f749bcc467afe1dea4",
+   "slot": "venture"
   },
-  "extras": [
-    {
-      "file": "Choose to Fight (Special Battle Theme XIFO Exclusive).mp3",
-      "sha256": "9c66b7937662c2ab3decdd756805756d65fd1dc23aebfd4a86832c8e1b9b3efd"
-    },
-    {
-      "file": "Just One More Cast.mp3",
-      "sha256": "637919e33cab000692ebb548c65e41d2c6ff2d78fb7ef984d05a82aa77235d8c",
-      "slot": "fishing"
-    },
-    {
-      "file": "Beyond the Next Hill.mp3",
-      "sha256": "8996907e7d6ce42800f52a109524551ce46eb9a77cefd1f749bcc467afe1dea4",
-      "slot": "venture"
-    },
-    {
-      "file": "A Place to Call Home (Mog House Theme).mp3",
-      "sha256": "f98c00e87087de1a538dab2f68df7044abd055e2109453da92211a4ac8c6acd4",
-      "slot": "moghouse"
-    },
-    {
-      "file": "Plume de Chocobo (Les Ailes de l'Envol).mp3",
-      "sha256": "a81fc81a119fc68167cbd5a902bdd05914db0cf98f94e516fb69839473dc7234",
-      "slot": "mount"
-    },
-    {
-      "file": "Plume de Chocobo.mp3",
-      "sha256": "f6cd2a40ef24480b49617cb31cdc9cef9d9cb8592ed3bbb8ee6344c828ba5a21"
-    },
-    {
-      "file": "vsr_straight_outta_vanadiel.mp3",
-      "sha256": "e3f3d0941f526aa4f133afc727cfa92234c632179b4bfa55372025133b54c81d",
-      "from": "launcher"
-    },
-    {
-      "file": "VSR 02 - Chocobo Drift.mp3",
-      "sha256": "b91dacdbc75a9f1bad2a27d13496cd3f4cb361f1fb47b9c4ef095c2fbe6bdd5f"
-    },
-    {
-      "file": "VSR Promo 1 - Youre Tuned In.mp3",
-      "sha256": "7018a3e69443833d7d4d323be14dc34434413361629ba87e4b9b7ff9ff5e6c43"
-    },
-    {
-      "file": "VSR Promo 2 - One More Song.mp3",
-      "sha256": "54f7972642ff2f8a700cabd659e6a9b907ac3c79fcdc89d7d066c2924e269713"
-    },
-    {
-      "file": "VSR Promo 3 - Made by Adventurers.mp3",
-      "sha256": "c9698e48f7bf78ef8f6cb63e15c9d438db6290fc3826fc583f0d97689fe21fe4"
-    },
-    {
-      "file": "VSR Promo 4 - NOX Has the Next Track.mp3",
-      "sha256": "405b2d54e8bb280296731017390aadb707e7b778c38a0955a38b7d98de762bf1"
-    },
-    {
-      "file": "DISSONANCE 01 - Faded Memories.mp3",
-      "sha256": "ce91505732fbf4e4c694b5f4c819bf4ae3272ef25b6ecd47d5b82864a507b050"
-    }
-  ]
+  {
+   "file": "A Place to Call Home (Mog House Theme).mp3",
+   "sha256": "f98c00e87087de1a538dab2f68df7044abd055e2109453da92211a4ac8c6acd4",
+   "slot": "moghouse"
+  },
+  {
+   "file": "Plume de Chocobo (Les Ailes de l'Envol).mp3",
+   "sha256": "a81fc81a119fc68167cbd5a902bdd05914db0cf98f94e516fb69839473dc7234",
+   "slot": "mount"
+  },
+  {
+   "file": "Plume de Chocobo.mp3",
+   "sha256": "f6cd2a40ef24480b49617cb31cdc9cef9d9cb8592ed3bbb8ee6344c828ba5a21"
+  },
+  {
+   "file": "vsr_straight_outta_vanadiel.mp3",
+   "sha256": "e3f3d0941f526aa4f133afc727cfa92234c632179b4bfa55372025133b54c81d",
+   "from": "launcher"
+  },
+  {
+   "file": "VSR 02 - Chocobo Drift.mp3",
+   "sha256": "b91dacdbc75a9f1bad2a27d13496cd3f4cb361f1fb47b9c4ef095c2fbe6bdd5f"
+  },
+  {
+   "file": "VSR Promo 1 - Youre Tuned In.mp3",
+   "sha256": "7018a3e69443833d7d4d323be14dc34434413361629ba87e4b9b7ff9ff5e6c43"
+  },
+  {
+   "file": "VSR Promo 2 - One More Song.mp3",
+   "sha256": "54f7972642ff2f8a700cabd659e6a9b907ac3c79fcdc89d7d066c2924e269713"
+  },
+  {
+   "file": "VSR Promo 3 - Made by Adventurers.mp3",
+   "sha256": "c9698e48f7bf78ef8f6cb63e15c9d438db6290fc3826fc583f0d97689fe21fe4"
+  },
+  {
+   "file": "VSR Promo 4 - NOX Has the Next Track.mp3",
+   "sha256": "405b2d54e8bb280296731017390aadb707e7b778c38a0955a38b7d98de762bf1"
+  },
+  {
+   "file": "DISSONANCE 01 - Faded Memories.mp3",
+   "sha256": "ce91505732fbf4e4c694b5f4c819bf4ae3272ef25b6ecd47d5b82864a507b050"
+  },
+  {
+   "file": "Solo - Alternative 01 - One Blade Drawn.mp3",
+   "sha256": "27adee817a1e00eba5b248e5a1c6242b0ff7464ba5643d9c7bd0fd49e1436bc5"
+  },
+  {
+   "file": "Party - Alternative 01 - Crossing Blades.mp3",
+   "sha256": "b6e9cf99832a513f32ff353a5d7e14a7359c897c51cb3363e1b6a4aea1c77f4c"
+  },
+  {
+   "file": "Alliance - Alternative 01 - All Banners Rise.mp3",
+   "sha256": "06f2995e3808ac30cbbc46757c9d9bec532fd4ac33667647aa52c159fb98454b"
+  },
+  {
+   "file": "Resonance 01 - A World Unwritten.mp3",
+   "sha256": "08956e3bb33d4af5fd4d0236f78c1e17344a8f8585f7f204d5aeb9bf506ff086"
+  },
+  {
+   "file": "Resonance 02 - The Weight of a Crown.mp3",
+   "sha256": "90eea983b5b6b3c81e45f8f3feaecbbe3289cc9b103b968eed2917a00d4c00b4"
+  },
+  {
+   "file": "Resonance 03 - Roots.mp3",
+   "sha256": "a886a5ff25343d26d5e4e796f178e4bd0c454f6336b5b235bfae96cffc090dba"
+  },
+  {
+   "file": "Resonance 04 - Built, Not Born.mp3",
+   "sha256": "2b269486c1328a47e83306854a7ff6b8017abde81a2147f802745605394e04e0"
+  },
+  {
+   "file": "Resonance 05 - Against the Grain.mp3",
+   "sha256": "d6f1012736fa06a0bb8f204895cb08c508757fe353f4178453bda390376acc03"
+  },
+  {
+   "file": "Resonance 06 - Wonder.mp3",
+   "sha256": "0b39106d316bd6123a50c7a1ab24f145bd926bcbfe40359db6d475f84aab9470"
+  },
+  {
+   "file": "Resonance Bonus - XP FARMING (Limit Break).mp3",
+   "sha256": "95633ad87e248fb2128eb0aea21cd6bb346d1d56c13fd0c0ea21531211ded628"
+  }
+ ]
 }

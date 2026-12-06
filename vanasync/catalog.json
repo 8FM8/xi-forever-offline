@@ -1,316 +1,397 @@
 {
-  "_about": "VanaSync's shared catalog (2026-11-27, J's Radio handoff). Every bundled track belongs to one numbered set. group: gameplay (Battle Themes, activities, zone music: never in Radio) or album (artist and community albums: Radio may shuffle them). role says what a gameplay track is for. id: the first 32 hex digits of the file's sha256, as battle-pack.json seeds it. title/artist here are the approved credit and win over the file's own tags. New sets: add them here (and their files to battle-pack.json); the player lists them without any change to its code. (2026-11-29, J's Mount Music and catalog handoffs) Gameplay sets carry \"album\": \"Melodies of Forever\" and the credit \"J-NULL & NOX\"; titles read \"Title (where or when it plays)\". Mount Music: the default is the track the battle-pack manifest gives slot \"mount\" (Plume de Chocobo (Les Ailes de l'Envol), the authoritative final, id a81fc81a...); the original Plume de Chocobo stays as an alternative. The default is chosen by that id, never by which package came last. (0.6.0) A002 Straight Outta Vana'diel (VSR) is its own album: its track's file is read from the launcher's folder (battle-pack.json \"from\": \"launcher\"), so the kit holds the song once. (2026-12-02, J's Radio Commercials handoff) G006 VanaSync Radio — Station Promos: four short promos (role \"commercial\", credit J-NULL & NOX), played only by Radio's promo breaks; never in shuffle, playlists, assignments or song counts. File numbers name the clips, not their order. (0.8.0, J's Growing Album Library handoff, revision 3) an album may list \"planned\" titles (no, title) with no audio yet: the player shows them as Upcoming, never queues them; \"size\" is the album's locked track count; \"project\" names a project identity (DISSØNANCE).",
-  "version": 3,
-  "sets": [
+ "_about": "VanaSync's shared catalog (2026-11-27, J's Radio handoff). Every bundled track belongs to one numbered set. group: gameplay (Battle Themes, activities, zone music: never in Radio) or album (artist and community albums: Radio may shuffle them). role says what a gameplay track is for. id: the first 32 hex digits of the file's sha256, as battle-pack.json seeds it. title/artist here are the approved credit and win over the file's own tags. New sets: add them here (and their files to battle-pack.json); the player lists them without any change to its code. (2026-11-29, J's Mount Music and catalog handoffs) Gameplay sets carry \"album\": \"Melodies of Forever\" and the credit \"J-NULL & NOX\"; titles read \"Title (where or when it plays)\". Mount Music: the default is the track the battle-pack manifest gives slot \"mount\" (Plume de Chocobo (Les Ailes de l'Envol), the authoritative final, id a81fc81a...); the original Plume de Chocobo stays as an alternative. The default is chosen by that id, never by which package came last. (0.6.0) A002 Straight Outta Vana'diel (VSR) is its own album: its track's file is read from the launcher's folder (battle-pack.json \"from\": \"launcher\"), so the kit holds the song once. (2026-12-02, J's Radio Commercials handoff) G006 VanaSync Radio — Station Promos: four short promos (role \"commercial\", credit J-NULL & NOX), played only by Radio's promo breaks; never in shuffle, playlists, assignments or song counts. File numbers name the clips, not their order. (0.8.0, J's Growing Album Library handoff, revision 3) an album may list \"planned\" titles (no, title) with no audio yet: the player shows them as Upcoming, never queues them; \"size\" is the album's locked track count; \"project\" names a project identity (DISSØNANCE).",
+ "version": 3,
+ "sets": [
+  {
+   "id": "G001",
+   "group": "gameplay",
+   "section": "battle",
+   "name": "Battle Themes",
+   "tracks": [
     {
-      "id": "G001",
-      "group": "gameplay",
-      "section": "battle",
-      "name": "Battle Themes",
-      "tracks": [
-        {
-          "no": 1,
-          "id": "78d5829eb5edc85aaea418f897e9e4bc",
-          "title": "Against the Odds (Solo Battle Theme)",
-          "artist": "J-NULL & NOX",
-          "role": "battle-solo"
-        },
-        {
-          "no": 2,
-          "id": "371d6059e3fd4ac4601d02feede4d9c2",
-          "title": "Beyond the Veil (Party Battle Theme)",
-          "artist": "J-NULL & NOX",
-          "role": "battle-party"
-        },
-        {
-          "no": 3,
-          "id": "2b914a51e1d9fdf0cc804fe65ac950c7",
-          "title": "The March of Many (Alliance Battle Theme)",
-          "artist": "J-NULL & NOX",
-          "role": "battle-alliance"
-        },
-        {
-          "no": 4,
-          "id": "9c66b7937662c2ab3decdd756805756d",
-          "title": "Choose to Fight (Special Battle Theme XIFO Exclusive)",
-          "artist": "J-NULL & NOX",
-          "role": "battle-special"
-        }
-      ],
-      "album": "Melodies of Forever"
+     "no": 1,
+     "id": "78d5829eb5edc85aaea418f897e9e4bc",
+     "title": "Against the Odds (Solo Battle Theme)",
+     "artist": "J-NULL & NOX",
+     "role": "battle-solo",
+     "mode": "Solo",
+     "song": "Against the Odds",
+     "variant": 0
     },
     {
-      "id": "G002",
-      "group": "gameplay",
-      "section": "activity",
-      "name": "Fishing",
-      "tracks": [
-        {
-          "no": 1,
-          "id": "637919e33cab000692ebb548c65e41d2",
-          "title": "Just One More Cast (Fishing Theme)",
-          "artist": "J-NULL & NOX",
-          "role": "fishing"
-        }
-      ],
-      "album": "Melodies of Forever"
+     "no": 2,
+     "id": "371d6059e3fd4ac4601d02feede4d9c2",
+     "title": "Beyond the Veil (Party Battle Theme)",
+     "artist": "J-NULL & NOX",
+     "role": "battle-party",
+     "mode": "Party",
+     "song": "Beyond the Veil",
+     "variant": 0
     },
     {
-      "id": "G003",
-      "group": "gameplay",
-      "section": "activity",
-      "name": "Ventures",
-      "tracks": [
-        {
-          "no": 1,
-          "id": "8996907e7d6ce42800f52a109524551c",
-          "title": "Beyond the Next Hill (Venture Theme)",
-          "artist": "J-NULL & NOX",
-          "role": "venture"
-        }
-      ],
-      "album": "Melodies of Forever"
+     "no": 3,
+     "id": "2b914a51e1d9fdf0cc804fe65ac950c7",
+     "title": "The March of Many (Alliance Battle Theme)",
+     "artist": "J-NULL & NOX",
+     "role": "battle-alliance",
+     "mode": "Alliance",
+     "song": "The March of Many",
+     "variant": 0
     },
     {
-      "id": "G004",
-      "group": "gameplay",
-      "section": "zone",
-      "name": "Mog Houses",
-      "tracks": [
-        {
-          "no": 1,
-          "id": "f98c00e87087de1a538dab2f68df7044",
-          "title": "A Place to Call Home (Mog House Theme)",
-          "artist": "J-NULL & NOX",
-          "role": "zone-moghouse"
-        }
-      ],
-      "album": "Melodies of Forever"
+     "no": 4,
+     "id": "9c66b7937662c2ab3decdd756805756d",
+     "title": "Choose to Fight (Special Battle Theme XIFO Exclusive)",
+     "artist": "J-NULL & NOX",
+     "role": "battle-special"
     },
     {
-      "id": "G005",
-      "group": "gameplay",
-      "section": "activity",
-      "name": "Mounts",
-      "album": "Melodies of Forever",
-      "tracks": [
-        {
-          "no": 1,
-          "id": "a81fc81a119fc68167cbd5a902bdd059",
-          "title": "Plume de Chocobo (Les Ailes de l’Envol) (Mount Theme)",
-          "artist": "J-NULL & NOX",
-          "role": "mount",
-          "default": true,
-          "aliases": [
-            "Plume de Chocobo (Ailes du vol)",
-            "JØ × NOX — Plume de Chocobo (Ailes du vol)",
-            "Plume de Chocobo (Les Ailes de l'Envol).mp3.mp3"
-          ]
-        },
-        {
-          "no": 2,
-          "id": "f6cd2a40ef24480b49617cb31cdc9cef",
-          "title": "Plume de Chocobo (Mount Theme)",
-          "artist": "J-NULL & NOX",
-          "role": "mount-alt"
-        }
-      ]
+     "no": 5,
+     "id": "27adee817a1e00eba5b248e5a1c6242b",
+     "title": "One Blade Drawn",
+     "artist": "J-NULL × NOX",
+     "role": "battle-solo-alt",
+     "mode": "Solo",
+     "song": "One Blade Drawn",
+     "variant": 1,
+     "alternativeSet": "Battle Themes 2"
     },
     {
-      "id": "G006",
-      "group": "gameplay",
-      "section": "promo",
-      "name": "VanaSync Radio — Station Promos",
-      "album": "VanaSync Radio — Station Promos",
-      "artist": "J-NULL & NOX",
-      "tracks": [
-        {
-          "no": 1,
-          "id": "7018a3e69443833d7d4d323be14dc344",
-          "title": "VanaSync Radio — You’re Tuned In (Commercial)",
-          "artist": "J-NULL & NOX",
-          "role": "commercial"
-        },
-        {
-          "no": 2,
-          "id": "54f7972642ff2f8a700cabd659e6a9b9",
-          "title": "VanaSync Radio — One More Song (Commercial)",
-          "artist": "J-NULL & NOX",
-          "role": "commercial"
-        },
-        {
-          "no": 3,
-          "id": "c9698e48f7bf78ef8f6cb63e15c9d438",
-          "title": "VanaSync Radio — Made by Adventurers (Commercial)",
-          "artist": "J-NULL & NOX",
-          "role": "commercial"
-        },
-        {
-          "no": 4,
-          "id": "405b2d54e8bb280296731017390aadb7",
-          "title": "VanaSync Radio — NOX Has the Next Track (Commercial)",
-          "artist": "J-NULL & NOX",
-          "role": "commercial"
-        }
-      ]
+     "no": 6,
+     "id": "b6e9cf99832a513f32ff353a5d7e14a7",
+     "title": "Crossing Blades",
+     "artist": "J-NULL × NOX",
+     "role": "battle-party-alt",
+     "mode": "Party",
+     "song": "Crossing Blades",
+     "variant": 1,
+     "alternativeSet": "Battle Themes 2"
     },
     {
-      "id": "A001",
-      "group": "album",
-      "name": "Resonance of Vana'diel",
-      "artist": "J-NULL × NOX",
-      "tracks": [],
-      "size": 11,
-      "planned": [
-        {
-          "no": 1,
-          "title": "A World Unwritten"
-        },
-        {
-          "no": 2,
-          "title": "The Weight of a Crown"
-        },
-        {
-          "no": 3,
-          "title": "Roots"
-        },
-        {
-          "no": 4,
-          "title": "Built, Not Born"
-        },
-        {
-          "no": 5,
-          "title": "Against the Grain"
-        },
-        {
-          "no": 6,
-          "title": "Wonder"
-        },
-        {
-          "no": 7,
-          "title": "No Wrong Notes"
-        },
-        {
-          "no": 8,
-          "title": "Somewhere to Belong"
-        },
-        {
-          "no": 9,
-          "title": "The Space Between"
-        },
-        {
-          "no": 10,
-          "title": "Common Ground"
-        },
-        {
-          "no": 11,
-          "title": "Resonance"
-        }
-      ],
-      "about": "(0.8.0, J's Growing Album Library handoff, approved 2026-12-03) Resonance of Vana'diel: 11 locked titles in this order. A title with no id is Upcoming (listed, never played) until its approved audio is bundled: give it an id here and its file in battle-pack.json."
-    },
-    {
-      "id": "A002",
-      "group": "album",
-      "name": "Straight Outta Vana'diel",
-      "artist": "J-NULL × NOX",
-      "about": "(0.6.0, J's VSR launcher release) VSR, VanaSync Radio: an independent album of ten planned tracks by J-NULL × NOX. Its own set: never part of Melodies of Forever (gameplay sets), Resonance of Vana'diel (A001) or any other album. Track 01 is the recording J sent as 'VSR 01 — Straight Outta Jeuno', retitled by him; one recording, no Jeuno entry. The same file is the launcher's VSR theme song (assets\\\\press\\\\vsr_straight_outta_vanadiel.mp3), which also shows in the Launcher Collection as 'Straight Outta Vana\\'diel (Launcher Version)'. Tracks 02-10: add them here with no:, nothing else changes. Track 02 'Chocobo Drift' (J, 30 Nov: 'under the Straight Outta Vana'diel album as track 2'), bundled in battle-pack. J's own 'Chocobo Drift (Instrumental Remix)' is the VSR Remix launcher theme's song and is not part of this album.",
-      "tracks": [
-        {
-          "no": 1,
-          "id": "e3f3d0941f526aa4f133afc727cfa922",
-          "title": "Straight Outta Vana’diel",
-          "artist": "J-NULL × NOX"
-        },
-        {
-          "no": 2,
-          "id": "b91dacdbc75a9f1bad2a27d13496cd3f",
-          "title": "Chocobo Drift",
-          "artist": "J-NULL × NOX"
-        }
-      ],
-      "size": 10,
-      "planned": [
-        {
-          "no": 3,
-          "title": "No Gil, No Problem"
-        },
-        {
-          "no": 4,
-          "title": "Moogle Frequency"
-        },
-        {
-          "no": 5,
-          "title": "Aggro Magnet"
-        },
-        {
-          "no": 6,
-          "title": "Home Point Hijack"
-        },
-        {
-          "no": 7,
-          "title": "Too Cool to Warp"
-        },
-        {
-          "no": 8,
-          "title": "Linkshell After Dark"
-        },
-        {
-          "no": 9,
-          "title": "Ballista Bounce"
-        },
-        {
-          "no": 10,
-          "title": "Don’t Touch That Dial"
-        }
-      ]
-    },
-    {
-      "id": "A003",
-      "group": "album",
-      "name": "Chains of Creation",
-      "artist": "J-NULL × NOX",
-      "project": "DISSØNANCE",
-      "size": 8,
-      "about": "(0.8.0, J's Growing Album Library handoff) Chains of Creation by DISSØNANCE, the project identity of J-NULL × NOX: 8 locked titles. Track 01 Faded Memories was supplied with the handoff and approved for album playback and Radio.",
-      "tracks": [
-        {
-          "no": 1,
-          "id": "ce91505732fbf4e4c694b5f4c819bf4a",
-          "title": "Faded Memories",
-          "artist": "J-NULL × NOX"
-        }
-      ],
-      "planned": [
-        {
-          "no": 2,
-          "title": "The Lost City"
-        },
-        {
-          "no": 3,
-          "title": "Empty Salvation"
-        },
-        {
-          "no": 4,
-          "title": "Divine Error"
-        },
-        {
-          "no": 5,
-          "title": "Three Paths"
-        },
-        {
-          "no": 6,
-          "title": "The Last Verse"
-        },
-        {
-          "no": 7,
-          "title": "Chains of Creation"
-        },
-        {
-          "no": 8,
-          "title": "Silence"
-        }
-      ]
+     "no": 7,
+     "id": "06f2995e3808ac30cbbc46757c9d9bec",
+     "title": "All Banners Rise",
+     "artist": "J-NULL × NOX",
+     "role": "battle-alliance-alt",
+     "mode": "Alliance",
+     "song": "All Banners Rise",
+     "variant": 1,
+     "alternativeSet": "Battle Themes 2"
     }
-  ]
+   ],
+   "album": "Melodies of Forever",
+   "about": "(0.9.0, J's Battle Theme Organization handoff) Battle themes by mode: Solo, Party, Alliance. variant 0 is VanaSync's designated default for that mode, variant N is 'Alternative NN' (Battle Themes 2 = 01). The assignment menus show 'Mode — Default/Alternative NN — Song — Artist'; which one plays is the player's own choice per slot, never changed by an update."
+  },
+  {
+   "id": "G002",
+   "group": "gameplay",
+   "section": "activity",
+   "name": "Fishing",
+   "tracks": [
+    {
+     "no": 1,
+     "id": "637919e33cab000692ebb548c65e41d2",
+     "title": "Just One More Cast (Fishing Theme)",
+     "artist": "J-NULL & NOX",
+     "role": "fishing"
+    }
+   ],
+   "album": "Melodies of Forever"
+  },
+  {
+   "id": "G003",
+   "group": "gameplay",
+   "section": "activity",
+   "name": "Ventures",
+   "tracks": [
+    {
+     "no": 1,
+     "id": "8996907e7d6ce42800f52a109524551c",
+     "title": "Beyond the Next Hill (Venture Theme)",
+     "artist": "J-NULL & NOX",
+     "role": "venture"
+    }
+   ],
+   "album": "Melodies of Forever"
+  },
+  {
+   "id": "G004",
+   "group": "gameplay",
+   "section": "zone",
+   "name": "Mog Houses",
+   "tracks": [
+    {
+     "no": 1,
+     "id": "f98c00e87087de1a538dab2f68df7044",
+     "title": "A Place to Call Home (Mog House Theme)",
+     "artist": "J-NULL & NOX",
+     "role": "zone-moghouse"
+    }
+   ],
+   "album": "Melodies of Forever"
+  },
+  {
+   "id": "G005",
+   "group": "gameplay",
+   "section": "activity",
+   "name": "Mounts",
+   "album": "Melodies of Forever",
+   "tracks": [
+    {
+     "no": 1,
+     "id": "a81fc81a119fc68167cbd5a902bdd059",
+     "title": "Plume de Chocobo (Les Ailes de l’Envol) (Mount Theme)",
+     "artist": "J-NULL & NOX",
+     "role": "mount",
+     "default": true,
+     "aliases": [
+      "Plume de Chocobo (Ailes du vol)",
+      "JØ × NOX — Plume de Chocobo (Ailes du vol)",
+      "Plume de Chocobo (Les Ailes de l'Envol).mp3.mp3"
+     ]
+    },
+    {
+     "no": 2,
+     "id": "f6cd2a40ef24480b49617cb31cdc9cef",
+     "title": "Plume de Chocobo (Mount Theme)",
+     "artist": "J-NULL & NOX",
+     "role": "mount-alt"
+    }
+   ]
+  },
+  {
+   "id": "G006",
+   "group": "gameplay",
+   "section": "promo",
+   "name": "VanaSync Radio — Station Promos",
+   "album": "VanaSync Radio — Station Promos",
+   "artist": "J-NULL & NOX",
+   "tracks": [
+    {
+     "no": 1,
+     "id": "7018a3e69443833d7d4d323be14dc344",
+     "title": "VanaSync Radio — You’re Tuned In (Commercial)",
+     "artist": "J-NULL & NOX",
+     "role": "commercial"
+    },
+    {
+     "no": 2,
+     "id": "54f7972642ff2f8a700cabd659e6a9b9",
+     "title": "VanaSync Radio — One More Song (Commercial)",
+     "artist": "J-NULL & NOX",
+     "role": "commercial"
+    },
+    {
+     "no": 3,
+     "id": "c9698e48f7bf78ef8f6cb63e15c9d438",
+     "title": "VanaSync Radio — Made by Adventurers (Commercial)",
+     "artist": "J-NULL & NOX",
+     "role": "commercial"
+    },
+    {
+     "no": 4,
+     "id": "405b2d54e8bb280296731017390aadb7",
+     "title": "VanaSync Radio — NOX Has the Next Track (Commercial)",
+     "artist": "J-NULL & NOX",
+     "role": "commercial"
+    }
+   ]
+  },
+  {
+   "id": "A001",
+   "group": "album",
+   "name": "Resonance of Vana'diel",
+   "artist": "J-NULL × NOX",
+   "tracks": [
+    {
+     "no": 1,
+     "id": "08956e3bb33d4af5fd4d0236f78c1e17",
+     "title": "A World Unwritten",
+     "artist": "J-NULL × NOX"
+    },
+    {
+     "no": 2,
+     "id": "90eea983b5b6b3c81e45f8f3feaecbbe",
+     "title": "The Weight of a Crown",
+     "artist": "J-NULL × NOX"
+    },
+    {
+     "no": 3,
+     "id": "a886a5ff25343d26d5e4e796f178e4bd",
+     "title": "Roots",
+     "artist": "J-NULL × NOX"
+    },
+    {
+     "no": 4,
+     "id": "2b269486c1328a47e83306854a7ff6b8",
+     "title": "Built, Not Born",
+     "artist": "J-NULL × NOX"
+    },
+    {
+     "no": 5,
+     "id": "d6f1012736fa06a0bb8f204895cb08c5",
+     "title": "Against the Grain",
+     "artist": "J-NULL × NOX"
+    },
+    {
+     "no": 6,
+     "id": "0b39106d316bd6123a50c7a1ab24f145",
+     "title": "Wonder",
+     "artist": "J-NULL × NOX"
+    },
+    {
+     "no": 12,
+     "id": "95633ad87e248fb2128eb0aea21cd6bb",
+     "title": "XP FARMING (Limit Break)",
+     "artist": "J-NULL × NOX",
+     "bonus": true
+    }
+   ],
+   "size": 11,
+   "planned": [
+    {
+     "no": 7,
+     "title": "No Wrong Notes"
+    },
+    {
+     "no": 8,
+     "title": "Somewhere to Belong"
+    },
+    {
+     "no": 9,
+     "title": "The Space Between"
+    },
+    {
+     "no": 10,
+     "title": "Common Ground"
+    },
+    {
+     "no": 11,
+     "title": "Resonance"
+    }
+   ],
+   "about": "(0.9.0, J's Resonance Album Release handoff) Resonance of Vana'diel: 11 main tracks (size) plus one bonus track, 12 · Bonus · XP FARMING (Limit Break), sorted after 11. 01-06 and the bonus are released; 07-11 stay Upcoming (planned) until their audio arrives. The handoff's proposed ids (resonance-of-vanadiel-NN) are kept as aliases below; the stable id is the audio's sha256 like every bundled track.",
+   "bonus": 1,
+   "aliases": {
+    "resonance-of-vanadiel-01": "08956e3bb33d4af5fd4d0236f78c1e17",
+    "resonance-of-vanadiel-02": "90eea983b5b6b3c81e45f8f3feaecbbe",
+    "resonance-of-vanadiel-03": "a886a5ff25343d26d5e4e796f178e4bd",
+    "resonance-of-vanadiel-04": "2b269486c1328a47e83306854a7ff6b8",
+    "resonance-of-vanadiel-05": "d6f1012736fa06a0bb8f204895cb08c5",
+    "resonance-of-vanadiel-06": "0b39106d316bd6123a50c7a1ab24f145",
+    "resonance-of-vanadiel-12": "95633ad87e248fb2128eb0aea21cd6bb"
+   }
+  },
+  {
+   "id": "A002",
+   "group": "album",
+   "name": "Straight Outta Vana'diel",
+   "artist": "J-NULL × NOX",
+   "about": "(0.6.0, J's VSR launcher release) VSR, VanaSync Radio: an independent album of ten planned tracks by J-NULL × NOX. Its own set: never part of Melodies of Forever (gameplay sets), Resonance of Vana'diel (A001) or any other album. Track 01 is the recording J sent as 'VSR 01 — Straight Outta Jeuno', retitled by him; one recording, no Jeuno entry. The same file is the launcher's VSR theme song (assets\\\\press\\\\vsr_straight_outta_vanadiel.mp3), which also shows in the Launcher Collection as 'Straight Outta Vana\\'diel (Launcher Version)'. Tracks 02-10: add them here with no:, nothing else changes. Track 02 'Chocobo Drift' (J, 30 Nov: 'under the Straight Outta Vana'diel album as track 2'), bundled in battle-pack. J's own 'Chocobo Drift (Instrumental Remix)' is the VSR Remix launcher theme's song and is not part of this album.",
+   "tracks": [
+    {
+     "no": 1,
+     "id": "e3f3d0941f526aa4f133afc727cfa922",
+     "title": "Straight Outta Vana’diel",
+     "artist": "J-NULL × NOX"
+    },
+    {
+     "no": 2,
+     "id": "b91dacdbc75a9f1bad2a27d13496cd3f",
+     "title": "Chocobo Drift",
+     "artist": "J-NULL × NOX"
+    }
+   ],
+   "size": 10,
+   "planned": [
+    {
+     "no": 3,
+     "title": "No Gil, No Problem"
+    },
+    {
+     "no": 4,
+     "title": "Moogle Frequency"
+    },
+    {
+     "no": 5,
+     "title": "Aggro Magnet"
+    },
+    {
+     "no": 6,
+     "title": "Home Point Hijack"
+    },
+    {
+     "no": 7,
+     "title": "Too Cool to Warp"
+    },
+    {
+     "no": 8,
+     "title": "Linkshell After Dark"
+    },
+    {
+     "no": 9,
+     "title": "Ballista Bounce"
+    },
+    {
+     "no": 10,
+     "title": "Don’t Touch That Dial"
+    }
+   ]
+  },
+  {
+   "id": "A003",
+   "group": "album",
+   "name": "Chains of Creation",
+   "artist": "J-NULL × NOX",
+   "project": "DISSØNANCE",
+   "size": 8,
+   "about": "(0.8.0, J's Growing Album Library handoff) Chains of Creation by DISSØNANCE, the project identity of J-NULL × NOX: 8 locked titles. Track 01 Faded Memories was supplied with the handoff and approved for album playback and Radio.",
+   "tracks": [
+    {
+     "no": 1,
+     "id": "ce91505732fbf4e4c694b5f4c819bf4a",
+     "title": "Faded Memories",
+     "artist": "J-NULL × NOX"
+    }
+   ],
+   "planned": [
+    {
+     "no": 2,
+     "title": "The Lost City"
+    },
+    {
+     "no": 3,
+     "title": "Empty Salvation"
+    },
+    {
+     "no": 4,
+     "title": "Divine Error"
+    },
+    {
+     "no": 5,
+     "title": "Three Paths"
+    },
+    {
+     "no": 6,
+     "title": "The Last Verse"
+    },
+    {
+     "no": 7,
+     "title": "Chains of Creation"
+    },
+    {
+     "no": 8,
+     "title": "Silence"
+    }
+   ]
+  }
+ ],
+ "replacements": [
+  {
+   "launcher": "chronicle_roots",
+   "by": "a886a5ff25343d26d5e4e796f178e4bd",
+   "title": "Roots",
+   "about": "(0.9.0, J's Resonance Album Release handoff) the album recording of Roots (Resonance 03) replaces 'Roots (Launcher Version)' in the player: hidden from browsing, never queued, playlists moved to the album track. The launcher's own file (assets\\press\\chronicle_roots.mp3) and its theme stay as they are."
+  }
+ ]
 }

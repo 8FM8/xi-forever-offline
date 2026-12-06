@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.9.0 · Battle Themes 2 and Resonance of Vana'diel (2026-12-05)
+
+J's Battle Theme Organization and Resonance Album Release handoffs (on top of the 0.8.1 recovery).
+
+- **Battle themes by mode.** The Solo, Party and Alliance menus list the battle themes as "Mode — Default or
+  Alternative NN — Song — Artist": Solo, then Party, then Alliance, each mode's default first, then its alternatives;
+  Choose to Fight after them, everything else under "Other music". The library's Battle Themes list uses the same order.
+  "Default" always names VanaSync's own theme for that mode; the menu's selection shows what you picked.
+- **Battle Themes 2 (Alternative 01):** One Blade Drawn (Solo), Crossing Blades (Party), All Banners Rise (Alliance) by
+  J-NULL × NOX. Bundled and in the library; nobody's choice changes, so they play only when picked. Not in Radio.
+- **Resonance of Vana'diel:** 01-06 and the bonus track 12 · Bonus · XP FARMING (Limit Break) are released, 07-11 stay
+  Upcoming. The album shows "6 of 11 main tracks available + 1 bonus track"; the bonus sorts after 11 and "Play
+  available tracks" plays 01-06, then the bonus. The songs join Radio by themselves (unless you unticked the album)
+  with NEW badges and one notice ("7 new songs available — Resonance of Vana'diel").
+- **Album recording over launcher version (Roots).** "Roots (Launcher Version)" leaves the player: hidden from the
+  library, never queued; a playlist that had it now has the album's Roots. The launcher's own Roots file and its
+  Chronicle theme stay as they are. Rule kept in catalog.json "replacements". No other launcher song matched
+  (Wonder is not the Windurst theme; instrumentals untouched).
+- Host: catalog `bonus`, battle `mode`/`song`/`variant`, launcher `replacements`. Tests: Node 73, Python 76 (two stale
+  0.8.0 expectations updated). Backups `.before-vanasync090`.
+
+## 0.8.1 · Post-patch recovery: the player starts again (2026-12-05)
+
+J's Post-Patch Recovery handoff. After the 0.8.0 update the player opened but did nothing: no Game Sync, no music, and
+the Radio and mode buttons did not respond.
+
+- **Cause (reproduced in a real browser).** 0.8.0's start-up loaded the music library before it read the saved
+  settings, and the new album code read the settings during that load (`prefs.radioKnown` while `prefs` was still
+  empty). That threw, and the player's start-up script stopped right there, before any button, audio or game
+  connection was set up. Behind it sat a second start-up error of the same kind (the release-notice timer was used
+  before its line). Every install was hit, fresh or upgraded. The unit tests passed because they call the album code
+  directly, and the browser check had not been run for 0.8.0.
+- **Fix.** The album offer waits until the settings are read and can no longer stop the player if it fails; the timer
+  is declared with the rest of the start-up state. Nothing else changed: settings, playlists, Radio choices, NEW
+  badges and release history are kept as they were.
+- **Checked:** headless Chrome through the launcher's own address, on a fresh install and on an upgrade from 0.7.1
+  data: no start-up errors, every Listen-to button switches, Radio plays one moving audio stream, Pause stops it. The
+  same check on 0.8.0 as shipped shows all three of J's symptoms. New `tests/startup.test.js` (fails on 0.8.0).
+
 ## 0.8.0 · Albums that grow, Radio that really shuffles (2026-12-04)
 
 J's Growing Album Library and Radio handoff (revision 3, approved 2026-12-03).

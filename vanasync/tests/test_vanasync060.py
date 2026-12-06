@@ -143,11 +143,13 @@ class CatalogTest(unittest.TestCase):
     def test_vsr_is_its_own_album_never_with_melodies_of_forever(self):
         tracks, sets = server.load_shared()
         vsr = [s for s in sets if s["id"] == "A002"]
-        self.assertEqual(vsr, [{"id": "A002", "group": "album", "name": "Straight Outta Vana'diel", "section": "",
-                                "artist": "J-NULL × NOX"}])
+        # (0.9.0) since 0.8.0 an album set also carries project/planned/size: compare the identity fields
+        self.assertEqual([{k: s[k] for k in ("id", "group", "name", "section", "artist")} for s in vsr],
+                         [{"id": "A002", "group": "album", "name": "Straight Outta Vana'diel", "section": "",
+                           "artist": "J-NULL × NOX"}])
         mine = {k: v for k, v in tracks.items() if v["set"] == "A002"}
         self.assertEqual(sorted((v["no"], v["title"], v["album"], v["artist"]) for v in mine.values()),
-                         [(1, "Straight Outta Vana'diel", "Straight Outta Vana'diel", "J-NULL × NOX"),
+                         [(1, "Straight Outta Vana’diel", "Straight Outta Vana'diel", "J-NULL × NOX"),   # (0.8.0) J's locked title
                           (2, "Chocobo Drift", "Straight Outta Vana'diel", "J-NULL × NOX")])
         self.assertTrue(all(v["album"] != "Melodies of Forever" for v in mine.values()))
         manifest = json.loads((Path(server.__file__).with_name("battle-pack.json")).read_text(encoding="utf-8"))

@@ -388,6 +388,31 @@ export function radioEligible(track) {
 
 // (0.4.0, J's Library handoff) an import taken out of the library (soft removal): it keeps its record and every
 // reference to it, but no list, menu, shuffle or queue offers it until it is restored
+// (0.9.0, J's Resonance Album Release handoff) a launcher song an album recording replaces (library.tracks[id].replacedBy):
+// saved playlists and album orders point at the album track instead (once, no duplicates). Assignments are left as
+// they are. Returns true when prefs changed. Never throws.
+export function remapReplaced(prefs, library) {
+  if (!prefs || !Array.isArray(prefs.playlists)) return false;
+  const by = id => library?.tracks?.[id]?.replacedBy;
+  let changed = false;
+  for (const list of prefs.playlists) {
+    if (!Array.isArray(list?.tracks) || !list.tracks.some(by)) continue;
+    const seen = new Set();
+    list.tracks = list.tracks.map(id => by(id) || id).filter(id => !seen.has(id) && seen.add(id));
+    changed = true;
+  }
+  return changed;
+}
+
+// (0.9.0, J's Battle Theme Organization handoff) "Solo — Default — Against the Odds — J-NULL & NOX",
+// "Solo — Alternative 01 — One Blade Drawn — J-NULL × NOX"; "" for a track that is not a mode's battle theme
+export const BATTLE_MODES = ["Solo", "Party", "Alliance"];
+export function battleLabel(track) {
+  if (!track || !BATTLE_MODES.includes(track.mode)) return "";
+  const role = track.variant ? "Alternative " + String(track.variant).padStart(2, "0") : "Default";
+  return [track.mode, role, track.song || track.title].join(" — ") + (track.artist ? " — " + track.artist : "");
+}
+
 export function isRemoved(library, id) {
   const track = library?.tracks?.[id];
   return track?.removed === true || track?.unavailable === true;   // (0.5.0) or a launcher song the launcher no longer has
@@ -408,6 +433,8 @@ export function activeQueue(queue, library) {
 // playable song and that Radio has never been offered is ticked once (initial migration included). An album the player
 // unticked later stays unticked; a hidden (removed) song never comes back this way. Returns true when prefs changed.
 export function offerNewAlbums(prefs, library) {
+  // (0.8.1) never throw: the settings may not be loaded yet, and an error here once stopped the whole player
+  if (!prefs || !Array.isArray(prefs.radioKnown) || !Array.isArray(prefs.radio)) return false;
   let changed = false;
   for (const set of library?.sets ?? []) {
     if (set.group !== "album" || !/^A\d{3}$/.test(set.id) || prefs.radioKnown.includes(set.id)) continue;
@@ -425,16 +452,25 @@ export function albumView(set, library) {
   const playable = tracks.filter(([, t]) => !t.removed && !t.unavailable);
   const have = new Set(tracks.map(([, t]) => t.no));
   const upcoming = (set.planned ?? []).filter(p => !have.has(p.no));
-  const size = Math.max(set.size || 0, playable.length + upcoming.length);
+  // (0.9.0, J's Resonance Album Release handoff) a bonus track sorts after the main tracks and is never counted in the
+  // album's size: "6 of 11 main tracks available + 1 bonus track"
+  const main = playable.filter(([, t]) => !t.bonus), bonus = playable.filter(([, t]) => t.bonus);
+  const size = Math.max(set.size || 0, main.length + upcoming.length);
+  const progress = !size ? "" : bonus.length ? main.length + " of " + size + " main tracks available + " + bonus.length
+    + " bonus track" + (bonus.length > 1 ? "s" : "") : main.length + " of " + size + " tracks available";
   return { playable: playable.sort((a, b) => a[1].no - b[1].no).map(([id]) => id),
-    missing: tracks.filter(([, t]) => t.removed || t.unavailable).map(([id]) => id), upcoming, size,
-    progress: size ? playable.length + " of " + size + " tracks available" : "" };
+    main: main.sort((a, b) => a[1].no - b[1].no).map(([id]) => id), bonus: bonus.sort((a, b) => a[1].no - b[1].no)
+      .map(([id]) => id),
+    missing: tracks.filter(([, t]) => t.removed || t.unavailable).map(([id]) => id), upcoming, size, progress };
 }
 
 // (0.8.0) the one-time release notice's text, or "" when there is nothing to say
 export function releaseNoticeText(ids, library) {
   const songs = ids.map(id => [id, library?.tracks?.[id]]).filter(([, t]) => t && radioEligible(t));
   if (!songs.length) return "";
+  // (0.9.0) a batch from one album says so: "7 new songs available — Resonance of Vana'diel"
+  const albums = new Set(songs.map(([, t]) => t.album || ""));
+  if (songs.length > 1 && albums.size === 1 && [...albums][0]) return songs.length + " new songs available — " + [...albums][0];
   if (songs.length > 1) return songs.length + " new songs are available in VanaSync.";
   const [, t] = songs[0];
   return "New on VanaSync: " + (t.title || "a new song") + (t.artist ? " — " + t.artist : "")

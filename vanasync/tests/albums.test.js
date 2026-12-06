@@ -136,7 +136,8 @@ test("release notice text: one song, several songs, nothing", () => {
 test("catalog: the 29 locked titles in their albums and order", () => {
   const catalog = JSON.parse(readFileSync(new URL("../catalog.json", import.meta.url), "utf8"));
   const albums = Object.fromEntries(catalog.sets.filter(s => s.group === "album").map(s => [s.id, s]));
-  const titles = set => [...(set.tracks ?? []).map(t => [t.no, t.title]), ...(set.planned ?? []).map(t => [t.no, t.title])]
+  // (0.9.0) main tracks only: Resonance's bonus track (12) is not one of the locked main titles
+  const titles = set => [...(set.tracks ?? []).filter(t => !t.bonus).map(t => [t.no, t.title]), ...(set.planned ?? []).map(t => [t.no, t.title])]
     .sort((a, b) => a[0] - b[0]).map(([, t]) => t);
   assert.deepEqual(titles(albums.A001), ["A World Unwritten", "The Weight of a Crown", "Roots", "Built, Not Born",
     "Against the Grain", "Wonder", "No Wrong Notes", "Somewhere to Belong", "The Space Between", "Common Ground", "Resonance"]);

@@ -100,7 +100,32 @@ def load_shared():
                                    # (2026-11-29) a gameplay set may name its soundtrack ("Melodies of Forever")
                                    "album": sets[-1]["name"] if group == "album" else clean_text(entry.get("album")),
                                    "role": clean_text(track.get("role")) or ("listening" if group == "album" else "")}
+            # (0.9.0) a bonus track (sorted after the main tracks, never counted in the album's size); a battle theme's
+            # mode, song and variant (0 = that mode's default, N = Alternative NN) for the assignment menus
+            if track.get("bonus") is True:
+                tracks[track["id"]]["bonus"] = True
+            if clean_text(track.get("mode")):
+                variant = track.get("variant")
+                tracks[track["id"]].update({"mode": clean_text(track.get("mode")), "song": clean_text(track.get("song")),
+                                            "variant": variant if isinstance(variant, int) and 0 <= variant < 100 else 0})
+        if group == "album" and isinstance(entry.get("bonus"), int):
+            sets[-1]["bonus"] = max(0, min(entry["bonus"], 10))
     return tracks, sets
+
+
+def load_replacements():
+    """(0.9.0, J's Resonance Album Release handoff) launcher songs an album recording replaces in the player:
+    {launcher source id: album track id}. The launcher's own file and theme are never touched."""
+    try:
+        raw = json.loads(SHARED.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for entry in raw.get("replacements") or []:
+        if (isinstance(entry, dict) and isinstance(entry.get("launcher"), str) and ID.fullmatch(str(entry.get("by", "")))
+                and re.fullmatch(r"[a-z0-9_\-]{1,80}", entry["launcher"])):
+            out[entry["launcher"]] = entry["by"]
+    return out
 
 
 # (0.8.0, J's Growing Album Library handoff) when each album song first became playable on this PC, kept in VanaSync's
@@ -247,7 +272,10 @@ class LauncherCollection:
     def publish(self):
         """What the catalog shows: every entry, and which ones may not play (gone from the launcher)."""
         self.catalog.launcher = {k: dict(v) for k, v in self.state["entries"].items()}
-        self.catalog.launcher_off = {k for k, v in self.state["entries"].items() if v.get("status") != "available"}
+        # (0.9.0) an entry an album recording replaces is off too: kept on disk and in launcher.json, never played
+        replaced = load_replacements()
+        self.catalog.launcher_off = {k for k, v in self.state["entries"].items() if v.get("status") != "available"
+                                     or str(v.get("source", "")).split("#")[0] in replaced}
 
     def files(self):
         """The launcher's song files: regular files right in its folder (no sub-folders, no links)."""
@@ -580,6 +608,7 @@ class Catalog:
         """Every playable track with its credits: catalog.json first, then the player's corrections, then the file's
         own tags, then the file name. Imports that nobody classified have no role (never in Radio)."""
         out = {}
+        replaced = load_replacements()
         playable = self.list()
         with self.lock:
             every = {folder.name: path.name for folder in self.tracks.iterdir()
@@ -596,6 +625,9 @@ class Catalog:
                                      "files": [clean_text(f) for f in launch.get("files") or []][:8]}}
                 if track_id in self.launcher_off:
                     out[track_id]["unavailable"] = True
+                by = replaced.get(str(launch.get("source", "")).split("#")[0])
+                if by:
+                    out[track_id]["replacedBy"] = by     # (0.9.0) hidden from browsing; playlists move to the album track
                 continue
             known = shared.get(track_id)
             if known:
