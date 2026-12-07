@@ -1256,6 +1256,11 @@ local function parse_mates(items)
             mates[#mates].live = { state = f[13], why = f[14] or '-', num = tonumber(f[15]) or 0, fb = tonumber(f[16]) or 0,
                                    dropped = tonumber(f[17]) or 0 }
         end
+
+        -- (0.4.19, server cap members1) fields 18-19: mate / me / bot, and out / off / away
+        if f[18] == 'mate' or f[18] == 'me' or f[18] == 'bot' then
+            mates[#mates].kind, mates[#mates].presence = f[18], f[19]
+        end
     end
 
     return mates
@@ -1281,7 +1286,8 @@ end
 
 -- reads the squad back (no follow-up loads): on_mates(mates)
 function M.read_mates(on_mates, on_fail)
-    return read_request({ 'mates' }, function(items)
+    -- (0.4.19) "m1": you and the bots of your party are listed too, with a kind and a presence (server cap members1)
+    return read_request(M.cap('members1') and { 'mates', 'm1' } or { 'mates' }, function(items)
         S.mates = parse_mates(items)
         S.liveUnsure, S.liveFailed, S.liveAt = nil, nil, now() -- (what each mate runs is the server's word of this moment)
         for _, m in ipairs(S.mates) do
@@ -1337,6 +1343,27 @@ end
 
 function M.mate()
     return mate_by_slot(S.mates, S.mateSlot)
+end
+
+-- (0.4.19, review #55 / #68 S6) what kind of member a row is: 'mate', 'me' (you, slot 99) or 'bot' (slot = its character id).
+-- A server with cap members1 says it in the member line; an older one is read by slot ranges.
+function M.kind_of(m)
+    if m == nil then
+        return nil
+    end
+
+    if m.kind ~= nil then
+        return m.kind
+    end
+
+    local slot = tonumber(m.slot) or 0
+    return (slot == 99 and 'me') or (slot > 99 and 'bot') or 'mate'
+end
+
+-- true for you and the bots: rows the Summoner section, WS gear sets and other squad-mate-only parts are left out for
+function M.not_mate(m)
+    local kind = M.kind_of(m)
+    return kind ~= nil and kind ~= 'mate'
 end
 
 local function parse_sets(items)
@@ -7462,7 +7489,7 @@ local function sets_panel(mate, panelH)
 
         -- (2026-12-06, r65) Stock Summoner: its Summoner settings are offered for this mate (put on only with the button)
         local t = M.starters_for(mate.job)[i]
-        S.smnPreset = (made ~= nil and t and t.smnSettings and mate.job == 'SMN' and M.cap('smn'))
+        S.smnPreset = (made ~= nil and t and t.smnSettings and mate.job == 'SMN' and M.cap('smn') and not M.not_mate(mate))
             and { slot = mate.slot, name = t.name, preset = t.smnSettings } or nil
         S.sel = 1
     end
@@ -7491,7 +7518,7 @@ local function sets_panel(mate, panelH)
         end
 
         tooltip('A starting point for a new ' .. mate.job .. ' Rule Set (' .. #tpls .. ' to choose from).' .. starterNote)
-    elseif mate.job == 'SMN' and M.cap('smn') and M.SMN_STARTERS[1] then
+    elseif mate.job == 'SMN' and M.cap('smn') and M.SMN_STARTERS[1] and not M.not_mate(mate) then
         -- (F13) a Summoner's starter: avatar settings and pact rules (a Rule Set has no pet actions), shown in the Summoner
         -- section below as an unsaved starter. Saving it is your choice; Rule Sets and assignments are never touched.
         same_if_fits(s(170))
@@ -7924,7 +7951,7 @@ function M.status_lines(d, m, st)
     }
     -- (unified gambits, 2026-12-06, the user: "so they don't get confused why their character is acting without them") you
     -- (member slot 99): whether your own gambits act for you now (!gambits on: the server lists you as out)
-    if m.slot == 99 then
+    if M.kind_of(m) == 'me' then
         lines[#lines + 1] = m.out and { 'Your gambits', 'ON: they act for you in fights (!gambits off to stop)', 'gold' } or
             { 'Your gambits', 'OFF (!gambits on to let them act for you)', 'note' }
     end
@@ -8025,7 +8052,7 @@ function M.footer_height(d)
     -- (0.3.5) the status lines (two; three on your own row: unified gambits), then the buttons' row when there are buttons,
     -- and one more line for a note
     local m = M.mate()
-    local lines = (m and m.slot == 99) and 3 or 2
+    local lines = (M.kind_of(m) == 'me') and 3 or 2
     return math.floor(lines * line + (#st.actions > 0 and row or 0) + (st.note and line or 0) + s(14))
 end
 
@@ -8399,7 +8426,7 @@ end
 function M.wx_block(mate)
     -- (unified gambits, 2026-12-07 manual test) you (slot 99) and bots (slot = the character id) wear their own gear: the
     -- squad mates' gear collection this set is picked from is not theirs, so the block is left out for them
-    if not M.cap('wsset') or (tonumber(mate.slot) or 0) >= 99 then
+    if not M.cap('wsset') or M.not_mate(mate) then
         return
     end
 
@@ -9335,7 +9362,8 @@ end
 M.smn_panel = smn_panel
 
 local function smn_section(mate)
-    if not M.cap('smn') or mate.job ~= 'SMN' then
+    -- (0.4.19, review #55 K1) never for you or a bot: the section's avatar switch would dismiss a real character's avatar
+    if not M.cap('smn') or mate.job ~= 'SMN' or M.not_mate(mate) then
         return
     end
 
@@ -9947,9 +9975,15 @@ function M.draw()
     for _, m in ipairs(S.mates) do
         jobsOf[m.slot] = string.format('%s %d%s', m.job, m.level, m.sub and (' / ' .. m.sub .. (m.subLevel and (' ' .. m.subLevel) or '')) or '')
         -- (unified gambits) you (slot 99) and bots (slot = the character id) are listed by name only, after the mates
-        local slotText = m.slot < 99 and string.format('%d  ', m.slot) or ''
+        local slotText = M.kind_of(m) == 'mate' and string.format('%d  ', m.slot) or ''
         -- (2026-12-07) a bot that is away (another zone) is "not here": bots are never summoned
-        local absent = m.slot > 99 and '  (not here)' or '  (not summoned)'
+        local absent = '  (not summoned)'
+        if M.kind_of(m) == 'me' then
+            absent = '  (gambits off)'
+        elseif M.kind_of(m) == 'bot' then
+            absent = (m.presence == 'off' and '  (engine off)') or '  (not here)'
+        end
+
         labels[m.slot] = string.format('%s%s  %s%s', slotText, m.name, jobsOf[m.slot], m.out and '' or absent)
         names[m.slot] = m.name
         slots[#slots + 1] = m.slot

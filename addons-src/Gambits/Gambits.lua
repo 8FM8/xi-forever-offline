@@ -21,7 +21,7 @@ share codes).
 
 addon.name    = 'Gambits'
 addon.author  = 'XI: Forever Offline'
-addon.version = '0.4.18' -- (0.4.18, 2026-12-06/07) Stock starters per job, the role Healer in role targets / filters, the condition "enemy is not of ecosystem" (server cap noteco1), SMN Apply preset, Best Enspell help; (0.4.17, 2026-12-05) "Also out of combat" checkbox on a rule (server cap ooc1); (0.4.16, 2026-12-05) "takes physical / magic damage" conditions (squad_editor.lua); 0.4.14-0.4.15 are the bags work
+addon.version = '0.4.19' -- (0.4.19, 2026-12-07) you and your party's bots as members: their kind and presence from the server (cap members1), no Summoner section or WS gear sets for them, labels (gambits off) / (engine off) / (not here); (0.4.18, 2026-12-06/07) Stock starters per job, the role Healer in role targets / filters, the condition "enemy is not of ecosystem" (server cap noteco1), SMN Apply preset, Best Enspell help; (0.4.17, 2026-12-05) "Also out of combat" checkbox on a rule (server cap ooc1); (0.4.16, 2026-12-05) "takes physical / magic damage" conditions (squad_editor.lua); 0.4.14-0.4.15 are the bags work
 addon.desc    = 'Gambits: Rule Sets for your squad mates (Target -> Conditions -> Action).'
 addon.link    = ''
 
