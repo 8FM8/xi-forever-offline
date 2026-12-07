@@ -350,6 +350,10 @@ local EXPECT = { WAR = { PROVOKE = 5, DEFENDER = 25, BERSERK = 15 },
                  WHM = { CURE = 1, POISONA = 6, PROTECT = 7 } }
 local SUB_EXCEPTION = { PLD = { PROVOKE = 1 } } -- (agreed: Basic Paladin's Provoke comes from /WAR)
 squad[4] = { slot = 4, id = 14, name = 'Mira', mjob = 3, sjob = 0, jobs = { [3] = { level = 75 } } }
+-- (r65) the Starter menu now offers only the Stock sets (test_gambits_jobexp.lua); the Basic templates are still in the
+-- editor (THF/BST use them) and these checks cover them and the draft mechanics, so the Starter list is the Basic one here
+local realStartersFor = M.starters_for
+M.starters_for = M.templates_for
 local templatesBefore = G.encodeRule ~= nil and M.encode_rule(M.TEMPLATES.WAR[1].rules[1])
 for job, jobId in pairs(JOBS) do
     local t = M.templates_for(job)
@@ -452,6 +456,7 @@ M.open_set = realOpen
 S.draft, S.restorable = { num = 0, job = 'WAR', name = 'Mine', rules = { war[1] }, dirty = true }, nil
 M.new_from_template('WAR', 1, nil)
 check(S.restorable and S.restorable.name == 'Mine' and S.draft.name == 'Basic Warrior', 'a Starter over unsaved edits keeps them as the unsaved draft')
+M.starters_for = realStartersFor
 -- switching mates never shows the previous mate's set
 local loadedFor, catFor = {}, {}
 local realLoadSets, realCat = M.load_sets, M.load_catalog_for

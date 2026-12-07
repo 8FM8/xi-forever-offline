@@ -537,7 +537,7 @@ do
     local gw = fakeGui()
     setup(gw, 4, nil)
     M.draw()
-    check(hasLabel(gw, 'Starter: Basic Warrior##gsq-tpl1'), 'WAR: the single starter stays a button')
+    check(hasLabel(gw, 'Starter: Stock Warrior##gsq-tpl1') and not logHas(gw, 'combo ##gsq-tpl = Starter...'), 'WAR (r65): one Starter button, Stock Warrior (no Basic starter)')
     -- the status line: no room taken without a message; a message can be hidden
     local gs = fakeGui({ avail = { 1000, 560 } })
     setup(gs, 1, draft(2))
@@ -1536,6 +1536,31 @@ do
     api.imgui = g2
     M.draw()
     check(hasText(g2, 'Editing "Mine"') and balanced(g2), 'Back: the mate\'s own set again')
+end
+
+-- ================================================================= (r66) the Roles row with Healer: the whole rule panel draws
+section('r66: the Roles row with Healer (cap noteco1) - every role column draws, and the rest of the rule below it')
+do
+    for _, role in ipairs(M.ROLE_ORDER) do
+        check(type(M.ROLE_LABEL[role]) == 'string', 'every role has a label: ' .. role)
+    end
+    local function draw(caps)
+        local g = fakeGui({ hover = true, combos = { ['##gsq-role-HEALER'] = true, ['##gsq-role-TANK'] = true } })
+        local d = { num = 22, job = 'COR', name = 'Stock Corsair', flags = 'o', rules = {
+            { on = true, target = 'MELEE', rolesIn = 'TANK', cond = 'NOT_STATUS', arg = 'CHAOS_ROLL', kind = 'ja', name = 'CHAOS_ROLL' } } }
+        setup(g, 1, d)
+        S.server.version, S.server.caps = 12, caps
+        local ok, err = pcall(M.draw)
+        return g, ok, err
+    end
+    local g, ok, err = draw({ noteco1 = true, healer1 = true })
+    check(ok and balanced(g), 'with noteco1: the editor draws, balanced: ' .. tostring(err))
+    check(logHas(g, 'combo ##gsq-role-HEALER = Healer: -') and logHas(g, 'combo ##gsq-role-TANK = Tank: Include') and hasText(g, 'Melee: target'),
+          'with noteco1: Tank: Include, Melee: target, ... and a Healer column')
+    check(logHas(g, '##gsq-kind') or logHas(g, '##gsq-subj1'), 'the conditions and the action are drawn below the Roles row (the panel is not cut off)')
+    local g2, ok2, err2 = draw({})
+    check(ok2 and balanced(g2) and not logHas(g2, '##gsq-role-HEALER') and logHas(g2, 'combo ##gsq-role-TANK'),
+          'without noteco1: no Healer column, the rest as before: ' .. tostring(err2))
 end
 
 io.write(string.format('\npassed %d, failed %d\n', passed, failed))
