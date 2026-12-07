@@ -1506,7 +1506,13 @@ def respond(
             aud.add("local")
         prof = PROFILES.get(mate_name) or {}
         npc_voice.engine_for(str(KIT)).speak(
-            mate_name, reply, audience=aud, race=str(prof.get("race") or "")
+            mate_name, reply, audience=aud,
+            race=str(prof.get("race") or ""),
+            face=prof.get("face"),
+            size=prof.get("size"),
+            job=str(prof.get("job") or ""),
+            level=prof.get("level"),
+            cipher=str(prof.get("cipher") or ""),
         )
     if event:
         if record_event:

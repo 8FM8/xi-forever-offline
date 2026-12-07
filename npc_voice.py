@@ -39,6 +39,128 @@ ALL_VOICES = FEMALE_VOICES + MALE_VOICES
 _PLAY_COUNTER = 0
 _PLAY_LOCK = threading.Lock()
 
+# Authentic FFXI race vocal traits (base timbre, pitch/cadence, base speed).
+RACE_VOICE_TRAITS = {
+    "hume m": ("natural, balanced male voice", 1.00),
+    "hume f": ("natural, clear female voice", 1.00),
+    "elvaan m": ("poised, resonant, slightly formal baritone male voice", 0.97),
+    "elvaan f": ("poised, refined, articulate alto female voice", 0.98),
+    "tarutaru m": ("bright, high-pitched, nimble young male voice", 1.07),
+    "tarutaru f": ("bright, high-pitched, lively young female voice", 1.08),
+    "mithra": ("warm, agile, slightly raspy playful female voice", 1.03),
+    "galka": ("deep, booming, gravelly bass male voice", 0.93),
+}
+
+# FFXI face indices (0-15 -> Faces 1A..8B): pair index 0..7 captures canonical age & demeanor.
+FACE_TIMBRE = {
+    0: "youthful and earnest",
+    1: "friendly and bright",
+    2: "weathered and bold",
+    3: "mature, slightly gruff veteran",
+    4: "cheerful and expressive",
+    5: "composed and worldly",
+    6: "cool, calm, slightly aloof",
+    7: "seasoned, sharp-witted elder",
+}
+
+SIZE_TIMBRE = {
+    0: ("lighter, higher-pitched", 0.03),
+    1: ("mid-range", 0.00),
+    2: ("deeper, fuller chest resonance", -0.03),
+}
+
+CIPHER_VOICES = {
+    "shantotto": ("Isabella", "sharp, theatrical, haughty high-pitched Tarutaru archmage female voice with crisp mischievous cadence", 1.06),
+    "zeid": ("Ryan", "deep, brooding, intense dark knight male voice with slow deliberate cadence", 0.93),
+    "ayame": ("Sophia", "disciplined, confident, clear samurai female voice", 1.00),
+    "lion": ("Vivian", "energetic, daring, warm rogue female voice", 1.04),
+    "trion": ("Evan", "noble, commanding, heroic Elvaan prince male voice", 0.97),
+    "kupipi": ("Lily", "sweet, chirpy, enthusiastic high-pitched Tarutaru healer female voice", 1.08),
+    "prishe": ("Vivian", "fiery, brash, loud tomboyish Elvaan fighter female voice", 1.06),
+    "ulmia": ("Sophia", "gentle, melodic, soft-spoken Elvaan bard female voice", 0.97),
+    "tenzen": ("Ryan", "honorable, steady, measured Far Eastern samurai male voice", 0.96),
+    "maat": ("Ryan", "raspy, booming, jovial elderly martial arts master male voice", 0.94),
+    "nanaa mihgo": ("Vivian", "sly, purring, playful Mithra thief female voice", 1.05),
+}
+
+ARCHETYPE_VOICE_HINTS = {
+    "dunes_survivor": "dry, slightly gravelly, battle-hardened tone",
+    "eager_newbie": "enthusiastic, bright, curious tone",
+    "minmax_parser": "crisp, matter-of-fact, brisk tone",
+    "chill_crafter": "relaxed, warm, unhurried tone",
+    "lore_explorer": "expressive, thoughtful storytelling tone",
+    "late_night_grinder": "casual, slightly sleepy, laid-back tone",
+    "dramatic_rp": "theatrical, playful, animated tone",
+    "helpful_mentor": "kind, reassuring, steady tone",
+    "unlucky_cursed": "amused, self-deprecating, lively tone",
+    "quiet_reliable": "calm, understated, steady tone",
+}
+
+
+def build_voice_profile(
+    speaker: str,
+    race: str = "",
+    face: int | None = None,
+    size: int | None = None,
+    job: str = "",
+    level: int | None = None,
+    archetype: str = "",
+    mood: str = "",
+    cipher: str = "",
+) -> dict:
+    """Design a tailored Qwen3-TTS voice profile (`voice`, `instruct`, `speed`) from an FFXI NPC's look & personality."""
+    cipher_key = str(cipher or speaker or "").strip().lower()
+    if cipher_key in CIPHER_VOICES:
+        v, inst, spd = CIPHER_VOICES[cipher_key]
+        if mood:
+            inst = f"{inst}; currently feeling {mood}"
+        return {"voice": v, "instruct": inst, "speed": spd}
+
+    voice = pick_voice(speaker, race=race)
+    race_key = str(race or "").strip().lower()
+    base_desc, speed = RACE_VOICE_TRAITS.get(race_key, ("natural conversational voice", 1.0))
+
+    parts = [base_desc]
+    if face is not None:
+        try:
+            pair_idx = (int(face) // 2) % 8
+            parts.append(FACE_TIMBRE[pair_idx])
+        except (TypeError, ValueError):
+            pass
+    if size is not None:
+        try:
+            s_desc, s_delta = SIZE_TIMBRE.get(int(size), ("", 0.0))
+            if s_desc:
+                parts.append(s_desc)
+            speed += s_delta
+        except (TypeError, ValueError):
+            pass
+    if level is not None:
+        try:
+            lvl = int(level)
+            if lvl >= 55:
+                parts.append("seasoned veteran confidence")
+            elif lvl <= 12:
+                parts.append("fresh young adventurer energy")
+        except (TypeError, ValueError):
+            pass
+    arch_hint = ARCHETYPE_VOICE_HINTS.get(str(archetype or "").strip().lower())
+    if arch_hint:
+        parts.append(arch_hint)
+    if mood:
+        parts.append(f"current mood: {mood}")
+    if job:
+        j = str(job).upper().split("/")[0].strip()
+        if j in ("WAR", "PLD", "DRK", "MNK", "SAM"):
+            parts.append("grounded frontline delivery")
+        elif j in ("WHM", "BRD", "SMN"):
+            parts.append("gentle, clear delivery")
+        elif j in ("THF", "RNG", "NIN", "COR"):
+            parts.append("quick, nimble delivery")
+
+    speed = round(max(0.85, min(1.18, speed)), 2)
+    return {"voice": voice, "instruct": ", ".join(parts), "speed": speed}
+
 
 def proximity_gain(distance_yalms: float, max_yalms: float = PROXIMITY_MAX_YALMS) -> float:
     """Convert distance (in FFXI yalms) to audio gain in [0.0, 1.0]. > max_yalms returns 0.0."""
@@ -138,8 +260,9 @@ def load_tts_config(kit: str | None = None) -> dict:
 
 
 def synthesize_wav(text: str, voice: str, url: str = DEFAULT_TTS_URL,
-                   model: str = "qwen3-tts", timeout: float = 15.0) -> bytes | None:
-    """Call POST <url>/v1/audio/speech and return WAV bytes, or None if unreachable."""
+                   model: str = "qwen3-tts", timeout: float = 15.0,
+                   instruct: str | None = None, speed: float = 1.0) -> bytes | None:
+    """Call POST <url>/v1/audio/speech (with optional Qwen3-TTS `instruct` and `speed`) and return WAV bytes."""
     clean = re.sub(r"\s+", " ", str(text or "")).strip()
     if not clean:
         return None
@@ -149,7 +272,10 @@ def synthesize_wav(text: str, voice: str, url: str = DEFAULT_TTS_URL,
         "input": clean[:240],
         "voice": voice,
         "response_format": "wav",
+        "speed": round(max(0.25, min(4.0, float(speed or 1.0))), 2),
     }
+    if instruct:
+        payload["instruct"] = str(instruct)[:320]
     req = urllib.request.Request(
         endpoint,
         data=json.dumps(payload).encode("utf-8"),
@@ -340,7 +466,9 @@ class VoiceEngine:
         return self._relay
 
     def speak(self, speaker: str, text: str, audience: dict[str, float] | list[str] | set[str],
-              race: str = "", gender: str = "", local_play: bool = True) -> bool:
+              race: str = "", gender: str = "", local_play: bool = True,
+              face: int | None = None, size: int | None = None, job: str = "",
+              level: int | None = None, archetype: str = "", mood: str = "", cipher: str = "") -> bool:
         cfg = load_tts_config(self.kit)
         if not cfg.get("enabled"):
             return False
@@ -348,11 +476,17 @@ class VoiceEngine:
             aud_map = {str(k).strip().lower(): float(v) for k, v in audience.items() if str(k).strip() and float(v) > 0}
         else:
             aud_map = {str(a).strip().lower(): 1.0 for a in (audience or ()) if str(a).strip()}
+        profile = build_voice_profile(
+            speaker, race=race, face=face, size=size, job=job,
+            level=level, archetype=archetype, mood=mood, cipher=cipher,
+        )
         item = {
             "speaker": speaker,
             "text": text,
             "audience": aud_map,
-            "voice": pick_voice(speaker, race=race, gender=gender),
+            "voice": profile["voice"],
+            "instruct": profile["instruct"],
+            "speed": profile["speed"],
             "cfg": cfg,
             "local_play": local_play,
         }
@@ -367,8 +501,11 @@ class VoiceEngine:
             item = self._q.get()
             try:
                 cfg = item["cfg"]
-                wav = self.synth_fn(item["text"], item["voice"], url=cfg["url"],
-                                    model=cfg["model"], timeout=cfg["timeout"])
+                wav = self.synth_fn(
+                    item["text"], item["voice"], url=cfg["url"],
+                    model=cfg["model"], timeout=cfg["timeout"],
+                    instruct=item.get("instruct"), speed=item.get("speed", 1.0),
+                )
                 if not wav:
                     continue
                 aud_map = item["audience"]

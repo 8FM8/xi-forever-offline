@@ -239,6 +239,60 @@ class TestProximityVoiceRelay(unittest.TestCase):
         finally:
             relay.stop()
 
+    def test_appearance_driven_voice_design_and_instruct_payload(self):
+        import http.server, threading
+        import npc_voice
+
+        galka = npc_voice.build_voice_profile(
+            "Brog", race="Galka", face=6, size=2, job="WAR", level=65,
+            archetype="dunes_survivor", mood="a bit grumpy",
+        )
+        self.assertIn(galka["voice"], npc_voice.MALE_VOICES)
+        self.assertIn("booming", galka["instruct"])
+        self.assertIn("deeper", galka["instruct"])
+        self.assertLess(galka["speed"], 1.0)
+
+        taru = npc_voice.build_voice_profile(
+            "Pipi", race="Tarutaru F", face=2, size=0, job="BLM", level=10,
+            archetype="eager_newbie", mood="cheerful",
+        )
+        self.assertIn(taru["voice"], npc_voice.FEMALE_VOICES)
+        self.assertIn("high-pitched", taru["instruct"])
+        self.assertGreater(taru["speed"], 1.05)
+
+        shantotto = npc_voice.build_voice_profile("Shantotto", race="Tarutaru F")
+        self.assertIn("archmage", shantotto["instruct"])
+
+        seen = []
+        wav = self._sample_wav(4000)
+
+        class FakeTTS(http.server.BaseHTTPRequestHandler):
+            log_message = lambda *a, **k: None
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                seen.append(json.loads(self.rfile.read(length).decode("utf-8")))
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/wav")
+                self.send_header("Content-Length", str(len(wav)))
+                self.end_headers()
+                self.wfile.write(wav)
+
+        httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeTTS)
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        try:
+            url = f"http://127.0.0.1:{httpd.server_address[1]}"
+            got = npc_voice.synthesize_wav(
+                "Watch for Bogys!", galka["voice"], url=url,
+                instruct=galka["instruct"], speed=galka["speed"],
+            )
+            self.assertEqual(got, wav)
+            self.assertEqual(seen[0]["instruct"], galka["instruct"])
+            self.assertEqual(seen[0]["speed"], galka["speed"])
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

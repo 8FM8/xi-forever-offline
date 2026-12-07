@@ -727,6 +727,8 @@ local function facts(bot)
     local f = { level = bot:getMainLvl(), job = JOB_NAMES[bot:getMainJob()] or 'WAR', gil = bot:getGil() }
     pcall(function()
         f.race = RACE_NAMES[bot:getRace()]
+        f.face = bot.getFace and bot:getFace() or nil
+        f.size = bot.getSize and bot:getSize() or nil
         f.nation = NATION_NAMES[bot:getNation()]
         local zone = bot:getZone()
         f.zone = zone and zone:getName():gsub('_', ' ') or nil

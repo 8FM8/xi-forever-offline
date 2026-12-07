@@ -495,11 +495,24 @@ def answer_lines(cfg, req, stub=False):
         mem[to] = mem[to][-KEEP:]
         mem.setdefault("aboutCount", {})[to] = mem.get("aboutCount", {}).get(to, 0) + 1
         sum_up(cfg, bot, to, mem)
-        # Voice direct replies with proximity attenuation so nearby co-op players hear each other's NPCs too.
+        # Voice direct replies with proximity attenuation & appearance-designed voices.
         if npc_voice is not None and req.get("kind") in ("tell", "party") and to and to != "?":
             aud = npc_voice.parse_nearby_gains(info.get("nearby", ""), direct_player=to)
+            arch_id = ""
+            if world_chronicle is not None:
+                try:
+                    arch_id = (world_chronicle.default_chronicle().get_or_create_archetype(bot) or {}).get("id", "")
+                except Exception:
+                    pass
             npc_voice.engine_for(KIT).speak(
-                bot, " ".join(lines), audience=aud, race=str(info.get("race") or "")
+                bot, " ".join(lines), audience=aud,
+                race=str(info.get("race") or ""),
+                face=info.get("face"),
+                size=info.get("size"),
+                job=str(info.get("job") or ""),
+                level=info.get("level") or info.get("lvl"),
+                archetype=arch_id,
+                mood=mood_of(bot),
             )
     save_memory(bot, mem)
     return lines
