@@ -1466,8 +1466,16 @@ def check_era_dats(kit, ffxi_dir, log=print):
         # (2026-12-01, Velderen: modern monster names in Crawlers' Nest) the era files were never put into the game
         # (setup could not, or an older setup let them be skipped): put them in now. Not when they were taken out on
         # purpose: restore-original-dats.ps1 leaves a dat-backup-restored-<time> folder.
-        restored = any(name.startswith("dat-backup-restored-") for name in os.listdir(kit))
-        if restored or not _era_files(era_dir):
+        restored = sorted(name for name in os.listdir(kit) if name.startswith("dat-backup-restored-"))
+        # (2026-12-06, Velderen: every PLAY said only "the era game files are not installed", nothing about why) both
+        # ways of leaving the game on its own files are said once per PLAY, so a launcher.log shows which it is
+        if restored:
+            log(f"Era-DATs: not in the game: they were taken out on purpose ({restored[-1]}). Delete that folder to have "
+                "them put back at the next PLAY.")
+            return []
+        if not _era_files(era_dir):
+            log("Era-DATs: not in the game, and the kit's Era-DATs folder has none to put in (Downloads: Era-DATs > "
+                "Reinstall / update). Monster and place names stay the modern ones until then.")
             return []
         log("Era-DATs: not in the game yet (monster and place names would be the modern ones) - putting them in.")
         messages = list(install_era_dats(kit, ffxi_dir, era_dir=era_dir, log=log))
