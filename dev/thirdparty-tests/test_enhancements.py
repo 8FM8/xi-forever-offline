@@ -188,5 +188,57 @@ class TestTrack3WorldChronicle(unittest.TestCase):
             self.assertIn("ACTION\tElowen\tcraft_commission\t", lines[2])
 
 
+class TestProximityVoiceRelay(unittest.TestCase):
+    @staticmethod
+    def _sample_wav(amplitude=10000):
+        import io, struct, wave
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(struct.pack("<8h", *([amplitude, -amplitude] * 4)))
+        return buf.getvalue()
+
+    def test_proximity_gain_pcm_scaling_and_coop_relay_filtering(self):
+        import io, struct, wave
+        import npc_voice
+
+        self.assertIn(npc_voice.pick_voice("Elowen", race="Mithra"), npc_voice.FEMALE_VOICES)
+        self.assertIn(npc_voice.pick_voice("Garrick", race="Galka"), npc_voice.MALE_VOICES)
+
+        gains = npc_voice.parse_nearby_gains("Friend:12.5|FarAway:40.0", direct_player="Hero")
+        self.assertEqual(gains["hero"], 1.0)
+        self.assertAlmostEqual(gains["friend"], 0.5, places=2)
+        self.assertNotIn("faraway", gains)
+
+        wav = self._sample_wav(10000)
+        half_wav = npc_voice.scale_wav_pcm(wav, 0.5)
+        with wave.open(io.BytesIO(half_wav), "rb") as w:
+            s0 = struct.unpack("<h", w.readframes(1))[0]
+        self.assertEqual(s0, 5000)
+
+        relay = npc_voice.VoiceRelay(port=0)
+        port = relay.start("127.0.0.1")
+        try:
+            relay.publish("Elowen", "Careful of Bogys!", wav, gains)
+            got_friend = []
+            rx_friend = npc_voice.VoiceReceiver("Friend", relay_url=f"http://127.0.0.1:{port}",
+                                                play_fn=lambda b: got_friend.append(b))
+            self.assertTrue(rx_friend.poll_once())
+            self.assertEqual(len(got_friend), 1)
+            with wave.open(io.BytesIO(got_friend[0]), "rb") as w:
+                self.assertEqual(struct.unpack("<h", w.readframes(1))[0], 5000)
+
+            # Out-of-range player hears nothing (204)
+            got_far = []
+            rx_far = npc_voice.VoiceReceiver("FarAway", relay_url=f"http://127.0.0.1:{port}",
+                                             play_fn=lambda b: got_far.append(b))
+            self.assertFalse(rx_far.poll_once())
+            self.assertEqual(len(got_far), 0)
+        finally:
+            relay.stop()
+
+
 if __name__ == "__main__":
     unittest.main()

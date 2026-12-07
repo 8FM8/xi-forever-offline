@@ -1314,8 +1314,31 @@ class CoopTab(tk.Frame):
         return True
 
     def shutdown(self):
+        self._stop_voice_receiver()
         self.stop_service()
         co.stop_tailcat_visitor()
+
+    def _start_voice_receiver(self, row):
+        self._stop_voice_receiver()
+        try:
+            import npc_voice
+            host_addr = (row.get("host") or {}).get("address", "")
+            if co.address_kind(host_addr) == "tailcat":
+                player_name = row.get("name") or (row.get("host") or {}).get("local") or ""
+                if player_name:
+                    self._voice_rx = npc_voice.VoiceReceiver(player_name)
+                    self._voice_rx.start()
+        except Exception:
+            self._voice_rx = None
+
+    def _stop_voice_receiver(self):
+        rx = getattr(self, "_voice_rx", None)
+        if rx is not None:
+            try:
+                rx.stop()
+            except Exception:
+                pass
+            self._voice_rx = None
 
     # ----- the open worlds the project lists (2026-11-23): The Hub first; picking one fills in its link -----
     def show_worlds(self):
@@ -1546,6 +1569,7 @@ class CoopTab(tk.Frame):
     def go_play(self, row):
         if getattr(self.app, "running", False):
             return
+        self._start_voice_receiver(row)
         self.app.visit = row
         self.app.go("Play")
         self.app.start()
@@ -1554,6 +1578,7 @@ class CoopTab(tk.Frame):
         """Called by the launcher (in its worker thread) when the game closed after playing in another world: the
         character comes home by itself. Things left on that world's auction house or in its delivery box: the player is
         asked in the window (they can go back for them)."""
+        self._stop_voice_receiver()
         try:
             result = co.come_home_after_game(self.cfg, self.kit, visit["charid"], log=self.log, tries=HOME_TRIES, wait=HOME_WAIT)
         except co.CoopError as e:

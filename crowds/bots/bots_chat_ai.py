@@ -27,6 +27,10 @@ try:
 except Exception:
     world_chronicle = None
 try:
+    import npc_voice
+except Exception:
+    npc_voice = None
+try:
     if KIT not in sys.path:
         sys.path.insert(0, KIT)
     import ai_backend
@@ -491,6 +495,12 @@ def answer_lines(cfg, req, stub=False):
         mem[to] = mem[to][-KEEP:]
         mem.setdefault("aboutCount", {})[to] = mem.get("aboutCount", {}).get(to, 0) + 1
         sum_up(cfg, bot, to, mem)
+        # Voice direct replies with proximity attenuation so nearby co-op players hear each other's NPCs too.
+        if npc_voice is not None and req.get("kind") in ("tell", "party") and to and to != "?":
+            aud = npc_voice.parse_nearby_gains(info.get("nearby", ""), direct_player=to)
+            npc_voice.engine_for(KIT).speak(
+                bot, " ".join(lines), audience=aud, race=str(info.get("race") or "")
+            )
     save_memory(bot, mem)
     return lines
 

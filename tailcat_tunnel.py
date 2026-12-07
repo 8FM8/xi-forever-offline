@@ -19,7 +19,8 @@ import threading
 import time
 
 TAILCAT_RELEASES = "https://github.com/tailscale/tailcat/releases"
-GAME_TCP_PORTS = (54231, 54230, 54001, 54002, 51220, 51240)
+VOICE_RELAY_PORT = 54101
+GAME_TCP_PORTS = (54231, 54230, 54001, 54002, 51220, 51240, VOICE_RELAY_PORT)
 GAME_UDP_PORTS = (54230,)
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 _TAILCAT_ADDR_RE = re.compile(r"^tc[A-Za-z0-9_\-]{30,300}$")

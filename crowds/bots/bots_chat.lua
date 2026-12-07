@@ -75,9 +75,36 @@ local function parseLine(line)
     return { id = tonumber(id), text = text }
 end
 
+local function nearbyRealPlayers(bot, maxYalms)
+    local out = {}
+    local zone = bot and bot.getZone and bot:getZone() or nil
+    local bp = bot and bot.getPos and bot:getPos() or nil
+    if not zone or not bp or type(zone.getPlayers) ~= 'function' then
+        return ''
+    end
+    local limit2 = (maxYalms or 25) * (maxYalms or 25)
+    for _, p in ipairs(zone:getPlayers() or {}) do
+        if p and p:getID() < 16000000 then
+            local pp = p:getPos()
+            if pp then
+                local dx, dy, dz = pp.x - bp.x, pp.y - bp.y, pp.z - bp.z
+                local d2 = dx * dx + dy * dy + dz * dz
+                if d2 <= limit2 then
+                    out[#out + 1] = string.format('%s:%.1f', p:getName(), math.sqrt(d2))
+                end
+            end
+        end
+    end
+    return table.concat(out, '|')
+end
+
 local function request(bot, to, kind, text)
     nextId = nextId + 1
     local facts = info and info(bot) or {}
+    local okNear, near = pcall(nearbyRealPlayers, bot, 25)
+    if okNear and near and near ~= '' then
+        facts.nearby = near
+    end
     local f = io.open(IN_FILE, 'a')
     if f then
         f:write(json({ id = nextId, t = now(), bot = bot:getName(), to = to, kind = kind, text = text, info = facts }) .. '\n')

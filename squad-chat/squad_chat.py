@@ -54,6 +54,10 @@ try:
     import squad_tactics
 except Exception:
     squad_tactics = None
+try:
+    import npc_voice
+except Exception:
+    npc_voice = None
 MATES = BASE / "mates"
 MEMORY = BASE / "memory"
 LORE_FILE = BASE / "lore" / "ffxi_era.md"
@@ -1492,6 +1496,18 @@ def respond(
         log(f"{mate_name}: dropped a line, no longer in the party")
         return None
     write_out("SAY", mate_name, reply)
+    if npc_voice is not None and not event:
+        # Only voice direct conversation replies to the player/party (never noisy background event barks).
+        aud = {speaker} if speaker else set()
+        for p in (CONTEXT.get("party") or []):
+            if p and p not in PROFILES:
+                aud.add(str(p))
+        if not aud:
+            aud.add("local")
+        prof = PROFILES.get(mate_name) or {}
+        npc_voice.engine_for(str(KIT)).speak(
+            mate_name, reply, audience=aud, race=str(prof.get("race") or "")
+        )
     if event:
         if record_event:
             remember_event(event)
@@ -1638,6 +1654,23 @@ def handle_chat(speaker: str, text: str, from_bot: bool = False) -> None:
         else:
             write_out("NOTE", "", "Wiki answers are off: nothing leaves this PC. /p !wiki on lets your mates look "
                                   "questions up on the Phoenix wiki.")
+        return
+
+    # Local TTS voice toggle: /p !voice on, /p !voice off
+    voice_cmd = re.match(r"^!voice(?:\s+(on|off))?\s*$", text, flags=re.IGNORECASE)
+    if voice_cmd:
+        tts_cfg = CONFIG.setdefault("tts", {})
+        if voice_cmd.group(1):
+            tts_cfg["enabled"] = voice_cmd.group(1).lower() == "on"
+            try:
+                cfg_path = BASE / "config.json"
+                saved = json.loads(cfg_path.read_text(encoding="utf-8-sig")) if cfg_path.exists() else {}
+                saved.setdefault("tts", {})["enabled"] = tts_cfg["enabled"]
+                cfg_path.write_text(json.dumps(saved, indent=2) + "\n", encoding="utf-8")
+            except Exception:
+                pass
+        state_str = "on" if tts_cfg.get("enabled") else "off"
+        write_out("NOTE", "", f"NPC voice (Qwen3-TTS) is {state_str}. Use /p !voice on or /p !voice off to toggle.")
         return
 
     if text[0] in "!/":

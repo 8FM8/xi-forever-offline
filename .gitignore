@@ -234,6 +234,7 @@
 # ---- squad chat (AI) ----
 !/ai_backend.py
 !/tailcat_tunnel.py
+!/npc_voice.py
 !/squad-chat/
 /squad-chat/*
 !/squad-chat/squad_chat.py
