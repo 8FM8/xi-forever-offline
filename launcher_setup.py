@@ -93,6 +93,23 @@ def valid_login(name):
     return bool(re.fullmatch(r"[A-Za-z0-9]{3,16}", name or ""))
 
 
+# (2026-12-06, A Cat: Linux Mint, xiloader "Too few arguments") the password goes into Ashita's boot file as
+# "--pass <password>", and Ashita reads # and ; as the start of a comment, so everything after them (the rest of the
+# password and any later arguments) was cut off. Spaces and quotes split or end the argument the same way.
+PASSWORD_BAD_CHARS = "#;\"' \t"
+
+
+def password_problem(password):
+    """Why this password can't be used for the game login, or None."""
+    if len(password or "") < 6:
+        return "Use a password of at least 6 characters."
+    bad = sorted({c for c in password if c in PASSWORD_BAD_CHARS or not c.isprintable()})
+    if bad:
+        shown = " ".join("space" if c == " " else repr(c) if not c.isprintable() else c for c in bad)
+        return f"The password can't contain {shown} (the game's start-up file would cut it off there). Pick another."
+    return None
+
+
 # ----- portable MariaDB -----
 def mariadb_package_wanted(name, linux=None):
     """Windows: the -winx64.zip. Linux: the x86_64 binary tarball (MariaDB's own build for any distro)."""
@@ -685,6 +702,8 @@ def write_network_settings(server_dir, port, db_password):
 
 def write_boot(ashita_dir, login, password):
     """config/boot/xiforever.ini from Ashita's private-server example: xiloader, this PC, the new account."""
+    if any(c in PASSWORD_BAD_CHARS or not c.isprintable() for c in password or ""):
+        raise ValueError(password_problem(password))
     boot_dir = os.path.join(ashita_dir, "config", "boot")
     target = os.path.join(boot_dir, BOOT_NAME)
     if os.path.exists(target):

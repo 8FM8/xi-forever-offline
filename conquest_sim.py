@@ -66,7 +66,12 @@ BACKLASH = 1.25                # a region the beastmen hold draws extra effort f
 HOME_BIAS = {0: {0: 3.0, 1: 2.2, 2: 2.0, 8: 1.4}, 1: {3: 3.0, 4: 2.2, 1: 1.6, 12: 1.3}, 2: {5: 3.0, 6: 2.6, 7: 2.0, 14: 1.3}}
 STRONGHOLD_QUIET = 0.7         # strongholds see fewer players
 
-DEFAULTS = {"speed": 1.0, "randomness": 1.0, "own_nation": 2, "own_nation_share": 0.8, "history_weeks": 6}
+# (2026-12-06, Mechachu: a friend "can't reclaim" regions; Hasuko: Bastok stays first though none of his characters is
+# from there) own_nation was fixed at 2 (Windurst) for every world, so Windurst's imaginary players were always thinned
+# for the player and the player's real nation never was. "auto": the nation most of this world's own characters belong
+# to (bots left out); none when they are split evenly. A number 0-2 set by hand in conquest_sim.json still wins.
+DEFAULTS = {"speed": 1.0, "randomness": 1.0, "own_nation": "auto", "own_nation_share": 0.8, "history_weeks": 6}
+BOT_ACCOUNT_BASE = 21000000
 
 
 # ---------- the game's rules, copied from conquest_data.h and conquest_system.cpp ----------
@@ -207,6 +212,10 @@ def load_state():
             state[key], changed = value, True
     if "seed" not in state:
         state["seed"], changed = random.SystemRandom().randrange(10 ** 9), True
+    if not state.get("own_nation_auto"):           # (2026-12-06) once: the old fixed default becomes "auto"
+        if state.get("own_nation") == 2:
+            state["own_nation"] = "auto"
+        state["own_nation_auto"], changed = True, True
     if not state.get("anchor_monday"):             # (2026-12-05) once: renumber a step saved with the old anchor
         if "last_step" in state:
             state["last_step"] = int(state["last_step"]) - OLD_ANCHOR_SHIFT
@@ -286,10 +295,38 @@ def repair_bot_homepoints(rows):
     return returned
 
 
+def player_nation(conn):
+    """The nation most of this world's own characters belong to (bot players left out), or None: no characters yet,
+    an even split, or a table the query does not fit."""
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT nation, COUNT(*) FROM chars WHERE accid < ? GROUP BY nation", (BOT_ACCOUNT_BASE,))
+        counts = sorted(((int(n), int(c)) for n, c in cur.fetchall() if 0 <= int(n) <= 2), key=lambda nc: -nc[1])
+        cur.close()
+    except Exception:
+        return None
+    if not counts or (len(counts) > 1 and counts[0][1] == counts[1][1]):
+        return None
+    return counts[0][0]
+
+
+def resolve_settings(conn, state):
+    """The settings the simulation uses: own_nation "auto" (or anything not 0-2) becomes the players' nation, or -1."""
+    settings = dict(state)
+    own = state.get("own_nation", "auto")
+    if not (isinstance(own, int) and 0 <= own <= 2):
+        found = player_nation(conn) if own == "auto" else None
+        settings["own_nation"] = found if found is not None else -1
+    return settings
+
+
 def tick(conn, state, now, dry_run=False):
     seed, j_now = state["seed"], step_of(now)
     rows = read_rows(conn)
     notes = []
+    settings = resolve_settings(conn, state)
+    own = settings["own_nation"]
+    notes.append("your nation: " + (OWNER_NAMES[own] if own in (0, 1, 2) else "none (characters of several nations)"))
     if "last_step" in state and not state.get("bot_homepoints_repaired"):
         returned = repair_bot_homepoints(rows)
         notes.append(f"one-time repair: the bots' Home Points no longer count for the beastmen, {returned} region(s) given back")
@@ -307,20 +344,20 @@ def tick(conn, state, now, dry_run=False):
         j_tally = j_now - (j_now % STEPS_PER_WEEK)            # the most recent tally
         history = blank_rows()
         if weeks > 0:
-            advance(history, j_tally - weeks * STEPS_PER_WEEK, j_tally, state, seed)
+            advance(history, j_tally - weeks * STEPS_PER_WEEK, j_tally, settings, seed)
             for region, row in enumerate(rows):               # keep whatever you have done so far this week
                 history[region]["inf"] = [a + b for a, b in zip(history[region]["inf"], row["inf"])]
                 history[region]["kills"] += row["kills"]
                 history[region]["hp"] += row["hp"]
             rows = history
             notes.append(f"first run: built {weeks} weeks of history")
-        done = advance(rows, j_tally, j_now, state, seed)
+        done = advance(rows, j_tally, j_now, settings, seed)
     else:
         last = int(state["last_step"])
         if j_now < last:
             notes.append("the clock went backwards - nothing done")
             return rows, notes, False
-        done = advance(rows, last, j_now, state, seed)
+        done = advance(rows, last, j_now, settings, seed)
         notes.append(f"{j_now - last} step(s) of away time, {done} tally(ies)")
     if not dry_run:
         path = backup(read_rows(conn))
