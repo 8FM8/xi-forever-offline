@@ -42,6 +42,24 @@ class Erase(unittest.TestCase):
         self.calls.append(["BACKUP", kind])
         return os.path.join(kit, "db-before-erase-x.sql.gz")
 
+    def test_crystalboy_claims_set_aside(self):
+        # (2026-12-06, datadecay) a new character with an old name must not inherit the old world's Crystal Boy claims
+        ashita = tempfile.mkdtemp()
+        claims = os.path.join(ashita, "config", "addons", "crystalboy", "claims", "Datadecay")
+        saves = os.path.join(ashita, "config", "addons", "crystalboy", "saves", "Datadecay")
+        for d in (claims, saves):
+            os.makedirs(d)
+        open(os.path.join(claims, "claims.lua"), "w").write("return {}")
+        said = []
+        wk.erase_world({**self.cfg, "ashita_dir": ashita}, self.kit, self.server, log=said.append, run=self.run_ok,
+                       backup=self.backup)
+        self.assertFalse(os.path.exists(os.path.dirname(claims)), "claims set aside")
+        self.assertTrue(os.path.isdir(saves), "the saves stay")
+        kept = [d for d in os.listdir(wk.backup_folder(self.kit)) if d.startswith("crystalboy-claims-before-erase-")]
+        self.assertEqual(len(kept), 1)
+        self.assertTrue(os.path.isfile(os.path.join(wk.backup_folder(self.kit), kept[0], "Datadecay", "claims.lua")))
+        self.assertTrue(any("Crystal Boy" in line for line in said))
+
     def test_order_and_what_is_kept(self):
         said = []
         copy = wk.erase_world(self.cfg, self.kit, self.server, log=said.append, run=self.run_ok, backup=self.backup)
