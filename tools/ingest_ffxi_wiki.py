@@ -76,26 +76,33 @@ def ingest_xml(xml_path: str, db: rag.WikiDB, max_pages: int = 0, require_era_sa
     return {"seen": seen, "stored": stored, "skipped": skipped}
 
 
-def ingest_api(api_url: str, db: rag.WikiDB, max_pages: int = 500, delay: float = 0.4,
-               require_era_safe: bool = True) -> dict:
-    """Politely crawl a MediaWiki api.php (e.g. https://wiki.phoenix-xi.com/api.php) in batches of 20."""
+def ingest_api(api_url: str, db: rag.WikiDB, max_pages: int = 0, delay: float = 0.25,
+               require_era_safe: bool = True, start_from: str = "") -> dict:
+    """Politely crawl a MediaWiki api.php (e.g. https://wiki.phoenix-xi.com/api.php) in batches of 50 with retries & resume."""
     seen = stored = skipped = 0
-    apcontinue = None
+    apcontinue = start_from or None
     headers = {"User-Agent": "XI-Forever-Offline-WikiIngest/1.0"}
 
     def api_get(params: dict) -> dict:
         qs = urllib.parse.urlencode(params)
         req = urllib.request.Request(f"{api_url}?{qs}", headers=headers)
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            return json.loads(resp.read().decode("utf-8", "replace"))
+        last_err = None
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(req, timeout=25) as resp:
+                    return json.loads(resp.read().decode("utf-8", "replace"))
+            except Exception as exc:
+                last_err = exc
+                time.sleep(2.0 * (attempt + 1))
+        raise last_err
 
     while True:
         list_params = {
             "action": "query", "list": "allpages", "apnamespace": 0,
-            "apfilterredir": "nonredirects", "aplimit": 20, "format": "json",
+            "apfilterredir": "nonredirects", "aplimit": 50, "format": "json",
         }
         if apcontinue:
-            list_params["apcontinue"] = apcontinue
+            list_params["apfrom" if seen == 0 and start_from else "apcontinue"] = apcontinue
         listing = api_get(list_params)
         pages = (listing.get("query") or {}).get("allpages") or []
         if not pages:
@@ -118,7 +125,8 @@ def ingest_api(api_url: str, db: rag.WikiDB, max_pages: int = 500, delay: float 
                 stored += 1
             else:
                 skipped += 1
-        print(f"[ingest-api] seen={seen} stored={stored} skipped={skipped}", flush=True)
+        last_title = pages[-1].get("title", "")
+        print(f"[ingest-api] seen={seen} stored={stored} skipped={skipped} last={last_title!r}", flush=True)
         if max_pages and stored >= max_pages:
             break
         apcontinue = (listing.get("continue") or {}).get("apcontinue")
@@ -162,7 +170,9 @@ def main(argv=None) -> int:
     parser.add_argument("--xml", help="Path to MediaWiki XML dump (.xml or .xml.gz)")
     parser.add_argument("--api", help="MediaWiki api.php URL (e.g. https://wiki.phoenix-xi.com/api.php)")
     parser.add_argument("--max-pages", type=int, default=0, help="Stop after storing this many pages (0 = all)")
-    parser.add_argument("--delay", type=float, default=0.4, help="Polite delay (seconds) between API batches")
+    parser.add_argument("--delay", type=float, default=0.25, help="Polite delay (seconds) between API batches")
+    parser.add_argument("--resume", action="store_true", help="Resume API crawl from the last alphabetical title in DB")
+    parser.add_argument("--resume-from", default="", help="Start API crawl from an explicit title (apfrom)")
     parser.add_argument("--all-eras", action="store_true", help="Do not filter out post-75-era expansion pages")
     parser.add_argument("--embed", action="store_true", help="Populate CPU embeddings via --embed-url")
     parser.add_argument("--embed-url", default=rag.DEFAULT_EMBED_URL, help="Local OpenAI-compatible embedder URL")
@@ -174,7 +184,15 @@ def main(argv=None) -> int:
         res = ingest_xml(args.xml, db, max_pages=args.max_pages, require_era_safe=not args.all_eras)
         print("XML ingest:", res)
     if args.api:
-        res = ingest_api(args.api, db, max_pages=args.max_pages, delay=args.delay, require_era_safe=not args.all_eras)
+        start_from = args.resume_from
+        if args.resume and not start_from:
+            with db._connect() as conn:
+                row = conn.execute("SELECT title FROM pages ORDER BY title DESC LIMIT 1").fetchone()
+            start_from = row["title"] if row else ""
+            if start_from:
+                print(f"[ingest-api] resuming from {start_from!r}...", flush=True)
+        res = ingest_api(args.api, db, max_pages=args.max_pages, delay=args.delay,
+                         require_era_safe=not args.all_eras, start_from=start_from)
         print("API ingest:", res)
     if args.embed:
         n = populate_embeddings(db, embed_url=args.embed_url, batch_limit=args.max_pages)

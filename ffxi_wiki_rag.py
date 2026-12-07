@@ -140,7 +140,7 @@ def classify_entity(title: str, raw: str, infobox: dict[str, str], categories: l
             "zone": zone,
             "data": {
                 "zone": zone,
-                "giver": infobox.get("quest_giver") or infobox.get("start_npc") or infobox.get("npc") or "",
+                "giver": infobox.get("quest_giver") or infobox.get("start_npc") or infobox.get("start") or infobox.get("npc") or "",
                 "reward": infobox.get("reward", ""),
                 "items": infobox.get("items") or infobox.get("required_items") or "",
                 "level": infobox.get("level") or infobox.get("min_level") or "",
@@ -331,38 +331,49 @@ class WikiDB:
         return {"pages": pages, "embeddings": embeds, "entities": ents}
 
     def search(self, query: str, limit: int = 3, embed_url: str | None = None) -> list[dict]:
-        """Hybrid FTS5 BM25 (+ optional CPU embedding cosine fusion) search."""
+        """Hybrid FTS5 BM25 (AND-first, then OR fallback + title/coverage boost + optional CPU cosine fusion)."""
         tokens = re.findall(r"[A-Za-z0-9']{2,}", str(query or ""))
         if not tokens:
             return []
         stop = {"the", "and", "for", "with", "how", "what", "where", "who", "when", "does", "can", "you", "get", "from", "are", "this", "that", "about", "into", "your", "have"}
         terms = [t for t in tokens if t.lower() not in stop] or tokens
-        fts_query = " OR ".join(f'"{t}"' for t in terms[:10])
+        clean_terms = [t.replace('"', "") for t in terms[:10]]
+        sql = """
+            SELECT p.id, p.title, p.categories, p.summary, p.body,
+                   bm25(pages_fts, 10.0, 2.0, 1.0) AS rank,
+                   e.vec AS vec
+            FROM pages_fts
+            JOIN pages p ON p.id = pages_fts.rowid
+            LEFT JOIN embeddings e ON e.page_id = p.id
+            WHERE pages_fts MATCH ?
+            ORDER BY rank
+            LIMIT ?
+        """
+        rows = []
         with self._connect() as conn:
-            rows = conn.execute(
-                """
-                SELECT p.id, p.title, p.categories, p.summary, p.body,
-                       bm25(pages_fts, 10.0, 2.0, 1.0) AS rank,
-                       e.vec AS vec
-                FROM pages_fts
-                JOIN pages p ON p.id = pages_fts.rowid
-                LEFT JOIN embeddings e ON e.page_id = p.id
-                WHERE pages_fts MATCH ?
-                ORDER BY rank
-                LIMIT ?
-                """,
-                (fts_query, max(limit * 4, 12)),
-            ).fetchall()
+            if len(clean_terms) >= 2:
+                and_query = " AND ".join(f'"{t}"' for t in clean_terms[:6])
+                rows = conn.execute(sql, (and_query, max(limit * 4, 12))).fetchall()
+            if len(rows) < limit:
+                or_query = " OR ".join(f'"{t}"' for t in clean_terms)
+                seen_ids = {r["id"] for r in rows}
+                for r in conn.execute(sql, (or_query, max(limit * 4, 12))).fetchall():
+                    if r["id"] not in seen_ids:
+                        rows.append(r)
+                        seen_ids.add(r["id"])
         if not rows:
             return []
         q_vec = fetch_embedding(query, embed_url=embed_url) if (embed_url and any(r["vec"] for r in rows)) else None
+        q_low = str(query or "").strip().lower()
         scored = []
         for idx, r in enumerate(rows):
             bm25_score = 1.0 / (1.0 + idx * 0.25)
-            # Title boost when query terms appear directly in the page title
             tlow = r["title"].lower()
-            title_hits = sum(1 for t in terms if t.lower() in tlow)
-            score = bm25_score + title_hits * 0.45
+            blow = (r["summary"] or "").lower()
+            title_hits = sum(1 for t in clean_terms if t.lower() in tlow)
+            body_hits = sum(1 for t in clean_terms if t.lower() in blow)
+            exact_bonus = 2.0 if tlow == q_low else (1.0 if q_low in tlow else 0.0)
+            score = bm25_score + exact_bonus + title_hits * 0.65 + body_hits * 0.15
             if q_vec and r["vec"]:
                 score += _cosine(q_vec, _unpack_vec(r["vec"])) * 1.2
             scored.append((score, dict(r)))
@@ -370,18 +381,21 @@ class WikiDB:
         return [item for _, item in scored[:limit]]
 
     def zone_hooks(self, zone: str, limit: int = 3) -> dict:
-        """Return real 75-era NMs, quests, and NPCs located in `zone` to ground bot banter & goals."""
+        """Return real 75-era NMs, quests, and NPCs located in `zone` (skipping ???/EFFECTER/Banner noise)."""
         z = str(zone or "").strip()
         if not z:
             return {"nms": [], "quests": [], "npcs": []}
         like = f"%{z}%"
+        noise_re = re.compile(r"^(\?\?\?|!|effecter|beastmen'?s?\s+banner|home\s+point|survival\s+guide|qm\d*)\b", re.I)
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT kind, name, zone, data_json FROM entities WHERE zone LIKE ? LIMIT ?",
-                (like, limit * 4),
+                (like, max(limit * 16, 40)),
             ).fetchall()
         out = {"nms": [], "quests": [], "npcs": []}
         for r in rows:
+            if noise_re.search(r["name"] or ""):
+                continue
             data = json.loads(r["data_json"] or "{}")
             entry = {"name": r["name"], "zone": r["zone"], **data}
             if r["kind"] == "nm" and len(out["nms"]) < limit:
