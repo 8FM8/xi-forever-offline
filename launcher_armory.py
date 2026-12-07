@@ -772,6 +772,14 @@ def apply_craft(cur, charid, name, craft):
                             (take, charid, loc, slot))
             left -= take
         gone += max(0, left)
+    # (2026-12-06, notsensible) gil from results sold in the app: added before what was spent is taken (the app lets it
+    # be spent at once), never above the game's 999,999,999
+    earned = max(0, int(craft.get("earned", 0) or 0))
+    if earned:
+        g = _one(cur, "SELECT quantity FROM char_inventory WHERE charid = ? AND location = 0 AND slot = 0 AND itemId = ?", (charid, GIL))
+        if g is not None:
+            cur.execute("UPDATE char_inventory SET quantity = ? WHERE charid = ? AND location = 0 AND slot = 0 AND itemId = ?",
+                        (min(999999999, int(g[0]) + earned), charid, GIL))
     spent = max(0, int(craft.get("gil", 0) or 0))
     if spent:
         g = _one(cur, "SELECT quantity FROM char_inventory WHERE charid = ? AND location = 0 AND slot = 0 AND itemId = ?", (charid, GIL))
@@ -800,6 +808,7 @@ def apply_craft(cur, charid, name, craft):
     return (f"Craftzilla: {n} craft{'s' if n != 1 else ''} on your phone"
             + (f", {made} item{'s' if made != 1 else ''} {made_where}" if made else "")
             + (", " + ", ".join(ups) if ups else "")
+            + (f", sold for {earned} gil" if earned else "")
             + (f", gil -{spent}" if spent else "")
             + (f" ({gone} material{'s' if gone != 1 else ''} had already left your bags)" if gone else "") + ".")
 
