@@ -141,6 +141,52 @@ class TestTrack3WorldChronicle(unittest.TestCase):
             self.assertIn("Chocobo's Wounds", prompt_qa)
             self.assertIn("Gysahl Greens", prompt_qa)
 
+    def test_affinity_and_job_gated_npc_tools(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            server = os.path.join(tmp, "server")
+            os.makedirs(os.path.join(server, "modules", "custom", "lua"))
+            ch = wc.WorldChronicle(os.path.join(tmp, "world_history.db"))
+
+            # WAR bot declines PL-heal (wrong job)
+            p_war, t_war = wc.process_player_message(
+                "Garrick", "Hero", "can you powerlevel heal me from outside the party?",
+                info={"job": "WAR", "lvl": 50}, server_dir=server, chronicle=ch,
+            )
+            self.assertFalse(t_war["accepted"])
+            self.assertIn("isn't a healer", p_war)
+
+            # High-affinity WHM accepts PL-heal, Emergency Raise, and Teleport-Dem
+            ch.update_relationship("Elowen", "Hero", delta=30, role="friend")
+            _, t_pl = wc.process_player_message(
+                "Elowen", "Hero", "hey can you pl me in Valkurm?",
+                info={"job": "WHM", "lvl": 55}, server_dir=server, chronicle=ch,
+            )
+            self.assertTrue(t_pl["accepted"])
+            self.assertEqual(t_pl["lua_action"], "powerlevel_heal")
+
+            _, t_tele = wc.process_player_message(
+                "Elowen", "Hero", "any chance of a tele dem?",
+                info={"job": "WHM", "lvl": 55}, server_dir=server, chronicle=ch,
+            )
+            self.assertTrue(t_tele["accepted"])
+            self.assertEqual(t_tele["lua_action"], "teleport_taxi")
+            self.assertEqual(t_tele["arg"], "Teleport-Dem")
+
+            _, t_craft = wc.process_player_message(
+                "Elowen", "Hero", "could you craft me some Sole Sushi?",
+                info={"job": "WHM", "lvl": 55}, server_dir=server, chronicle=ch,
+            )
+            self.assertTrue(t_craft["accepted"])
+            self.assertEqual(t_craft["lua_action"], "craft_commission")
+
+            actions_file = os.path.join(server, "modules", "custom", "lua", "bots_actions_out.txt")
+            with open(actions_file, encoding="utf-8") as fh:
+                lines = fh.read().splitlines()
+            self.assertEqual(len(lines), 3)
+            self.assertIn("ACTION\tElowen\tpowerlevel_heal\t", lines[0])
+            self.assertIn("ACTION\tElowen\tteleport_taxi\tTeleport-Dem\tHero", lines[1])
+            self.assertIn("ACTION\tElowen\tcraft_commission\t", lines[2])
+
 
 if __name__ == "__main__":
     unittest.main()

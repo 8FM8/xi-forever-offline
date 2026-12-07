@@ -73,6 +73,11 @@ if not chatOk or type(talk) ~= 'table' then
     talk = nil
 end
 
+local actionsOk, botActions = pcall(require, 'modules/custom/lua/bots_actions')
+if not actionsOk or type(botActions) ~= 'table' then
+    botActions = nil
+end
+
 local partyOk, partyPlay = pcall(require, 'modules/custom/lua/bots_party')
 if not partyOk or type(partyPlay) ~= 'table' then
     print('[bots] party roles are off: bots_party.lua could not be loaded: ' .. tostring(partyPlay))
@@ -661,6 +666,9 @@ xi.bots.onTick = function()
 
     if talk then
         talk.tick()
+    end
+    if botActions then
+        botActions.tick()
     end
 
     if linkshells then

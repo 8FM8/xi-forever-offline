@@ -118,6 +118,114 @@ INTERACTIONS = [
     },
 ]
 
+HEALER_JOBS = frozenset({"WHM", "RDM", "PLD", "SMN", "BRD"})
+TELEPORT_SPELLS = {
+    "holla": 36, "dem": 36, "mea": 36,
+    "yhoat": 38, "altep": 38, "vahzl": 42,
+}
+
+# Affinity- and job-gated NPC tools the player can request in /tell, /say, or /p.
+NPC_TOOLS = [
+    {
+        "id": "powerlevel_heal",
+        "pattern": re.compile(r"\b(power\s*level|pl\s+me|heal\s+me\s+from\s+outside|cure\s+me\s+outside|outside\s+heal(?:s|ing)?|be\s+my\s+pl)\b", re.I),
+        "lua_action": "powerlevel_heal",
+        "jobs": HEALER_JOBS,
+        "min_lvl": 15,
+        "min_affinity": 15,
+        "free_archetypes": ("helpful_mentor", "quiet_reliable"),
+        "affinity_delta": 10,
+        "memory": "Powerlevel-healed {other} from outside the party",
+        "accept_hint": "You agreed to follow {other} outside their party and powerlevel-heal them (Cure/Regen/Protect/Shell/Haste). Tell them you're on your way!",
+        "wrong_job_hint": "{other} asked for powerlevel heals, but your job ({job} Lv.{lvl}) isn't a healer/PL job. Joke about it naturally.",
+        "low_affinity_hint": "{other} (a stranger, affinity {affinity}) asked you to powerlevel-heal them for free. Politely decline or say you're busy unless you know them better or they group up first.",
+    },
+    {
+        "id": "emergency_raise",
+        "pattern": re.compile(r"\b(raise\s+me|need\s+(?:a\s+)?raise|can\s+(?:you|anyone)\s+raise|dead\s+in\s+|tractor\s+and\s+raise|r[123]\s+pl[sz]?)\b", re.I),
+        "lua_action": "emergency_raise",
+        "jobs": frozenset({"WHM", "RDM", "PLD", "SMN"}),
+        "min_lvl": 25,
+        "min_affinity": 0,
+        "free_archetypes": ("helpful_mentor", "dunes_survivor", "quiet_reliable", "late_night_grinder"),
+        "affinity_delta": 20,
+        "memory": "Ran out to cast Raise on {other}",
+        "accept_hint": "You are dropping what you're doing to run over and cast Raise on {other}! Reassure them not to homepoint yet.",
+        "wrong_job_hint": "{other} needs a Raise, but your job ({job} Lv.{lvl}) doesn't have Raise yet. Sympathize and suggest shouting for a WHM.",
+        "low_affinity_hint": "{other} needs a Raise, and you're busy right now.",
+    },
+    {
+        "id": "teleport_taxi",
+        "pattern": re.compile(r"\b(?:tele(?:port)?[\s\-]*(holla|dem|mea|yhoat|altep|vahzl)|warp\s*2|warp\s*ii)\b", re.I),
+        "lua_action": "teleport_taxi",
+        "jobs": frozenset({"WHM", "BLM"}),
+        "min_lvl": 36,
+        "min_affinity": 0,
+        "free_archetypes": ("helpful_mentor", "chill_crafter", "late_night_grinder"),
+        "affinity_delta": 8,
+        "memory": "Cast {arg} taxi for {other}",
+        "accept_hint": "You agreed to cast {arg} for {other}. Tell them to toss an invite (and joke about a 1k gil tip if you barely know them, or free for friends).",
+        "wrong_job_hint": "{other} asked for a teleport/warp ({arg}), but your job ({job} Lv.{lvl}) can't cast that.",
+        "low_affinity_hint": "{other} asked for a teleport ({arg}); ask for a 1k-2k gil tip or say you're mid-camp.",
+    },
+    {
+        "id": "follow_me",
+        "pattern": re.compile(r"\b(follow\s+me|come\s+with\s+me|escort\s+me|walk\s+with\s+me)\b", re.I),
+        "lua_action": "follow",
+        "jobs": None,
+        "min_lvl": 1,
+        "min_affinity": 5,
+        "free_archetypes": ("helpful_mentor", "eager_newbie", "lore_explorer", "quiet_reliable"),
+        "affinity_delta": 5,
+        "memory": "Followed and traveled with {other}",
+        "accept_hint": "You are following {other} now! Let them know you're right behind them.",
+        "wrong_job_hint": "",
+        "low_affinity_hint": "{other} asked you to follow them, but you barely know them yet; ask where they're headed first.",
+    },
+    {
+        "id": "stay_here",
+        "pattern": re.compile(r"\b(stay\s+here|wait\s+here|stop\s+following|hold\s+position)\b", re.I),
+        "lua_action": "stay",
+        "jobs": None,
+        "min_lvl": 1,
+        "min_affinity": -100,
+        "free_archetypes": (),
+        "affinity_delta": 0,
+        "memory": "Waited for {other}",
+        "accept_hint": "You stopped following and are waiting right here for {other}.",
+        "wrong_job_hint": "",
+        "low_affinity_hint": "",
+    },
+    {
+        "id": "craft_commission",
+        "pattern": re.compile(r"\b(?:craft|synth|make)\s+(?:me\s+)?(?:some\s+|a\s+|an\s+)?([A-Za-z0-9'\- ]{2,32})", re.I),
+        "lua_action": "craft_commission",
+        "jobs": None,
+        "min_lvl": 1,
+        "min_affinity": 0,
+        "free_archetypes": ("chill_crafter", "helpful_mentor"),
+        "affinity_delta": 10,
+        "memory": "Crafted {arg} for {other}",
+        "accept_hint": "You agreed to try synthing {arg} for {other} (mention mats/crystal and hoping for an HQ proc!).",
+        "wrong_job_hint": "",
+        "low_affinity_hint": "{other} asked you to synth {arg}; tell them to bring the mats + crystal and a small tip.",
+    },
+    {
+        "id": "trade_item",
+        "pattern": re.compile(r"\b(?:trade|sell|spare|got\s+any)\s+(?:me\s+)?(?:some\s+|a\s+|an\s+)?(echo\s+drops?|sneak\s+oil|prism\s+powder|sole\s+sushi|meat\s+mithkabob|hi[\-\s]?potions?|ethers?|crystals?|gysahl\s+greens?)\b", re.I),
+        "lua_action": "trade_item",
+        "jobs": None,
+        "min_lvl": 1,
+        "min_affinity": 0,
+        "free_archetypes": ("chill_crafter", "helpful_mentor", "dunes_survivor"),
+        "affinity_delta": 8,
+        "memory": "Traded {arg} with {other}",
+        "accept_hint": "You have some {arg} to trade {other}; tell them to open a trade window!",
+        "wrong_job_hint": "",
+        "low_affinity_hint": "{other} wants {arg}; haggle a fair AH-ish price in character.",
+    },
+]
+
 
 class WorldChronicle:
     """SQLite-backed Dwarf-Fortress-style history, relationship, and goal store."""
@@ -266,6 +374,74 @@ class WorldChronicle:
             ]
         return {"relationship": rel, "shared": shared, "life": life}
 
+    def match_tool_request(self, bot: str, other: str, text: str, info: dict | None = None) -> dict | None:
+        """Check whether `text` asks the bot to perform a gated NPC tool (PL-heal, Raise, Tele, Follow, Craft, Trade).
+        Returns {"id", "accepted", "lua_action", "arg", "prompt_hint", "relationship"} or None."""
+        raw = str(text or "").strip()
+        if not raw:
+            return None
+        info = info or {}
+        job = str(info.get("job") or info.get("mjob") or "").upper().split("/")[0].strip()
+        try:
+            lvl = int(info.get("lvl") or info.get("level") or 1)
+        except (TypeError, ValueError):
+            lvl = 1
+        zone = str(info.get("zone") or "")
+        arch = self.get_or_create_archetype(bot) or {}
+        arch_id = arch.get("id", "")
+        hist = self.history_for(bot, other, limit=1)
+        rel = hist["relationship"] or {"affinity": 0, "role": "stranger", "interactions": 0}
+        affinity = int(rel.get("affinity", 0))
+
+        for tool in NPC_TOOLS:
+            m = tool["pattern"].search(raw)
+            if not m:
+                continue
+            arg = (m.group(1) if m.lastindex and m.group(1) else m.group(0)).strip()
+            if tool["id"] == "teleport_taxi":
+                low_m = m.group(0).lower()
+                if "warp" in low_m:
+                    arg = "Warp II"
+                    req_job, req_lvl = {"BLM"}, 40
+                else:
+                    crag = (m.group(1) or "dem").lower()
+                    arg = "Teleport-" + crag.capitalize()
+                    req_job, req_lvl = {"WHM"}, TELEPORT_SPELLS.get(crag, 36)
+            else:
+                req_job, req_lvl = tool["jobs"], tool["min_lvl"]
+
+            if req_job is not None and (job not in req_job or lvl < req_lvl):
+                return {
+                    "id": tool["id"],
+                    "accepted": False,
+                    "lua_action": "",
+                    "arg": arg,
+                    "prompt_hint": tool["wrong_job_hint"].format(other=other, job=job or "?", lvl=lvl, arg=arg),
+                    "relationship": rel,
+                }
+            if affinity < tool["min_affinity"] and arch_id not in tool["free_archetypes"]:
+                return {
+                    "id": tool["id"],
+                    "accepted": False,
+                    "lua_action": "",
+                    "arg": arg,
+                    "prompt_hint": tool["low_affinity_hint"].format(other=other, affinity=affinity, arg=arg),
+                    "relationship": rel,
+                }
+            detail = tool["memory"].format(other=other, arg=arg)
+            self.record_event(bot, tool["id"], detail, other=other, zone=zone, sentiment=tool["affinity_delta"])
+            new_rel = self.update_relationship(bot, other, delta=tool["affinity_delta"])
+            return {
+                "id": tool["id"],
+                "accepted": True,
+                "lua_action": tool["lua_action"],
+                "arg": arg,
+                "detail": detail,
+                "prompt_hint": tool["accept_hint"].format(other=other, arg=arg),
+                "relationship": new_rel,
+            }
+        return None
+
     def match_interaction(self, bot: str, other: str, text: str, info: dict | None = None) -> dict | None:
         """Check whether `text` from `other` fulfills a bot's goal or triggers a real FFXI interaction."""
         raw = str(text or "").strip()
@@ -392,8 +568,13 @@ def default_chronicle() -> WorldChronicle:
 
 def process_player_message(bot: str, other: str, text: str, info: dict | None = None,
                            server_dir: str | None = None, chronicle: WorldChronicle | None = None) -> tuple[str, dict | None]:
-    """Process one player message: match behavioral rules, emit Lua action if triggered, and return (prompt_block, triggered)."""
+    """Process one player message: check gated NPC tools first, then behavioral interactions, emit Lua action if accepted."""
     ch = chronicle or default_chronicle()
+    triggered = ch.match_tool_request(bot, other, text, info=info)
+    if triggered is not None:
+        if triggered.get("accepted") and triggered.get("lua_action"):
+            emit_lua_action(server_dir, bot, triggered["lua_action"], triggered["arg"], by_player=other)
+        return ch.prompt_block(bot, other, triggered=triggered, info=info, question_text=text), triggered
     triggered = ch.match_interaction(bot, other, text, info=info)
     if triggered is not None:
         emit_lua_action(server_dir, bot, triggered["lua_action"], triggered["arg"], by_player=other)
