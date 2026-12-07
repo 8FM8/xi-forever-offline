@@ -53,6 +53,51 @@ def settings_path(kit=HERE):
     return os.path.join(kit, "armory.json")
 
 
+# (2026-12-06, Hurami: "this is the second time I've had to free someone's name") The hub knows a launcher by its key,
+# and a name stays with the key that put it up. A reinstall made a new key, so the old install, gone, still held the
+# player's own names for NAME_IDLE_DAYS (datadecay, Helixen, Luis, Etreyu05, thatguymikee). The key is now also kept
+# outside the install, in the user's own profile: a new install on the same PC takes it back, so its names are still
+# its own, and the cards of characters that are gone are taken down at its first full sync, as for any install.
+def profile_key_path():
+    base = os.environ.get("XIFO_PROFILE_DIR")
+    if not base:
+        root = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
+        base = os.path.join(root, "XI Forever Offline")
+    return os.path.join(base, "hub-key.txt")
+
+
+def _valid_key(key):
+    return isinstance(key, str) and len(key) == 48 and all(c in "0123456789abcdef" for c in key)
+
+
+def _profile_key():
+    try:
+        with open(profile_key_path(), encoding="utf-8") as handle:
+            key = handle.read().strip()
+    except OSError:
+        return None
+    return key if _valid_key(key) else None
+
+
+def _real_install(kit):
+    """A kit set up by the launcher has its config.json (only checked to be there). Tests and tools that load these
+    settings from a scratch folder never write their key into the user's profile."""
+    return os.path.isfile(os.path.join(kit, "config.json"))
+
+
+def _keep_profile_key(key):
+    if _profile_key() == key:
+        return
+    path = profile_key_path()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".part", "w", encoding="utf-8") as handle:
+            handle.write(key)
+        os.replace(path + ".part", path)
+    except OSError:
+        pass                                  # never stops the launcher: only a reinstall would miss it
+
+
 def load(kit=HERE):
     try:
         with open(settings_path(kit), encoding="utf-8") as handle:
@@ -60,8 +105,10 @@ def load(kit=HERE):
     except (OSError, ValueError):
         data = {}
     if not isinstance(data.get("key"), str) or len(data["key"]) != 48:
-        data["key"] = secrets.token_hex(24)
+        data["key"] = (_profile_key() if _real_install(kit) else None) or secrets.token_hex(24)   # a reinstall: same launcher
         save(data, kit)
+    elif _real_install(kit) and _profile_key() is None and _valid_key(data["key"]):
+        _keep_profile_key(data["key"])        # the first install on this PC (or one from before this) keeps its copy
     data.setdefault("sync", False)
     data.setdefault("visibility", {})
     data.setdefault("links", {})
@@ -74,6 +121,8 @@ def save(data, kit=HERE):
     with open(path + ".part", "w", encoding="utf-8") as handle:
         json.dump(data, handle, indent=1)
     os.replace(path + ".part", path)
+    if _real_install(kit) and _valid_key(data.get("key")) and _profile_key() is None:
+        _keep_profile_key(data["key"])
 
 
 def base_url(data):
