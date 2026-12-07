@@ -237,6 +237,8 @@
 !/tailcat_tunnel.py
 !/npc_voice.py
 !/ffxi_wiki_rag.py
+!/tools/
+/tools/*
 !/tools/ingest_ffxi_wiki.py
 !/squad-chat/
 /squad-chat/*
