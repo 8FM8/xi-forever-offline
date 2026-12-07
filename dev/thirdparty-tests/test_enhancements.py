@@ -360,5 +360,113 @@ class TestProximityVoiceRelay(unittest.TestCase):
                 relay.stop()
 
 
+class TestOfflineWikiRag(unittest.TestCase):
+    SAMPLE_XML = """<?xml version="1.0" encoding="utf-8"?>
+<mediawiki>
+  <page>
+    <title>Valkurm Emperor</title>
+    <ns>0</ns>
+    <revision><text>
+{{Infobox Monster
+| zone = Valkurm Dunes
+| drops = Emperor Hairpin, Insect Wing
+| placeholder = Damselfly
+| level = 23-24
+}}
+Valkurm Emperor is a notorious Damselfly in Valkurm Dunes prized for the Emperor Hairpin.
+[[Category:Notorious Monsters]]
+    </text></revision>
+  </page>
+  <page>
+    <title>Elder Memories</title>
+    <ns>0</ns>
+    <revision><text>
+{{Infobox Quest
+| start_npc = Isacio
+| zone = Selbina
+| items = Damselfly Worm, Crab Apron, Magicked Skull
+| reward = Support Job unlock
+}}
+Complete this level 18 quest in Selbina to unlock your subjob.
+[[Category:Quests]]
+    </text></revision>
+  </page>
+  <page>
+    <title>Sole Sushi</title>
+    <ns>0</ns>
+    <revision><text>
+{{Synth
+| craft = Cooking
+| crystal = Earth Crystal
+| ingredients = Black Sole, Tarutaru Rice, Rice Vinegar, Distilled Water
+| skill = 51
+}}
+Popular melee accuracy food in the level 75 era.
+[[Category:Synthesis]]
+    </text></revision>
+  </page>
+  <page>
+    <title>Abyssea - La Theine</title>
+    <ns>0</ns>
+    <revision><text>
+Post-75 era Abyssea zone with Item Level 119 gear.
+[[Category:Abyssea]]
+    </text></revision>
+  </page>
+</mediawiki>
+"""
+
+    def test_xml_ingest_era_filter_entities_and_chronicle_integration(self):
+        import ffxi_wiki_rag as rag
+        sys.path.insert(0, os.path.join(KIT, "tools"))
+        import ingest_ffxi_wiki as ing
+
+        with tempfile.TemporaryDirectory() as tmp:
+            xml_path = os.path.join(tmp, "mini.xml")
+            db_path = os.path.join(tmp, "ffxi_wiki.db")
+            with open(xml_path, "w", encoding="utf-8") as fh:
+                fh.write(self.SAMPLE_XML)
+
+            db = rag.WikiDB(db_path)
+            res = ing.ingest_xml(xml_path, db)
+            self.assertEqual(res["stored"], 3)
+            self.assertEqual(res["skipped"], 1)  # Abyssea filtered out!
+
+            stats = db.stats()
+            self.assertEqual(stats["pages"], 3)
+            self.assertEqual(stats["entities"]["nm"], 1)
+            self.assertEqual(stats["entities"]["quest"], 1)
+            self.assertEqual(stats["entities"]["recipe"], 1)
+
+            # Hybrid search finds Emperor Hairpin & Elder Memories
+            hits = db.search("who drops Emperor Hairpin in Valkurm?")
+            self.assertEqual(hits[0]["title"], "Valkurm Emperor")
+
+            # Zone hooks inject real NMs & recipes into bot chronicle prompts
+            hooks = db.zone_hooks("Valkurm Dunes")
+            self.assertEqual(hooks["nms"][0]["name"], "Valkurm Emperor")
+            rec = db.recipe_for("Sole Sushi")
+            self.assertEqual(rec["crystal"], "Earth Crystal")
+
+            old_env = os.environ.get("XIFO_WIKI_DB")
+            os.environ["XIFO_WIKI_DB"] = db_path
+            rag._DB_CACHE.clear()
+            try:
+                ch = wc.WorldChronicle(os.path.join(tmp, "world.db"))
+                prompt, trig = wc.process_player_message(
+                    "Elowen", "Hero", "could you craft me some Sole Sushi?",
+                    info={"zone": "Valkurm Dunes", "lvl": 30, "job": "WHM"}, chronicle=ch,
+                )
+                self.assertTrue(trig["accepted"])
+                self.assertIn("Earth Crystal", prompt)
+                self.assertIn("Valkurm Emperor", prompt)
+            finally:
+                rag._DB_CACHE.clear()
+                if old_env is None:
+                    os.environ.pop("XIFO_WIKI_DB", None)
+                else:
+                    os.environ["XIFO_WIKI_DB"] = old_env
+
+
 if __name__ == "__main__":
     unittest.main()

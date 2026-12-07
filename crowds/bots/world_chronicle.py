@@ -23,6 +23,14 @@ try:
     import ffxi_knowledge as kb
 except Exception:
     kb = None
+try:
+    import sys as _sys
+    _kit = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    if _kit not in _sys.path:
+        _sys.path.insert(0, _kit)
+    import ffxi_wiki_rag as wiki_rag
+except Exception:
+    wiki_rag = None
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DB = os.path.join(HERE, "chat_memory", "world_history.db")
@@ -431,13 +439,19 @@ class WorldChronicle:
             detail = tool["memory"].format(other=other, arg=arg)
             self.record_event(bot, tool["id"], detail, other=other, zone=zone, sentiment=tool["affinity_delta"])
             new_rel = self.update_relationship(bot, other, delta=tool["affinity_delta"])
+            hint = tool["accept_hint"].format(other=other, arg=arg)
+            if tool["id"] == "craft_commission" and wiki_rag is not None:
+                db = wiki_rag.open_db(kit=_kit)
+                rec = db.recipe_for(arg) if db is not None else None
+                if rec and (rec.get("crystal") or rec.get("ingredients")):
+                    hint += f" Real 75-era recipe for {rec['name']}: crystal={rec.get('crystal', '?')}, ingredients={rec.get('ingredients', '?')}."
             return {
                 "id": tool["id"],
                 "accepted": True,
                 "lua_action": tool["lua_action"],
                 "arg": arg,
                 "detail": detail,
-                "prompt_hint": tool["accept_hint"].format(other=other, arg=arg),
+                "prompt_hint": hint,
                 "relationship": new_rel,
             }
         return None
@@ -525,6 +539,15 @@ class WorldChronicle:
             qa = kb.lookup_question(question_text, nation=str((info or {}).get("nation") or ""))
             if qa:
                 parts.append(f"FFXI 75-era quest/camp facts you know for {other}'s question (answer naturally in your own voice): {qa}")
+        if wiki_rag is not None:
+            zone = str((info or {}).get("zone") or "")
+            zh = wiki_rag.zone_prompt_hooks(zone, kit=_kit)
+            if zh:
+                parts.append(zh.strip())
+            if question_text:
+                hit = wiki_rag.lookup_context(question_text, kit=_kit, max_chars=900)
+                if hit:
+                    parts.append(f"Offline FFXI wiki notes for {other}'s question ({hit[0]}): {hit[1]}")
         rel = hist["relationship"]
         if rel:
             parts.append(f"Your history with {other}: {rel['role']} (affinity {rel['affinity']}, {rel['interactions']} exchanges).")

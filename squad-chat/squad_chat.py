@@ -58,6 +58,10 @@ try:
     import npc_voice
 except Exception:
     npc_voice = None
+try:
+    import ffxi_wiki_rag
+except Exception:
+    ffxi_wiki_rag = None
 MATES = BASE / "mates"
 MEMORY = BASE / "memory"
 LORE_FILE = BASE / "lore" / "ffxi_era.md"
@@ -1371,10 +1375,20 @@ def wiki_extract(text: str, words: list[str], limit: int) -> str:
 
 
 def wiki_lookup(text: str) -> tuple[str, str] | None:
-    """(page title, the page as plain text) for a question, or None: switched off, not a question, nothing found."""
-    if not wiki_on() or not looks_like_question(text):
+    """(page title, the page as plain text) for a question. Checks local offline ffxi_wiki.db first
+    (100% private & offline even when web wiki is off), then falls back to Phoenix wiki if /p !wiki on."""
+    if not looks_like_question(text):
         return None
     settings = CONFIG.get("wiki") or {}
+    if ffxi_wiki_rag is not None:
+        local_hit = ffxi_wiki_rag.lookup_context(
+            text, kit=str(KIT), max_chars=int(settings.get("max_chars", 1500))
+        )
+        if local_hit is not None:
+            log(f"local wiki: {local_hit[0]} ({len(local_hit[1])} chars)")
+            return local_hit
+    if not wiki_on():
+        return None
     words = wiki_words(text)
     key = " ".join(words)
     if not key:
