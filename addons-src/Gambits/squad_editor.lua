@@ -7917,10 +7917,18 @@ function M.status_lines(d, m, st)
     st = st or M.bar_state(d, m)
     local what = (d.name and d.name ~= '' and ('"' .. d.name .. '"') or 'New Rule Set') .. (d.num > 0 and ('  (#' .. d.num .. ')') or '  (new)')
     local runs, tone = M.running_line(m, d)
-    return {
+    local lines = {
         { 'Editing', what, 'text', st.state, st.tone },
         { m.name .. ' runs', runs, tone },
     }
+    -- (unified gambits, 2026-12-06, the user: "so they don't get confused why their character is acting without them") you
+    -- (member slot 99): whether your own gambits act for you now (!gambits on: the server lists you as out)
+    if m.slot == 99 then
+        lines[#lines + 1] = m.out and { 'Your gambits', 'ON: they act for you in fights (!gambits off to stop)', 'gold' } or
+            { 'Your gambits', 'OFF (!gambits on to let them act for you)', 'note' }
+    end
+
+    return lines
 end
 
 -- (0.3.9) where the values of the status lines start: after the widest label and a gap, at least 96 px at this Size
