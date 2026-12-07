@@ -8397,7 +8397,9 @@ end
 
 -- the WS gear set block inside the Weapon Skills section
 function M.wx_block(mate)
-    if not M.cap('wsset') then
+    -- (unified gambits, 2026-12-07 manual test) you (slot 99) and bots (slot = the character id) wear their own gear: the
+    -- squad mates' gear collection this set is picked from is not theirs, so the block is left out for them
+    if not M.cap('wsset') or (tonumber(mate.slot) or 0) >= 99 then
         return
     end
 
