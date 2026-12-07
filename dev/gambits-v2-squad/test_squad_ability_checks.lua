@@ -96,7 +96,8 @@ section('C++: the check runs for every squad mate, and the bindings answer for s
 do
     local tc = readAll(SERVER_ROOT .. '/src/map/ai/controllers/trust_controller.cpp') or ''
     check(tc:find('if (PAbility != nullptr && POwner->GetLocalVar("SQUAD_ID") != 0)', 1, true)
-        and tc:find('luautils::OnAbilityCheck(POwner, PTarget, PAbility, &PMsgTarget) != 0', 1, true),
+        and (tc:find('luautils::OnAbilityCheck(POwner, PTarget, &checked, &PMsgTarget) != 0', 1, true) -- (2026-12-06) on a copy
+            or tc:find('luautils::OnAbilityCheck(POwner, PTarget, PAbility, &PMsgTarget) != 0', 1, true)),  -- (an older server)
         'CTrustController::Ability runs onAbilityCheck for every squad mate (not only Corsairs)')
     check(not tc:find('PAbility->getJob() == xi::Job::COR && POwner->GetLocalVar("SQUAD_ID")', 1, true), '... the Corsair-only test is gone')
     local lb = readAll(SERVER_ROOT .. '/src/map/lua/lua_base_entity.cpp') or ''
@@ -120,7 +121,9 @@ do
         and be:find('findWithinArea(this, AOE_RADIUS::ATTACKER, radius, FINDFLAGS_NONE', 1, true),
         'a squad mate\'s ability area uses ability_aoe.lua\'s radius (a squad Corsair\'s rolls: 20 yalms)')
     local aoe = readAll(SERVER_ROOT .. '/scripts/combat/basic/ability_aoe.lua') or ''
-    check(aoe:find('rollRadius = math.max(rollRadius, 20)', 1, true), '... which gives squad rolls 20 yalms')
+    -- (2026-12-05, squad positioning: 26 yalms, as the songs; a server without that change still has 20)
+    check(aoe:find('rollRadius = math.max(rollRadius, 26)', 1, true) or aoe:find('rollRadius = math.max(rollRadius, 20)', 1, true),
+        '... which gives squad rolls 20 yalms or more (26 since 2026-12-05)')
     local bu = readAll(SERVER_ROOT .. '/src/map/utils/battleutils.cpp') or ''
     check(bu:find('GetMeritValueFor(xi::Merit::LoadedDeck, PChar)', 1, true), 'Random Deal: Loaded Deck for the Corsair\'s own job and level')
 end

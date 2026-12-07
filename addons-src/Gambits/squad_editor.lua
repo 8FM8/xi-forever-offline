@@ -128,7 +128,8 @@ M.SUBJECT_SUFFIX = { SELF = 'S', ENEMY = 'E', ENEMY_TARGET = 'T' }
 M.SUFFIX_SUBJECT = { S = 'SELF', E = 'ENEMY', T = 'ENEMY_TARGET' }
 -- conditions that do not read a subject (the same list as squad_rulesets.lua R.SUBJECTLESS)
 M.SUBJECTLESS = { ALWAYS = true, RANDOM = true, TIMER = true, PARTY_COUNT = true, ENEMY_COUNT = true, ENEMY_FAMILY = true,
-                  PT_HAS_TANK = true, NOT_PT_HAS_TANK = true, JA_ON_COOLDOWN = true, ENEMY_ECOSYSTEM = true, OUT_OF_COMBAT = true }
+                  PT_HAS_TANK = true, NOT_PT_HAS_TANK = true, JA_ON_COOLDOWN = true, ENEMY_ECOSYSTEM = true, OUT_OF_COMBAT = true,
+                  NOT_ENEMY_ECOSYSTEM = true }
 
 -- the conditions of a row in order: { { cond, arg, of }, ... } (slots after an empty one are not read)
 function M.cond_pairs(r)
@@ -228,9 +229,16 @@ M.split = split
 -- ID only for a rule whose id is not "r<position>")
 -- (0.3.3, server version 9) a role target's included / excluded roles ride in the TARGET field: "MELEE-TANK" (melee, not
 -- tanks), "TANK.CASTER" (tanks or mages). In the row: r.rolesIn / r.rolesOut, role names joined by "." in M.ROLE_ORDER.
-M.ROLE_ORDER  = { 'TANK', 'MELEE', 'CASTER', 'RANGED' }
-M.ROLE_TARGET = { TANK = true, MELEE = true, CASTER = true, RANGED = true }
+-- (2026-12-06, r65; the owner) HEALER too: as a role to include / exclude and as a target with them, only with the server's
+-- capability noteco1 (M.role_ready); without it the rows show the four roles as before
+M.ROLE_ORDER  = { 'TANK', 'MELEE', 'CASTER', 'RANGED', 'HEALER' }
+M.ROLE_TARGET = { TANK = true, MELEE = true, CASTER = true, RANGED = true, HEALER = true }
 M.ROLE_SERVER = 9
+
+-- true when this role (as a filter or as the target) can be used with the connected server
+function M.role_ready(role)
+    return role ~= 'HEALER' or (M.cap ~= nil and M.cap('noteco1'))
+end
 
 function M.target_token(r)
     local text = r.target == nil and '' or tostring(r.target)
@@ -392,7 +400,11 @@ function M.role_problem(r)
     end
 
     if not M.ROLE_TARGET[r.target or ''] then
-        return 'include / exclude roles only work with the targets Tank, Melee, Mage or Ranged'
+        return 'include / exclude roles only work with the targets Tank, Melee, Mage, Ranged or Healer'
+    end
+
+    if not M.role_ready(r.target) then
+        return 'a Healer target with include / exclude roles needs the server update (2026-12-06)'
     end
 
     local seen = { [r.target] = true }
@@ -400,6 +412,10 @@ function M.role_problem(r)
         for role in string.gmatch(text, '[^%.]+') do
             if not M.ROLE_TARGET[role] then
                 return 'unknown role ' .. role
+            end
+
+            if not M.role_ready(role) then
+                return 'the role Healer in include / exclude needs the server update (2026-12-06)'
             end
 
             if seen[role] then
@@ -715,7 +731,9 @@ end
 
 -- "Party members asleep: at least 2", "Enemies above 30% HP within 10 yalms of the enemy: at least 3", "Enemy is a Goblin"
 function M.count_text(id, arg)
-    if id == 'ENEMY_FAMILY' or id == 'ENEMY_ECOSYSTEM' then
+    if id == 'NOT_ENEMY_ECOSYSTEM' then -- (2026-12-06)
+        return 'Enemy is not ' .. (arg and arg ~= '' and M.pretty(arg) or '?')
+    elseif id == 'ENEMY_FAMILY' or id == 'ENEMY_ECOSYSTEM' then
         return 'Enemy is ' .. (arg and arg ~= '' and M.pretty(arg) or '?')
     elseif id == 'PARTY_COUNT' then
         local cmp, n, status = M.pcount_parse(arg)
@@ -740,7 +758,9 @@ function M.count_text(id, arg)
 end
 
 function M.count_short(id, arg)
-    if id == 'ENEMY_FAMILY' or id == 'ENEMY_ECOSYSTEM' then
+    if id == 'NOT_ENEMY_ECOSYSTEM' then -- (2026-12-06)
+        return 'Not ' .. (arg and arg ~= '' and M.pretty(arg) or '?')
+    elseif id == 'ENEMY_FAMILY' or id == 'ENEMY_ECOSYSTEM' then
         return (arg and arg ~= '' and M.pretty(arg) or '?')
     elseif id == 'PARTY_COUNT' then
         local cmp, n, status = M.pcount_parse(arg)
@@ -2098,6 +2118,245 @@ M.TEMPLATES = {
 }
 -- PUP is not covered yet. (0.4.3) The Summoner template needs a server with Blood Pact rules (needsCap).
 
+-- ---------------------------------------------------------------- (2026-12-06, r65) the Stock starters
+-- One "Stock <job>" starter per job: the squad's standard rules for the job as a Rule Set, as the owner reviewed them on DEV
+-- (report squad-stock-rules-as-gambits-2026-12-06, section 9). They replace the Basic starters (owner: "only Stock"); a job
+-- without a Stock starter (THF, BST) keeps its Basic one. Rows for a sub job come last ("/NIN: Utsusemi"): a Rule Set
+-- replaces the sub job's built-in rules too, and a row the mate cannot use (another sub job, its level) is left out when
+-- it is called. An MP check on a rule aimed at the enemy reads the mate's own MP (of = SELF).
+local STOCK_NOTE = ' (Stock: the squad\'s standard rules for the job as a Rule Set. Rows for a sub job the mate does not have, '
+    .. 'or a level it has not reached, are left out when it is called.)'
+local function utsusemi() return { on = true, target = 'SELF', cond = 'NOT_STATUS', arg = 'COPY_IMAGE', kind = 'family', name = 'UTSUSEMI' } end
+local function selfJa(name, effect) return { on = true, target = 'SELF', cond = 'NOT_STATUS', arg = effect or name, kind = 'ja', name = name } end
+local function meditate() return { on = true, target = 'SELF', cond = 'TP_LT', arg = '1000', kind = 'ja', name = 'MEDITATE' } end
+local function provokeRows()
+    return { on = true, target = 'TARGET', cond = 'NOT_HAS_TOP_ENMITY', cond2 = 'NOT_PT_HAS_TANK', kind = 'ja', name = 'PROVOKE' },
+        { on = true, target = 'TARGET', cond = 'NOT_HAS_TOP_ENMITY', cond2 = 'IN_ROLE_TANK', of2 = 'SELF', kind = 'ja', name = 'PROVOKE' }
+end
+local function blu(name, wait, on, off)
+    local r = { on = true, target = 'TARGET', cond = 'MPP_GTE', arg = '30', of1 = 'SELF', kind = 'spell', name = name, retry = wait, level = on }
+    if off then
+        r.cond2, r.arg2, r.of2 = 'LVL_LT', off, 'SELF'
+    end
+
+    return r
+end
+
+M.STOCK_TEMPLATES = {
+    WAR = { name = 'Stock Warrior',
+        about = 'Provoke when the WAR does not have the enemy\'s attention and there is no tank, or it is the tank itself '
+            .. '(level 5); Berserk (15), Warcry (35) and Aggressor (45) whenever they are not on. /NIN: Utsusemi.' .. STOCK_NOTE,
+        rules = (function()
+            local p1, p2 = provokeRows()
+            return { p1, p2, selfJa('BERSERK'), selfJa('WARCRY'), selfJa('AGGRESSOR'), utsusemi() }
+        end)() },
+    MNK = { name = 'Stock Monk',
+        about = 'Boost when it is not on (level 5), Dodge (15) and Focus (25) on every recast, Chakra below 50 % HP (35), '
+            .. 'Counterstance while the MNK has the enemy\'s attention (45). /WAR: Berserk, Warcry. /NIN: Utsusemi.' .. STOCK_NOTE,
+        rules = {
+            selfJa('BOOST'),
+            { on = true, target = 'SELF', cond = 'ALWAYS', kind = 'ja', name = 'DODGE' },
+            { on = true, target = 'SELF', cond = 'ALWAYS', kind = 'ja', name = 'FOCUS' },
+            { on = true, target = 'SELF', cond = 'HPP_LT', arg = '50', kind = 'ja', name = 'CHAKRA' },
+            { on = true, target = 'SELF', cond = 'HAS_TOP_ENMITY', kind = 'ja', name = 'COUNTERSTANCE' },
+            selfJa('BERSERK'), selfJa('WARCRY'), utsusemi(),
+        } },
+    WHM = { name = 'Stock White Mage',
+        about = 'Best Cure below 25 % HP, Cure a member asleep (Sleep, Sleep II or Lullaby), best Cure below 75 %; Protectra '
+            .. 'and Shellra out of combat; Poisona, Paralyna, Blindna, Silena, Stona, Cursna and Erase; Dia while the WHM has '
+            .. '40 % MP (every 60 s).' .. STOCK_NOTE,
+        rules = {
+            { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '25', kind = 'family', name = 'CURE' },
+            { on = true, target = 'PARTY', cond = 'STATUS', arg = 'SLEEP_I', cond2 = 'STATUS', arg2 = 'SLEEP_II', or2 = true,
+              cond3 = 'STATUS', arg3 = 'LULLABY', or3 = true, kind = 'spell', name = 'CURE' },
+            { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '75', kind = 'family', name = 'CURE' },
+            { on = true, target = 'PARTY', cond = 'NOT_STATUS', arg = 'PROTECT', cond2 = 'OUT_OF_COMBAT', kind = 'family', name = 'PROTECTRA' },
+            { on = true, target = 'PARTY', cond = 'NOT_STATUS', arg = 'SHELL', cond2 = 'OUT_OF_COMBAT', kind = 'family', name = 'SHELLRA' },
+            { on = true, target = 'PARTY', cond = 'STATUS', arg = 'POISON', kind = 'spell', name = 'POISONA' },
+            { on = true, target = 'PARTY', cond = 'STATUS', arg = 'PARALYSIS', kind = 'spell', name = 'PARALYNA' },
+            { on = true, target = 'PARTY', cond = 'STATUS', arg = 'BLINDNESS', kind = 'spell', name = 'BLINDNA' },
+            { on = true, target = 'PARTY', cond = 'STATUS', arg = 'SILENCE', kind = 'spell', name = 'SILENA' },
+            { on = true, target = 'PARTY', cond = 'STATUS', arg = 'PETRIFICATION', kind = 'spell', name = 'STONA' },
+            { on = true, target = 'PARTY', cond = 'STATUS', arg = 'CURSE_I', kind = 'spell', name = 'CURSNA' },
+            { on = true, target = 'SELF', cond = 'ERASABLE', kind = 'spell', name = 'ERASE' },
+            { on = true, target = 'PARTY', cond = 'ERASABLE', kind = 'spell', name = 'ERASE' },
+            { on = true, target = 'TARGET', cond = 'MPP_GTE', arg = '40', of1 = 'SELF', cond2 = 'NOT_STATUS', arg2 = 'DIA', kind = 'family',
+              name = 'DIA', retry = '60' },
+        } },
+    BLM = { name = 'Stock Black Mage',
+        about = 'Elemental Seal when a burst window opens (level 15); magic burst; else the nuke the enemy is weakest to, '
+            .. 'every 12 s at most, when it cannot close a skillchain. /WHM: Cure itself below 50 %.' .. STOCK_NOTE,
+        rules = {
+            { on = true, target = 'SELF', cond = 'MB_AVAILABLE', kind = 'ja', name = 'ELEMENTAL_SEAL' },
+            { on = true, target = 'TARGET', cond = 'MB_AVAILABLE', kind = 'burst' },
+            { on = true, target = 'TARGET', cond = 'NOT_SC_AVAILABLE', kind = 'nuke', retry = '12' },
+            { on = true, target = 'SELF', cond = 'HPP_LT', arg = '50', kind = 'family', name = 'CURE' },
+        } },
+    RDM = { name = 'Stock Red Mage',
+        about = 'Convert below 25 % MP (level 40); Cure below 50 %; Dia (every 15 s); Haste for the melee and the tank, Refresh '
+            .. 'for the mages, the tank and the healers; Phalanx; the Enspell for the enemy\'s weakness; Slow and Paralyze (60 s); Protect '
+            .. 'and Shell for the party; burst with 30 % MP, and the nuke the enemy is weakest to with 50 % MP (every 30 s).' .. STOCK_NOTE,
+        rules = {
+            { on = true, target = 'SELF', cond = 'MPP_LT', arg = '25', kind = 'ja', name = 'CONVERT' },
+            { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '50', kind = 'family', name = 'CURE' },
+            { on = true, target = 'TARGET', cond = 'NOT_STATUS', arg = 'DIA', kind = 'family', name = 'DIA', retry = '15' },
+            { on = true, target = 'MELEE', rolesIn = 'TANK', cond = 'NOT_STATUS', arg = 'HASTE', kind = 'family', name = 'HASTE' },
+            { on = true, target = 'CASTER', rolesIn = 'TANK.HEALER', cond = 'NOT_STATUS', arg = 'REFRESH', kind = 'spell', name = 'REFRESH' },
+            { on = true, target = 'SELF', cond = 'NOT_STATUS', arg = 'PHALANX', kind = 'family', name = 'PHALANX' },
+            { on = true, target = 'SELF', cond = 'ALWAYS', kind = 'enweak' },
+            { on = true, target = 'TARGET', cond = 'NOT_STATUS', arg = 'SLOW', kind = 'family', name = 'SLOW', retry = '60' },
+            { on = true, target = 'TARGET', cond = 'NOT_STATUS', arg = 'PARALYSIS', kind = 'family', name = 'PARALYZE', retry = '60' },
+            { on = true, target = 'PARTY', cond = 'NOT_STATUS', arg = 'PROTECT', kind = 'family', name = 'PROTECT' },
+            { on = true, target = 'PARTY', cond = 'NOT_STATUS', arg = 'SHELL', kind = 'family', name = 'SHELL' },
+            { on = true, target = 'TARGET', cond = 'MPP_GTE', arg = '30', of1 = 'SELF', cond2 = 'MB_AVAILABLE', kind = 'burst' },
+            { on = true, target = 'TARGET', cond = 'MPP_GTE', arg = '50', of1 = 'SELF', kind = 'nuke', retry = '30' },
+        } },
+    PLD = { name = 'Stock Paladin',
+        about = 'Holy Circle against the undead (level 5); Sentinel below 40 % HP (30); /WAR: Provoke when it does not have the '
+            .. 'enemy\'s attention; Shield Bash on an enemy that casts (15); Flash on an enemy without it; Cure a party member '
+            .. 'below 75 %. /NIN: Utsusemi.' .. STOCK_NOTE,
+        rules = {
+            { on = true, target = 'SELF', cond = 'ENEMY_ECOSYSTEM', arg = 'UNDEAD', cond2 = 'NOT_STATUS', arg2 = 'HOLY_CIRCLE', kind = 'ja',
+              name = 'HOLY_CIRCLE' },
+            { on = true, target = 'SELF', cond = 'HPP_LT', arg = '40', cond2 = 'NOT_STATUS', arg2 = 'SENTINEL', kind = 'ja', name = 'SENTINEL' },
+            { on = true, target = 'TARGET', cond = 'NOT_HAS_TOP_ENMITY', kind = 'ja', name = 'PROVOKE' },
+            { on = true, target = 'TARGET', cond = 'CASTING_MA', kind = 'ja', name = 'SHIELD_BASH' },
+            { on = true, target = 'TARGET', cond = 'NOT_STATUS', arg = 'FLASH', kind = 'spell', name = 'FLASH' },
+            { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '75', kind = 'family', name = 'CURE' },
+            utsusemi(),
+        } },
+    DRK = { name = 'Stock Dark Knight',
+        about = 'Arcane Circle (level 5), Last Resort (15) and Souleater (30) whenever they are not on; Drain below 75 % HP '
+            .. 'on an enemy that is not undead (every 30 s) and Aspir below 50 % MP on an enemy that has MP and is not immune '
+            .. '(every 60 s) - checked on the DRK, cast on the enemy. /WAR: Berserk, Warcry. /SAM: Hasso, Meditate.' .. STOCK_NOTE,
+        rules = {
+            selfJa('ARCANE_CIRCLE'), selfJa('LAST_RESORT'), selfJa('SOULEATER'),
+            { on = true, target = 'TRIGGER_SELF_ACTION_TARGET', cond = 'HPP_LT', arg = '75', cond2 = 'NOT_ENEMY_ECOSYSTEM', arg2 = 'UNDEAD',
+              kind = 'spell', name = 'DRAIN', retry = '30' },
+            { on = true, target = 'TRIGGER_SELF_ACTION_TARGET', cond = 'MPP_LT', arg = '50', cond2 = 'NOT_IMMUNE_TO', arg2 = 'ASPIR', of2 = 'ENEMY',
+              cond3 = 'MPP_GTE', arg3 = '1', of3 = 'ENEMY', kind = 'spell', name = 'ASPIR', retry = '60' },
+            selfJa('BERSERK'), selfJa('WARCRY'), selfJa('HASSO'), meditate(),
+        } },
+    BRD = { name = 'Stock Bard',
+        about = 'Songs by party role (!squad partyrole decides who is what): Valor Minuet (level 3) and Madrigal (11) for the '
+            .. 'melee but not the tank, March (29) instead of Madrigal from BRD 29; Madrigal and Knight\'s Minne for the tank; '
+            .. 'Mage\'s Ballad (25) for the mages and healers who are not melee. Elegy (39) and Foe Requiem (7) on an enemy without them '
+            .. 'that is not immune, every 10 s at most. /WHM: Cure below 50 %. /NIN: Utsusemi.' .. STOCK_NOTE,
+        rules = {
+            { on = true, target = 'MELEE', rolesOut = 'TANK', cond = 'NOT_STATUS', arg = 'MINUET', kind = 'family', name = 'VALOR_MINUET' },
+            { on = true, target = 'MELEE', rolesOut = 'TANK', cond = 'NOT_STATUS', arg = 'MADRIGAL', cond2 = 'LVL_LT', arg2 = '29', of2 = 'SELF',
+              kind = 'family', name = 'MADRIGAL' },
+            { on = true, target = 'MELEE', rolesOut = 'TANK', cond = 'NOT_STATUS', arg = 'MARCH', kind = 'family', name = 'MARCH' },
+            { on = true, target = 'TANK', cond = 'NOT_STATUS', arg = 'MADRIGAL', kind = 'family', name = 'MADRIGAL' },
+            { on = true, target = 'TANK', cond = 'NOT_STATUS', arg = 'MINNE', kind = 'family', name = 'KNIGHTS_MINNE' },
+            { on = true, target = 'CASTER', rolesIn = 'HEALER', rolesOut = 'MELEE', cond = 'NOT_STATUS', arg = 'BALLAD', kind = 'family', name = 'MAGES_BALLAD' },
+            { on = true, target = 'TARGET', cond = 'NOT_STATUS', arg = 'ELEGY', cond2 = 'NOT_IMMUNE_TO', arg2 = 'ELEGY', of2 = 'ENEMY',
+              kind = 'family', name = 'ELEGY', retry = '10' },
+            { on = true, target = 'TARGET', cond = 'NOT_STATUS', arg = 'REQUIEM', cond2 = 'NOT_IMMUNE_TO', arg2 = 'REQUIEM', of2 = 'ENEMY',
+              kind = 'family', name = 'FOE_REQUIEM', retry = '10' },
+            { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '50', kind = 'family', name = 'CURE' },
+            utsusemi(),
+        } },
+    RNG = { name = 'Stock Ranger',
+        about = 'Sharpshot when it is not on (from level 20), then a ranged attack every 3 s at most. /WAR: Berserk. /NIN: '
+            .. 'Utsusemi. /SAM: Meditate.' .. STOCK_NOTE,
+        rules = {
+            { on = true, target = 'SELF', cond = 'NOT_STATUS', arg = 'SHARPSHOT', kind = 'ja', name = 'SHARPSHOT', level = '20' },
+            { on = true, target = 'TARGET', cond = 'ALWAYS', kind = 'ranged', retry = '3' },
+            selfJa('BERSERK'), utsusemi(), meditate(),
+        } },
+    SAM = { name = 'Stock Samurai',
+        about = 'Third Eye while the SAM has the enemy\'s attention (level 15), Hasso when it is not on (25), Meditate '
+            .. 'below 1000 TP (30). /WAR: Berserk, Warcry. /NIN: Utsusemi.' .. STOCK_NOTE,
+        rules = {
+            { on = true, target = 'SELF', cond = 'HAS_TOP_ENMITY', kind = 'ja', name = 'THIRD_EYE' },
+            selfJa('HASSO'), meditate(), selfJa('BERSERK'), selfJa('WARCRY'), utsusemi(),
+        } },
+    NIN = { name = 'Stock Ninja',
+        about = 'Utsusemi when no shadows are left; Kurayami and Hojo on an enemy without Blind or Slow that is not immune, '
+            .. 'every 10 s at most. /WAR: Provoke (as a Warrior: no tank, or it is the tank), Berserk, Warcry.' .. STOCK_NOTE,
+        rules = (function()
+            local p1, p2 = provokeRows()
+            return {
+                utsusemi(),
+                { on = true, target = 'TARGET', cond = 'NOT_STATUS', arg = 'BLINDNESS', cond2 = 'NOT_IMMUNE_TO', arg2 = 'BLIND', of2 = 'ENEMY',
+                  kind = 'family', name = 'KURAYAMI', retry = '10' },
+                { on = true, target = 'TARGET', cond = 'NOT_STATUS', arg = 'SLOW', cond2 = 'NOT_IMMUNE_TO', arg2 = 'SLOW', of2 = 'ENEMY',
+                  kind = 'family', name = 'HOJO', retry = '10' },
+                p1, p2, selfJa('BERSERK'), selfJa('WARCRY'),
+            }
+        end)() },
+    DRG = { name = 'Stock Dragoon',
+        about = 'Ancient Circle against dragons (level 5); Jump and High Jump (35) on every recast; Super Jump while the DRG '
+            .. 'has the enemy\'s attention (50). /WHM: Haste on itself, Erase, Cure below 50 %. /SAM: Hasso, Meditate. /WAR: '
+            .. 'Berserk.' .. STOCK_NOTE,
+        rules = {
+            { on = true, target = 'SELF', cond = 'ENEMY_ECOSYSTEM', arg = 'DRAGON', kind = 'ja', name = 'ANCIENT_CIRCLE' },
+            { on = true, target = 'TARGET', cond = 'ALWAYS', kind = 'ja', name = 'JUMP' },
+            { on = true, target = 'TARGET', cond = 'ALWAYS', kind = 'ja', name = 'HIGH_JUMP' },
+            { on = true, target = 'SELF', cond = 'HAS_TOP_ENMITY', kind = 'ja', name = 'SUPER_JUMP' },
+            { on = true, target = 'SELF', cond = 'NOT_STATUS', arg = 'HASTE', kind = 'family', name = 'HASTE' },
+            { on = true, target = 'SELF', cond = 'ERASABLE', kind = 'spell', name = 'ERASE' },
+            { on = true, target = 'PARTY', cond = 'ERASABLE', kind = 'spell', name = 'ERASE' },
+            { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '50', kind = 'family', name = 'CURE' },
+            selfJa('HASSO'), meditate(), selfJa('BERSERK'),
+        } },
+    BLU = { name = 'Stock Blue Mage',
+        about = 'Magic Fruit and Wild Carrot for a member below 50 %, Healing Breeze and Pollen for itself below 50 %; '
+            .. 'Cocoon and Metallic Body when they are not on; the two strongest attack spells of its level while it has 30 % '
+            .. 'MP (Jet Stream and Uppercut from 38, Screwdriver and Bludgeon 26-37, Bludgeon and Head Butt 18-25, Head Butt '
+            .. 'and Battle Dance 12-17, Power Attack and Sprout Smack 4-11). /WAR: Berserk, Warcry. /NIN: Utsusemi.' .. STOCK_NOTE,
+        rules = {
+            { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '50', kind = 'spell', name = 'MAGIC_FRUIT' },
+            { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '50', kind = 'spell', name = 'WILD_CARROT' },
+            { on = true, target = 'SELF', cond = 'HPP_LT', arg = '50', kind = 'spell', name = 'HEALING_BREEZE' },
+            { on = true, target = 'SELF', cond = 'HPP_LT', arg = '50', kind = 'spell', name = 'POLLEN' },
+            { on = true, target = 'SELF', cond = 'NOT_STATUS', arg = 'DEFENSE_BOOST', kind = 'spell', name = 'COCOON' },
+            { on = true, target = 'SELF', cond = 'NOT_STATUS', arg = 'STONESKIN', kind = 'spell', name = 'METALLIC_BODY' },
+            -- one row per attack spell: the level turns it on, Self level below turns it off once two stronger ones are there
+            blu('JET_STREAM', '20', '38'), blu('UPPERCUT', '35', '38'), blu('SCREWDRIVER', '20', '26', '38'),
+            blu('BLUDGEON', '25', '18', '38'), blu('HEAD_BUTT', '25', '12', '26'), blu('BATTLE_DANCE', '35', '12', '18'),
+            blu('POWER_ATTACK', '20', '4', '12'), blu('SPROUT_SMACK', '35', '4', '12'),
+            selfJa('BERSERK'), selfJa('WARCRY'), utsusemi(),
+        } },
+    COR = { name = 'Stock Corsair',
+        needsCap = 'cor1',
+        about = 'Double-Up like a player: again on the roll\'s unlucky number, and again while the roll is below 7. Rolls by '
+            .. 'party role: Chaos Roll (level 14) for the melee and the tank, Corsair\'s Roll (5, experience) for everyone, '
+            .. 'Hunter\'s Roll (11) for the ranged below level 14; never more than two at once. Then ranged attacks. /NIN: '
+            .. 'Utsusemi.' .. STOCK_NOTE,
+        rules = {
+            { on = true, target = 'SELF', cond = 'ROLL_UNLUCKY', kind = 'ja', name = 'DOUBLE_UP' },
+            { on = true, target = 'SELF', cond = 'ROLL_BELOW', arg = '7', kind = 'ja', name = 'DOUBLE_UP' },
+            { on = true, target = 'MELEE', rolesIn = 'TANK', cond = 'NOT_STATUS', arg = 'CHAOS_ROLL', kind = 'ja', name = 'CHAOS_ROLL' },
+            { on = true, target = 'PARTY', cond = 'NOT_STATUS', arg = 'CORSAIRS_ROLL', kind = 'ja', name = 'CORSAIRS_ROLL' },
+            { on = true, target = 'RANGED', cond = 'NOT_STATUS', arg = 'HUNTERS_ROLL', cond2 = 'LVL_LT', arg2 = '14', of2 = 'SELF', kind = 'ja',
+              name = 'HUNTERS_ROLL' },
+            { on = true, target = 'TARGET', cond = 'ALWAYS', kind = 'ranged' },
+            utsusemi(),
+        } },
+    SMN = { name = 'Stock Summoner',
+        needsCap = 'pact2',
+        about = 'Blood Pacts as rules: the Burst pact when a burst window opens; Healing Ruby (Carbuncle) for a member below '
+            .. '50 %; Earthen Ward (Titan, 46) out of combat without Stoneskin; Hastega (Garuda, 48) on you; Claw (Garuda) '
+            .. 'while the SMN has 60 % MP, Poison Nails (Carbuncle, 5) instead below level 10. /WHM: Cure below 50 %. With '
+            .. 'Blood Pact rules in its set the built-in Rage / Ward choice is not used. Its Summoner settings (default avatar '
+            .. 'None, normal attacks On, release between pulls) can be put on the mate with one click.' .. STOCK_NOTE,
+        -- (the owner) the Summoner settings that go with the set: per mate, put on only with the "Apply to" button
+        smnSettings = { avatar = 10, engage = true, between = 1 },
+        rules = {
+            { on = true, target = 'TARGET', cond = 'MB_AVAILABLE', kind = 'pact', name = 'BURST' },
+            { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '50', kind = 'pact', name = 'HEALING_RUBY' },
+            { on = true, target = 'SELF', cond = 'OUT_OF_COMBAT', cond2 = 'NOT_STATUS', arg2 = 'STONESKIN', kind = 'pact', name = 'EARTHEN_WARD' },
+            { on = true, target = 'MASTER', cond = 'NOT_STATUS', arg = 'HASTE', kind = 'pact', name = 'HASTEGA' },
+            { on = true, target = 'TRIGGER_SELF_ACTION_TARGET', cond = 'MPP_GTE', arg = '60', kind = 'pact', name = 'CLAW' },
+            { on = true, target = 'TRIGGER_SELF_ACTION_TARGET', cond = 'MPP_GTE', arg = '60', cond2 = 'LVL_LT', arg2 = '10', of2 = 'SELF',
+              kind = 'pact', name = 'POISON_NAILS' },
+            { on = true, target = 'PARTY', cond = 'HPP_LT', arg = '50', kind = 'family', name = 'CURE' },
+        } },
+}
+for _, t in pairs(M.STOCK_TEMPLATES) do t.stock = true end
+
 function M.templates_for(job)
     local out = {}
     for _, t in ipairs(M.TEMPLATES[job or ''] or {}) do
@@ -2111,11 +2370,22 @@ function M.templates_for(job)
     return out
 end
 
+-- (2026-12-06, r65; owner: "only Stock") what the Starter list shows: the job's Stock starter; a job without one (THF, BST),
+-- or a server without what the Stock starter needs (needsCap), gets its Basic starters as before
+function M.starters_for(job)
+    local stock = M.STOCK_TEMPLATES[job or '']
+    if stock and (stock.needsCap == nil or (M.cap ~= nil and M.cap(stock.needsCap))) then
+        return { stock }
+    end
+
+    return M.templates_for(job)
+end
+
 -- A new, unsaved Rule Set from a template (a copy: the template itself never changes). A target the server does not offer
 -- (an older server without PARTY_LOWEST_HPP) becomes PARTY; a rule with another target or condition it does not offer
 -- is left out. Returns the draft, or nil + why.
 function M.new_from_template(job, index, cat)
-    local t = M.templates_for(job)[index or 1]
+    local t = M.starters_for(job)[index or 1]
     if t == nil then
         return nil, 'no template for ' .. tostring(job)
     end
@@ -2145,6 +2415,19 @@ function M.new_from_template(job, index, cat)
         -- (0.3.3) role filters need server version 9: on an older server the rule is kept without them (as before)
         if (copy.rolesIn or copy.rolesOut) and not (S.server and (S.server.version or 0) >= M.ROLE_SERVER) then
             copy.rolesIn, copy.rolesOut = nil, nil
+        end
+
+        -- (r67) the role Healer in a filter needs the server's noteco1: without it the Healer part is left out (the rest stays)
+        if not M.role_ready('HEALER') then
+            for _, key in ipairs({ 'rolesIn', 'rolesOut' }) do
+                if copy[key] then
+                    local kept = {}
+                    for role in string.gmatch(copy[key], '[^%.]+') do
+                        if role ~= 'HEALER' then kept[#kept + 1] = role end
+                    end
+                    copy[key] = #kept > 0 and table.concat(kept, '.') or nil
+                end
+            end
         end
 
         return true
@@ -3558,7 +3841,9 @@ M.KIND_HELP     = {
         .. 'rules in its set, the Summoner section\'s pact rules and the automatic Rage / Ward choice are not used (its avatar '
         .. 'settings still are). "Out of combat" works for buffs between fights.',
     enweak = 'The Enspell (Enfire, Enblizzard ...) of the element the mate\'s enemy is weakest to, cast on the mate itself. '
-        .. 'Use the target Self, e.g. "Self: Enspell missing -> Best Enspell for its weakness".',
+        .. 'It is cast only in a fight and only when that Enspell is not on yet (another element\'s Enspell is replaced), so '
+        .. 'it needs no condition: "Self: Always -> Best Enspell for its weakness". (2026-12-06: needs the updated map '
+        .. 'server; before it, the rule cast every time it was allowed.)',
     item = 'The mate uses an item on itself: a medicine (Echo Drops, Remedy ...), a Potion / Ether / Elixir, or a juice '
         .. '(Refresh). Target Self, e.g. "Self: Silence -> Use item Echo Drops" or "Self: HP < 50% -> Use item Hi-Potion". '
         .. 'The item comes out of what the mate carries (what you gave it); nothing is free. A medicine is only used while '
@@ -3609,7 +3894,10 @@ M.SUBJECTS = {
     { key = 'ECOUNT',  label = 'Enemies (count)', ops = { { 'count', 'ENEMY_COUNT' } }, default = 'AT_LEAST.3.0.10', advanced = true },
     -- (2026-11-29) the enemy's ecosystem (Undead, Aquan ...; catm "jmfso") and "not in a fight" (the rule then also runs
     -- out of combat, when the squad gathers): offered only when the server's catalog describes them
-    { key = 'ECOSYS',  label = 'Enemy ecosystem', ops = { { 'is', 'ENEMY_ECOSYSTEM' } }, default = 'UNDEAD', advanced = true },
+    { key = 'ECOSYS',  label = 'Enemy ecosystem', ops = { { 'is', 'ENEMY_ECOSYSTEM' },
+                                                          -- (2026-12-06, r65) with the server's capability noteco1
+                                                          { 'is not', 'NOT_ENEMY_ECOSYSTEM', late = true } },
+      default = 'UNDEAD', advanced = true },
     { key = 'OOC',     label = 'Out of combat', ops = { { 'yes (nobody is fighting)', 'OUT_OF_COMBAT' } } },
     -- (F20, server version 12) an effect Erase can remove now (Erase's own check: the Erasable flag and a duration, so a
     -- permanent effect never makes the rule repeat). Offered only when the catalog describes it (catm "jmfs").
@@ -3787,6 +4075,7 @@ M.COND_LABELS = {
     MOD_LT             = { 'Below:', 'mod' },
     ENEMY_FAMILY       = { 'Enemy is', 'family' },   -- (F1/F2, server version 11)
     ENEMY_ECOSYSTEM    = { 'Enemy is', 'ecosys' },   -- (2026-11-29, catm "jmfso")
+    NOT_ENEMY_ECOSYSTEM = { 'Enemy is not', 'ecosys' }, -- (2026-12-06, r65, cap noteco1)
     OUT_OF_COMBAT      = { 'Out of combat' },
     PARTY_COUNT        = { 'Party members', 'pcount' },
     ENEMY_COUNT        = { 'Enemies', 'ecount' },
@@ -3947,7 +4236,7 @@ M.COND_SHORT_VALUE = { -- id -> prefix, suffix
 }
 
 -- (0.3.3) a role target with filters, as players read it: "Melee, not Tank", "Tank or Mage"; nil without filters
-M.ROLE_LABEL = { TANK = 'Tank', MELEE = 'Melee', CASTER = 'Mage', RANGED = 'Ranged' }
+M.ROLE_LABEL = { TANK = 'Tank', MELEE = 'Melee', CASTER = 'Mage', RANGED = 'Ranged', HEALER = 'Healer' } -- (r66: Healer was missing; its Roles column broke the rule panel)
 function M.roles_text(r)
     if r == nil or (r.rolesIn == nil and r.rolesOut == nil) or not M.ROLE_TARGET[r.target or ''] then
         return nil
@@ -3981,7 +4270,7 @@ function M.cond_short(id, arg, cat)
         local name, n = M.mod_parse(arg)
         local short = { UTSUSEMI = 'Shadows', BLINK = 'Images' }
         return (name and short[name] or '?') .. ' < ' .. tostring(n or '?')
-    elseif id == 'ENEMY_FAMILY' or id == 'PARTY_COUNT' or id == 'ENEMY_COUNT' or id == 'ENEMY_ECOSYSTEM' then
+    elseif id == 'ENEMY_FAMILY' or id == 'PARTY_COUNT' or id == 'ENEMY_COUNT' or id == 'ENEMY_ECOSYSTEM' or id == 'NOT_ENEMY_ECOSYSTEM' then
         return M.count_short(id, arg) -- (F1/F2; 2026-11-29 ecosystem)
     end
 
@@ -6530,7 +6819,7 @@ local function rule_editor(d, r, cat, readonly)
     -- (0.3.3) a role target: for each other role ONE choice - ignored, Include (also counts) or Exclude (never counts);
     -- the target's own role always counts. A role saved as both (hand-made data) shows as Exclude, the way the engine
     -- reads it, and is saved as Exclude (M.normalize_roles).
-    if M.ROLE_TARGET[r.target or ''] and S.server and (S.server.version or 0) >= M.ROLE_SERVER then
+    if M.ROLE_TARGET[r.target or ''] and M.role_ready(r.target) and S.server and (S.server.version or 0) >= M.ROLE_SERVER then
         if g.SetCursorPosX then
             g.SetCursorPosX(labelW)
         end
@@ -6541,8 +6830,14 @@ local function rule_editor(d, r, cat, readonly)
         local states = { 'none', 'in', 'out' }
         local stateLabel = { none = '-', ['in'] = 'Include', out = 'Exclude' }
         for _, role in ipairs(M.ROLE_ORDER) do
-            same_if_fits(s(118), labelW)
-            if role == r.target then
+            -- (2026-12-06) Healer only with the server's noteco1; a saved Healer filter is still shown
+            local shown = M.role_ready(role) or M.role_state(r, role) ~= 'none'
+            if shown then
+                same_if_fits(s(118), labelW)
+            end
+            if not shown then
+                -- (left out)
+            elseif role == r.target then
                 colored(M.theme.ok, M.ROLE_LABEL[role] .. ': target')
                 tooltip('The target itself: ' .. M.ROLE_LABEL[role] .. ' always counts and cannot be excluded.')
             else
@@ -7164,10 +7459,14 @@ local function sets_panel(mate, panelH)
             say(why, false)
         end
 
+        -- (2026-12-06, r65) Stock Summoner: its Summoner settings are offered for this mate (put on only with the button)
+        local t = M.starters_for(mate.job)[i]
+        S.smnPreset = (made ~= nil and t and t.smnSettings and mate.job == 'SMN' and M.cap('smn'))
+            and { slot = mate.slot, name = t.name, preset = t.smnSettings } or nil
         S.sel = 1
     end
 
-    local tpls = M.templates_for(mate.job)
+    local tpls = M.starters_for(mate.job)
     if #tpls == 1 then
         same_if_fits(s(150))
         if button('Starter: ' .. tpls[1].name .. '##gsq-tpl1') then
@@ -7202,6 +7501,21 @@ local function sets_panel(mate, panelH)
         tooltip(M.SMN_STARTERS[1].about .. '\n\nOptional: it opens in the Summoner section below as an unsaved starter to look '
             .. 'at and change. Saving puts its settings and pact rules on ' .. mate.name .. ' (replacing ' .. mate.name
             .. '\'s pact rules); Rule Sets and their assignments are not changed.')
+    end
+
+    if S.smnPreset and S.smnPreset.slot == mate.slot then
+        wrapped(M.theme.secondary, M.smn_preset_text(S.smnPreset))
+        if button('Apply to ' .. mate.name .. '##gsq-smn-preset') then
+            M.smn_apply_preset(mate.slot, S.smnPreset.preset)
+            S.smnPreset = nil
+        end
+
+        tooltip('Puts these Summoner settings on ' .. mate.name .. ' now (its other Summoner settings and pact rules stay). '
+            .. 'The Rule Set itself is saved and assigned as usual.')
+        same_if_fits(s(90))
+        if button('Not now##gsq-smn-preset-no') then
+            S.smnPreset = nil
+        end
     end
 
     same_if_fits(s(70))
@@ -8448,6 +8762,39 @@ function M.smn_save_settings(slot, e)
     return true
 end
 
+-- (2026-12-06, r65) the Summoner settings a Stock starter brings ({ avatar, engage, between }: only those are changed)
+function M.smn_preset_text(p)
+    local e = p.preset or {}
+    local parts = {}
+    if e.avatar ~= nil then parts[#parts + 1] = 'default avatar ' .. (M.SMN_AVATARS[e.avatar] or tostring(e.avatar)) end
+    if e.engage ~= nil then parts[#parts + 1] = 'normal attacks ' .. (e.engage and 'On' or 'Off') end
+    if e.between ~= nil then parts[#parts + 1] = 'between pulls ' .. (M.SMN_BETWEEN[e.between] or tostring(e.between)) end
+    return string.format('%s goes with these Summoner settings: %s.', p.name or 'This set', table.concat(parts, ', '))
+end
+
+-- the mate's own settings are read first (smg), then saved with the preset's values over them (sms); nothing else changes
+function M.smn_apply_preset(slot, preset)
+    if M.busy() then
+        return busy_say()
+    end
+
+    if preset.avatar == 10 and not M.cap('smn4') then
+        say('The default avatar "None" needs the updated server; nothing was changed.', false)
+        return false
+    end
+
+    smn_request({ 'smg', tostring(slot) }, slot, function(d)
+        local e = { avatar = d.avatar, engage = d.engage, rage = d.rage, ward = d.ward, between = d.between, idle = d.idle,
+                    ruleSwitch = d.ruleSwitch, switchAll = d.switchAll }
+        for k, v in pairs(preset) do e[k] = v end
+        smn_request({ 'sms', tostring(slot), tostring(e.avatar), e.engage and '1' or '0', tostring(e.rage), tostring(e.ward),
+            tostring(e.between), e.idle and '1' or '0', M.smn_switch_word(e) }, slot, function(d2)
+            say('Summoner settings applied (server confirmed).' .. (d2.out and ' In use now.' or ' They apply when the mate is called.'))
+        end, 'Summoner settings NOT applied')
+    end, 'Could not read the Summoner settings; nothing was changed')
+    return true
+end
+
 -- rule n = the position (count + 1 adds one)
 function M.smn_save_rule(slot, n, r)
     if M.busy() then
@@ -9017,7 +9364,7 @@ M.ROLE_NAMES   = { [0] = 'Auto', 'Tank', 'Melee', 'Mage', 'Ranged' }
 M.ROLE_LETTER  = { 'T', 'M', 'C', 'R' }
 M.LETTER_NAME  = { T = 'Tank', M = 'Melee', C = 'Mage', R = 'Ranged' }
 M.ROLE_VALUES  = { 0, 1, 2, 3, 4 }
-M.ROLES_HELP   = 'Gambits Party Roles: who the Tank, Melee, Mage (CASTER) and Ranged targets, and a Bard\'s role songs, '
+M.ROLES_HELP   = 'Gambits Party Roles: who the Tank, Melee, Mage (CASTER), Ranged and Healer targets, and a Bard\'s role songs, '
     .. 'reach. Not the Squad menu\'s Squad Role (Auto / Tank / Damage / Healer / Support), which only filters default '
     .. 'job rules, never a Rule Set, and does not make a mate a Tank target.'
 M.ROLES_AUTO_HELP = 'Auto = by main job. Some jobs count for more than one target: a PLD is Tank and Melee, a RUN is Tank, '
@@ -9408,7 +9755,7 @@ local function roles_section()
     local g = imgui()
     g.Separator()
     local open = S.rolesOpen == true
-    local label = 'Party roles (who Tank / Melee / Mage / Ranged mean)##gsq-roles-section'
+    local label = 'Party roles (who Tank / Melee / Mage / Ranged / Healer mean)##gsq-roles-section'
     if g.CollapsingHeader then
         if g.SetNextItemOpen then
             g.SetNextItemOpen(open)
