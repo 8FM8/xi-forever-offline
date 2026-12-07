@@ -74,6 +74,9 @@ export function settings(raw = {}) {
   }
   return {
     mode: ["Vanilla", "Resonance", "Off"].includes(raw.mode) ? raw.mode : "Vanilla",
+    // (0.10.0, J's Alternate Battle Theme Selection handoff) which VanaSync battle set plays: "main" (VanaSync Battle
+    // Themes, everyone's setting so far) or "alt" (VanaSync Battle Themes (Alt)). Kept across restarts.
+    battleSet: raw.battleSet === "alt" ? "alt" : "main",
     override: ARRANGEMENTS.includes(raw.override) ? raw.override : "auto",
     grace: number(raw.grace, 5, 0, 30), fade: number(raw.fade, 0.8, 0, 4),
     sync: raw.sync === true, slots, album, cursor,
@@ -314,7 +317,7 @@ export function select(prefs, state, now, emergency = false, ctx = {}) {
     // a fight (Game Sync, or a playlist / Radio set to switch to battle music)
     if (prefs.mode !== "Off") {
       const match = battle && prefs.sync ? "battle-shared-timeline" : null;
-      const id = battle && prefs.mode === "Resonance" ? profileTrack(prefs, kind, sound) : null;
+      const id = battle && prefs.mode === "Resonance" ? battleTheme(prefs, kind, sound) : null;
       if (id !== null) add(kind, id, "battle", "custom", match);
       add(native, prefs.slots[native], battle ? "battle" : "exploration", "native", match);
     }
@@ -411,6 +414,32 @@ export function battleLabel(track) {
   if (!track || !BATTLE_MODES.includes(track.mode)) return "";
   const role = track.variant ? "Alternative " + String(track.variant).padStart(2, "0") : "Default";
   return [track.mode, role, track.song || track.title].join(" — ") + (track.artist ? " — " + track.artist : "");
+}
+
+// (0.10.0, J's Alternate Battle Theme Selection handoff) the Alt set's theme for a group size: that mode's
+// Alternative 01 (Solo One Blade Drawn, Party Crossing Blades, Alliance All Banners Rise), or "" when this install
+// has none playable for it
+export function altBattleTrack(library, kind) {
+  const mode = BATTLE_MODES.find(m => m.toLowerCase() === kind);
+  if (!mode) return "";
+  const found = Object.entries(library?.tracks ?? {}).filter(([id, t]) => t.mode === mode && t.variant === 1
+    && !isRemoved(library, id)).sort(([a], [b]) => a < b ? -1 : 1);
+  return found.length ? found[0][0] : "";
+}
+// the group sizes the Alt set has no theme for: the player says so next to the menu (they play the main set's
+// theme for that size instead, never a guess)
+export function altBattleGaps(library) {
+  return ARRANGEMENTS.filter(kind => !altBattleTrack(library, kind));
+}
+// The battle theme that plays for a group size: with the Alt set chosen, that size's Alt theme (picking the set is the
+// player's own choice, so the sound profile does not skip it); otherwise, or when the Alt set has no theme for that
+// size, the slot's own theme exactly as before
+export function battleTheme(prefs, kind, ctx = {}) {
+  if (prefs.battleSet === "alt") {
+    const id = altBattleTrack(ctx.library, kind);
+    if (id) return id;
+  }
+  return profileTrack(prefs, kind, ctx);
 }
 
 export function isRemoved(library, id) {

@@ -56,6 +56,9 @@ button:disabled { cursor: default; opacity: .6; }
 button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 input[type="number"], select, input[type="file"] { padding: 4px 7px; }
 input[type="checkbox"], input[type="range"] { accent-color: var(--gold); }
+/* (0.10.0) a tick box is box-sized, not button-sized: the rows of options sit closer together */
+input[type="checkbox"] { min-height: 0; margin: 0; }
+label.check { min-height: 28px; }
 input[type="file"] { width: 100%; display: block; margin: 5px 0 10px; }
 details { border-top: 1px solid #354157; margin-top: 10px; }
 summary { padding: 10px 0 3px; color: var(--gold); font-size: .87rem; }
@@ -84,11 +87,20 @@ button.primary { background: #6e5a32; border-color: var(--gold); color: #fff8e6;
 #listen-badge { margin-left: auto; border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; }
 .notice:empty, #notice:has(#notice-text:empty) { display: none; }
 #notice-action { margin-left: 8px; min-height: 26px; }
+#notice { margin: 0 0 10px; }   /* (0.10.0) a notice keeps clear of "Listen to" under it */
 fieldset.listen { border: 0; padding: 0; margin: 0 0 8px; }
 fieldset.listen legend { font-size: .8rem; color: var(--soft); padding: 0; margin-bottom: 6px; }
 .segments { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .segments button { flex: 1 1 auto; border: 0; border-radius: 0; border-right: 1px solid var(--line); min-height: 36px; }
 .segments button:last-child { border-right: 0; }
+/* (0.10.0, J's Player Layout handoff) a narrow player: the six choices in two even rows of three, never five and a
+   lone Mount */
+#deck { container-type: inline-size; }
+@container (max-width: 440px) {
+  #listen .segments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #listen .segments button:nth-child(3n) { border-right: 0; }
+  #listen .segments button:nth-child(-n+3) { border-bottom: 1px solid var(--line); }
+}
 .segments button[aria-checked="true"] { background: #2a3a5c; color: var(--gold); box-shadow: inset 0 -2px 0 var(--gold); }
 .lead { margin: 4px 0 10px; font-size: .9rem; }
 .grow { flex: 1 1 160px; }
@@ -107,7 +119,9 @@ fieldset.listen legend { font-size: .8rem; color: var(--soft); padding: 0; margi
 .choices { display: grid; gap: 6px; margin-bottom: 10px; }
 .import { border-top: 1px dashed #354157; margin-top: 10px; padding-top: 8px; }
 #library h3 { font: .9rem Georgia, serif; color: var(--gold); margin: 12px 0 4px; }
-.zones { display: grid; gap: 8px; }
+.zones { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }   /* (0.10.0) long titles stay inside */
+.zones select, .zones button { width: 100%; box-sizing: border-box; }
+.zones details label { min-width: 0; }
 .zones details { border-top: 0; margin: 0; }
 .zones details label { margin: 4px 0 4px 12px; }
 form.credit { border: 1px solid #354157; border-radius: 8px; padding: 8px; margin: 8px 0; display: grid; gap: 6px; }
@@ -495,5 +509,6 @@ header { position: relative; }
 
 /* (0.8.0, J's Growing Album Library handoff) the NEW badge, the album's progress line and its Upcoming titles */
 .tag.new { color: var(--accent, #EAB64F); font-weight: 600; }
-.album-bar button { margin-left: .3em; }
+.album-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.album-bar .album-progress { flex-basis: 100%; }   /* (0.10.0) progress on its own line, Play and Shuffle together */
 ol.upcoming li { opacity: .6; }

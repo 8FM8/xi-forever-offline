@@ -2,7 +2,7 @@ import { SLOTS, KEYS, LISTEN, MOG_HOUSES, settings, CombatState, select, nextAlb
   newPlaylistId, radioPool, radioEligible, matchesSearch, Radio, credit, windowTitle, nowPlayingText, FISHING_HOLD, MOUNT_HOLD,
   playbackReason, isRemoved, activeQueue, hudSettings, SKINS, SKIN_NAMES, hudSkin, MODE_COLOURS, VSR_COLOURS,
   PROFILE_NAMES, profileTrack, Promos, promoPool, promoText, isCommercial, offerNewAlbums, albumView,
-  remapReplaced, battleLabel, BATTLE_MODES,
+  remapReplaced, battleLabel, BATTLE_MODES, battleTheme, altBattleGaps,
   releaseNoticeText } from "/core.js";
 import { Mixer } from "/audio.js";
 import { Leveller } from "/loudness.js";
@@ -327,7 +327,7 @@ function primeNext() {
     || (prefs.listen === "radio" && prefs.radioInterrupt);
   if (battleOn && prefs.mode === "Resonance") {
     const kind = plan().kind;
-    const id = profileTrack(prefs, kind, { defaults, library, zone: game.game.zone, visit: game.visit, seed: hybridSeed });
+    const id = battleTheme(prefs, kind, { defaults, library, zone: game.game.zone, visit: game.visit, seed: hybridSeed });
     if (id && catalog[id] && selected?.id !== id) ids.push(id);
   }
   if (prefs.listen === "playlist" && !prefs.paused) {
@@ -458,7 +458,8 @@ function renderStatus() {
   $("artist").textContent = (playing || paused)?.artist ? "by " + (playing || paused).artist : "";
   const desired = stack[0];
   let status;
-  if (lease.mine === false) status = "Another VanaSync window is playing the music. Press Play here to move it to this window.";
+  // (0.10.0) the box under it already says another window plays: this line only says what to do
+  if (lease.mine === false) status = "Press Play here to move the music to this window.";
   else if (!enabled) status = "Press Start music once to let VanaSync play.";
   else if (emergency) status = "Game music only. Press Start music to return to your choice.";
   else if (pending) status = "Changing tracks";
@@ -584,7 +585,7 @@ function replacesBattle() {
   if (lease.mine !== true || !live || !enabled || emergency || prefs.mode !== "Resonance") return false;
   if (!(prefs.listen === "game" || (prefs.listen === "playlist" && prefs.interrupt && !prefs.paused)
       || (prefs.listen === "radio" && prefs.radioInterrupt && !radioState.paused))) return false;
-  const id = profileTrack(prefs, plan().kind, { defaults, library, zone: game.game.zone, visit: game.visit, seed: hybridSeed });
+  const id = battleTheme(prefs, plan().kind, { defaults, library, zone: game.game.zone, visit: game.visit, seed: hybridSeed });
   return !!(id && catalog[id] && !failed.has(plan().kind + ":" + id));
 }
 
@@ -1086,14 +1087,17 @@ function renderLibrary() {
       const view = albumView(set, library);
       const bar = document.createElement("p");
       bar.className = "hint album-bar";
-      bar.append(view.progress + " ");
+      const progress = document.createElement("span");   // (0.10.0) its own line, the two buttons together under it
+      progress.className = "album-progress";
+      progress.textContent = view.progress;
+      bar.append(progress);
       for (const [label, shuffle] of [["Play available tracks", false], ["Shuffle available tracks", true]]) {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = label;
         button.disabled = !view.playable.length;
         button.onclick = () => playAlbum(set.id, view.playable, shuffle);
-        bar.append(button, " ");
+        bar.append(button);
       }
       parts.push(bar);
       if (view.main.length) list(view.main);
@@ -1362,6 +1366,9 @@ function place() {
 function renderSettings() {
   for (const id of ["mode", "override", "grace", "fade", "scale", "transparency"])
     $(id).value = prefs[id];
+  // (0.10.0) the Battle music menu: VanaSync Battle Themes, VanaSync Battle Themes (Alt), the game's own, none
+  $("mode").value = prefs.mode === "Resonance" && prefs.battleSet === "alt" ? "Resonance:alt" : prefs.mode;
+  renderBattleSetNote();
   for (const id of ["locked", "sync", "interrupt", "repeat"]) $(id).checked = prefs[id];
   $("now-playing").checked = prefs.nowPlaying;
   $("release-notice").checked = prefs.releaseNotice;
@@ -1991,7 +1998,25 @@ for (const action of Object.keys(KEYS)) {
   };
 }
 
-for (const id of ["mode", "override", "grace", "fade", "locked", "sync", "interrupt", "repeat",
+// (0.10.0, J's Alternate Battle Theme Selection handoff) "Resonance:alt" is VanaSync Battle Themes (Alt): battle music
+// stays "Resonance" and the set is kept on its own, so every other check of the battle music is unchanged
+$("mode").addEventListener("change", () => {
+  checkpoint();
+  const [mode, set] = $("mode").value.split(":");
+  prefs = settings({ ...prefs, mode, ...(mode === "Resonance" ? { battleSet: set === "alt" ? "alt" : "main" } : {}) });
+  apply(false);
+});
+// a size the Alt set has no theme for is named under the menu (that size plays its own theme instead)
+function renderBattleSetNote() {
+  const note = $("battle-set-note");
+  if (!note) return;
+  const gaps = prefs.mode === "Resonance" && prefs.battleSet === "alt" ? altBattleGaps(library) : [];
+  note.hidden = !gaps.length;
+  note.textContent = gaps.length ? "No Alt theme for " + gaps.map(k => k[0].toUpperCase() + k.slice(1)).join(", ")
+    + " on this install: that plays its own battle theme." : "";
+}
+
+for (const id of ["override", "grace", "fade", "locked", "sync", "interrupt", "repeat",
     "scale", "transparency"]) {
   const field = $(id);
   field.addEventListener(field.type === "range" ? "input" : "change", () => {
