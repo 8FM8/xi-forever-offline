@@ -9948,7 +9948,9 @@ function M.draw()
         jobsOf[m.slot] = string.format('%s %d%s', m.job, m.level, m.sub and (' / ' .. m.sub .. (m.subLevel and (' ' .. m.subLevel) or '')) or '')
         -- (unified gambits) you (slot 99) and bots (slot = the character id) are listed by name only, after the mates
         local slotText = m.slot < 99 and string.format('%d  ', m.slot) or ''
-        labels[m.slot] = string.format('%s%s  %s%s', slotText, m.name, jobsOf[m.slot], m.out and '' or '  (not summoned)')
+        -- (2026-12-07) a bot that is away (another zone) is "not here": bots are never summoned
+        local absent = m.slot > 99 and '  (not here)' or '  (not summoned)'
+        labels[m.slot] = string.format('%s%s  %s%s', slotText, m.name, jobsOf[m.slot], m.out and '' or absent)
         names[m.slot] = m.name
         slots[#slots + 1] = m.slot
     end
