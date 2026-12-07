@@ -3133,8 +3133,9 @@ function M.assign(slot, num, thenApply)
                 assign_round()
             else
                 S.progress = nil
-                say(string.format('Not assigned: the server still shows %s for slot %d.', m and (m.chosen > 0 and ('Rule Set ' .. m.chosen)
-                    or 'the job rules') or 'no mate', slot), false)
+                -- (unified gambits) a bot's slot is its character id: name it, not the number
+                say(string.format('Not assigned: the server still shows %s for %s.', m and (m.chosen > 0 and ('Rule Set ' .. m.chosen)
+                    or 'the job rules') or 'no mate', m and m.name or string.format('slot %d', slot)), false)
             end
         end, function(why)
             S.progress = nil
@@ -9943,7 +9944,9 @@ function M.draw()
     local labels, names, jobsOf, slots = {}, {}, {}, {}
     for _, m in ipairs(S.mates) do
         jobsOf[m.slot] = string.format('%s %d%s', m.job, m.level, m.sub and (' / ' .. m.sub .. (m.subLevel and (' ' .. m.subLevel) or '')) or '')
-        labels[m.slot] = string.format('%d  %s  %s%s', m.slot, m.name, jobsOf[m.slot], m.out and '' or '  (not summoned)')
+        -- (unified gambits) you (slot 99) and bots (slot = the character id) are listed by name only, after the mates
+        local slotText = m.slot < 99 and string.format('%d  ', m.slot) or ''
+        labels[m.slot] = string.format('%s%s  %s%s', slotText, m.name, jobsOf[m.slot], m.out and '' or '  (not summoned)')
         names[m.slot] = m.name
         slots[#slots + 1] = m.slot
     end
