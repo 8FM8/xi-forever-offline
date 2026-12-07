@@ -81,7 +81,36 @@ CIPHER_VOICES = {
     "tenzen": ("Ryan", "honorable, steady, measured Far Eastern samurai male voice", 0.96),
     "maat": ("Ryan", "raspy, booming, jovial elderly martial arts master male voice", 0.94),
     "nanaa mihgo": ("Vivian", "sly, purring, playful Mithra thief female voice", 1.05),
+    "cid": ("Ryan", "warm, hearty, gruff veteran engineer male voice with lively enthusiasm", 0.96),
+    "aldo": ("Evan", "smooth, shrewd, calm leader male voice with quiet confidence", 0.98),
+    "curilla": ("Sophia", "dignified, resolute, noble female knight commander voice", 0.98),
+    "excenmille": ("Evan", "earnest, proud, young Elvaan knight male voice", 1.01),
+    "volker": ("Ryan", "strong, dutiful, steady Bastokan captain male voice", 0.97),
+    "cornelia": ("Lily", "gentle, compassionate, clear young female voice", 1.00),
+    "wolfgang": ("Ryan", "stern, authoritative, clipped Jeuno guard captain male voice", 0.98),
+    "naja salaheem": ("Isabella", "bossy, sharp, dramatic, greedy Mithra mercenary boss female voice", 1.05),
+    "aphmau": ("Lily", "kind, regal, soft-spoken young empress female voice", 0.99),
+    "gilgamesh": ("Ryan", "boisterous, gravelly, fearless pirate lord male voice", 0.95),
+    "ajido-marujido": ("Evan", "intense, brilliant, impatient Tarutaru scholar male voice", 1.06),
+    "star sibyl": ("Sophia", "serene, ethereal, mystical oracle female voice", 0.94),
+    "brutus": ("Ryan", "kind, gentle, weathered older chocobo keeper male voice", 0.95),
+    "isacio": ("Ryan", "gruff, seasoned older Selbina veteran male voice", 0.96),
+    "vera": ("Isabella", "firm, knowledgeable, warm Mhaura mentor female voice", 0.99),
+    "guddal": ("Evan", "brisk, pragmatic Jeuno airship dock official male voice", 1.01),
 }
+
+# Pattern-based role/species voice inference for all ~15,000 Vana'diel game NPCs.
+NPC_ROLE_VOICES = [
+    (re.compile(r"\bmoogle\b", re.I), ("Lily", "cute, bright, chirpy cheerful Moogle voice with bouncy cadence", 1.09)),
+    (re.compile(r"\b(goblin|moblin|fablinix|bluffnix|twinkbrix)\b|nix$|brix$", re.I),
+     ("Evan", "raspy, cackling, mischievous Goblin voice with quirky hurried cadence", 1.07)),
+    (re.compile(r"\b(gate guard|guard|watch|sentinel|i\.m\.|t\.k\.|w\.w\.)\b", re.I),
+     ("Ryan", "crisp, disciplined, formal nation guard voice", 0.99)),
+    (re.compile(r"\b(guild|master|smith|alchemist|weaver|carpenter|chef)\b", re.I),
+     ("Ryan", "experienced, proud artisan guildmaster voice", 0.97)),
+    (re.compile(r"\b(merchant|vendor|shop|auction|banker|clerk|curio)\b", re.I),
+     ("Sophia", "welcoming, polite, lively Vana'diel shopkeeper voice", 1.02)),
+]
 
 ARCHETYPE_VOICE_HINTS = {
     "dunes_survivor": "dry, slightly gravelly, battle-hardened tone",
@@ -115,6 +144,11 @@ def build_voice_profile(
         if mood:
             inst = f"{inst}; currently feeling {mood}"
         return {"voice": v, "instruct": inst, "speed": spd}
+
+    if not race:
+        for pat, (rv, rinst, rspd) in NPC_ROLE_VOICES:
+            if pat.search(str(speaker or "")):
+                return {"voice": rv, "instruct": rinst, "speed": rspd}
 
     voice = pick_voice(speaker, race=race)
     race_key = str(race or "").strip().lower()
@@ -259,13 +293,31 @@ def load_tts_config(kit: str | None = None) -> dict:
     return cfg
 
 
+def cache_key(speaker: str, text: str, voice: str, instruct: str = "", speed: float = 1.0) -> str:
+    raw = f"{speaker.strip().lower()}|{voice}|{instruct}|{speed:.2f}|{text.strip()}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
+
+
 def synthesize_wav(text: str, voice: str, url: str = DEFAULT_TTS_URL,
                    model: str = "qwen3-tts", timeout: float = 15.0,
-                   instruct: str | None = None, speed: float = 1.0) -> bytes | None:
-    """Call POST <url>/v1/audio/speech (with optional Qwen3-TTS `instruct` and `speed`) and return WAV bytes."""
+                   instruct: str | None = None, speed: float = 1.0,
+                   cache_dir: str | None = None, speaker: str = "") -> bytes | None:
+    """Call POST <url>/v1/audio/speech (with optional Qwen3-TTS `instruct`, `speed`, and disk cache)."""
     clean = re.sub(r"\s+", " ", str(text or "")).strip()
     if not clean:
         return None
+    cache_path = None
+    if cache_dir:
+        os.makedirs(cache_dir, exist_ok=True)
+        cache_path = os.path.join(cache_dir, cache_key(speaker or voice, clean, voice, instruct or "", float(speed or 1.0)) + ".wav")
+        if os.path.isfile(cache_path):
+            try:
+                with open(cache_path, "rb") as fh:
+                    cached = fh.read()
+                if cached:
+                    return cached
+            except OSError:
+                pass
     endpoint = url.rstrip("/") + "/v1/audio/speech"
     payload = {
         "model": model,
@@ -285,6 +337,13 @@ def synthesize_wav(text: str, voice: str, url: str = DEFAULT_TTS_URL,
     try:
         with urllib.request.urlopen(req, timeout=float(timeout)) as resp:
             data = resp.read()
+        if data and cache_path:
+            try:
+                with open(cache_path + ".part", "wb") as fh:
+                    fh.write(data)
+                os.replace(cache_path + ".part", cache_path)
+            except OSError:
+                pass
         return data if data else None
     except Exception:
         return None
@@ -340,9 +399,10 @@ def _play_wav_mci_async(wav_bytes: bytes) -> bool:
 class VoiceRelay:
     """Tiny HTTP relay serving proximity-attenuated WAV clips to co-op visitors over Tailcat."""
 
-    def __init__(self, port: int = VOICE_RELAY_PORT, max_clips: int = 32):
+    def __init__(self, port: int = VOICE_RELAY_PORT, max_clips: int = 32, on_speak=None):
         self.port = int(port)
         self.max_clips = max_clips
+        self.on_speak = on_speak
         self._lock = threading.Lock()
         self._seq = 0
         self._clips: list[dict] = []
@@ -424,6 +484,29 @@ class VoiceRelay:
                 self.end_headers()
                 self.wfile.write(wav)
 
+            def do_POST(self):
+                parsed = urllib.parse.urlparse(self.path)
+                if parsed.path != "/voice/speak" or relay.on_speak is None:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", "0") or 0)
+                    raw = self.rfile.read(min(length, 16384)).decode("utf-8", "replace")
+                    data = json.loads(raw) if raw.strip() else {}
+                except Exception:
+                    self.send_response(400)
+                    self.end_headers()
+                    return
+                if not isinstance(data, dict) or not str(data.get("text") or "").strip():
+                    self.send_response(400)
+                    self.end_headers()
+                    return
+                relay.on_speak(data)
+                self.send_response(202)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
         self._httpd = http.server.ThreadingHTTPServer((host, self.port), Handler)
         self._httpd.daemon_threads = True
         self.port = self._httpd.server_address[1]
@@ -458,17 +541,38 @@ class VoiceEngine:
         if self._relay is not None:
             return self._relay
         try:
-            r = VoiceRelay(port=port)
+            r = VoiceRelay(port=port, on_speak=self.handle_game_npc_request)
             r.start("127.0.0.1")
             self._relay = r
         except OSError:
             self._relay = None
         return self._relay
 
+    def handle_game_npc_request(self, data: dict) -> bool:
+        """Accept a game NPC / quest-giver / cutscene speech request from the Ashita npcvoice addon."""
+        speaker = str(data.get("speaker") or "NPC").strip()
+        text = str(data.get("text") or "").strip()
+        player = str(data.get("player") or "").strip()
+        nearby = str(data.get("nearby") or "").strip()
+        aud = parse_nearby_gains(nearby, direct_player=player) if (nearby or player) else {"local": 1.0}
+        local_play = data.get("local_play", True) is not False
+        return self.speak(
+            speaker, text, audience=aud,
+            race=str(data.get("race") or ""),
+            face=data.get("face"),
+            size=data.get("size"),
+            job=str(data.get("job") or ""),
+            level=data.get("level"),
+            cipher=speaker,
+            local_play=local_play,
+            use_cache=True,
+        )
+
     def speak(self, speaker: str, text: str, audience: dict[str, float] | list[str] | set[str],
               race: str = "", gender: str = "", local_play: bool = True,
               face: int | None = None, size: int | None = None, job: str = "",
-              level: int | None = None, archetype: str = "", mood: str = "", cipher: str = "") -> bool:
+              level: int | None = None, archetype: str = "", mood: str = "", cipher: str = "",
+              use_cache: bool = False) -> bool:
         cfg = load_tts_config(self.kit)
         if not cfg.get("enabled"):
             return False
@@ -489,6 +593,7 @@ class VoiceEngine:
             "speed": profile["speed"],
             "cfg": cfg,
             "local_play": local_play,
+            "use_cache": use_cache,
         }
         try:
             self._q.put_nowait(item)
@@ -501,11 +606,15 @@ class VoiceEngine:
             item = self._q.get()
             try:
                 cfg = item["cfg"]
-                wav = self.synth_fn(
-                    item["text"], item["voice"], url=cfg["url"],
-                    model=cfg["model"], timeout=cfg["timeout"],
+                cdir = os.path.join(self.kit, "voice_cache") if (item.get("use_cache") and self.kit) else None
+                kwargs = dict(
+                    url=cfg["url"], model=cfg["model"], timeout=cfg["timeout"],
                     instruct=item.get("instruct"), speed=item.get("speed", 1.0),
                 )
+                if cdir is not None:
+                    kwargs["cache_dir"] = cdir
+                    kwargs["speaker"] = item["speaker"]
+                wav = self.synth_fn(item["text"], item["voice"], **kwargs)
                 if not wav:
                     continue
                 aud_map = item["audience"]
@@ -575,5 +684,24 @@ _ENGINES: dict[str, VoiceEngine] = {}
 def engine_for(kit: str) -> VoiceEngine:
     key = os.path.abspath(kit)
     if key not in _ENGINES:
-        _ENGINES[key] = VoiceEngine(kit=key)
+        eng = VoiceEngine(kit=key)
+        cfg = load_tts_config(key)
+        if cfg.get("enabled"):
+            eng.ensure_relay(int(cfg.get("relay_port") or VOICE_RELAY_PORT))
+        _ENGINES[key] = eng
     return _ENGINES[key]
+
+
+if __name__ == "__main__":
+    kit_dir = os.path.dirname(os.path.abspath(__file__))
+    cfg = load_tts_config(kit_dir)
+    eng = engine_for(kit_dir)
+    relay = eng.ensure_relay(int(cfg.get("relay_port") or VOICE_RELAY_PORT))
+    port = relay.port if relay else cfg.get("relay_port")
+    print(f"[npc_voice] listening on http://127.0.0.1:{port} -> Qwen3-TTS at {cfg['url']} (Ctrl+C to stop)", flush=True)
+    try:
+        while True:
+            time.sleep(60)
+    except KeyboardInterrupt:
+        if relay:
+            relay.stop()

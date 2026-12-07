@@ -293,6 +293,72 @@ class TestProximityVoiceRelay(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
 
+    def test_game_npc_role_voices_disk_cache_and_speak_endpoint(self):
+        import urllib.request
+        import npc_voice
+
+        self.assertIn("engineer", npc_voice.build_voice_profile("Cid")["instruct"])
+        self.assertIn("Moogle", npc_voice.build_voice_profile("Moogle")["instruct"])
+        self.assertIn("Goblin", npc_voice.build_voice_profile("Fablinix")["instruct"])
+        self.assertIn("guard", npc_voice.build_voice_profile("Gate Guard")["instruct"])
+
+        wav = self._sample_wav(6000)
+        synth_calls = []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sc_dir = os.path.join(tmp, "squad-chat")
+            os.makedirs(sc_dir)
+            with open(os.path.join(sc_dir, "config.json"), "w", encoding="utf-8") as fh:
+                json.dump({"tts": {"enabled": True, "url": "http://127.0.0.1:8880"}}, fh)
+
+            def fake_synth(text, voice, cache_dir=None, speaker="", **kwargs):
+                # Honor disk cache the same way real synthesize_wav does
+                if cache_dir:
+                    os.makedirs(cache_dir, exist_ok=True)
+                    p = os.path.join(cache_dir, npc_voice.cache_key(speaker or voice, text, voice, kwargs.get("instruct") or "", float(kwargs.get("speed") or 1.0)) + ".wav")
+                    if os.path.isfile(p):
+                        with open(p, "rb") as fh:
+                            return fh.read()
+                    synth_calls.append((speaker, text))
+                    with open(p, "wb") as fh:
+                        fh.write(wav)
+                    return wav
+                synth_calls.append((speaker, text))
+                return wav
+
+            played = []
+            eng = npc_voice.VoiceEngine(kit=tmp, play_fn=lambda b: played.append(b), synth_fn=fake_synth)
+            relay = eng.ensure_relay(port=0)
+            self.assertIsNotNone(relay)
+            try:
+                body = json.dumps({
+                    "speaker": "Cid",
+                    "text": "Good to see you back in Metalworks!",
+                    "player": "Friend",
+                    "local_play": False,
+                }).encode("utf-8")
+                for _ in range(2):
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{relay.port}/voice/speak",
+                        data=body, headers={"Content-Type": "application/json"}, method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=3) as resp:
+                        self.assertEqual(resp.status, 202)
+                # Poll until visitor receives both clips; second should hit disk cache (1 synth call total)
+                rx_clips = []
+                rx = npc_voice.VoiceReceiver("Friend", relay_url=f"http://127.0.0.1:{relay.port}",
+                                             play_fn=lambda b: rx_clips.append(b))
+                import time
+                deadline = time.time() + 3.0
+                while len(rx_clips) < 2 and time.time() < deadline:
+                    if not rx.poll_once():
+                        time.sleep(0.05)
+                self.assertEqual(len(rx_clips), 2)
+                self.assertEqual(len(synth_calls), 1)
+                self.assertEqual(len(played), 0)  # local_play=False kept host speakers silent
+            finally:
+                relay.stop()
+
 
 if __name__ == "__main__":
     unittest.main()
