@@ -128,6 +128,19 @@ class TestTrack3WorldChronicle(unittest.TestCase):
             self.assertIn("Bhaflau Thickets", prompt70)
             self.assertIn("Maat", prompt70)
 
+            # Asking a bot about a quest or leveling camp injects exact 75-era facts offline
+            q_subjob = kb.lookup_question("hey how do i unlock my subjob?")
+            self.assertIn("Selbina", q_subjob)
+            self.assertIn("Magicked Skull", q_subjob)
+            q_camp = kb.lookup_question("where should i level at 35?")
+            self.assertIn("Garlaige Citadel", q_camp)
+            prompt_qa, _ = wc.process_player_message(
+                "Aldric", "Hero", "how do I get a chocobo license?",
+                info={"lvl": 25, "nation": "Bastok"}, chronicle=ch,
+            )
+            self.assertIn("Chocobo's Wounds", prompt_qa)
+            self.assertIn("Gysahl Greens", prompt_qa)
+
 
 if __name__ == "__main__":
     unittest.main()

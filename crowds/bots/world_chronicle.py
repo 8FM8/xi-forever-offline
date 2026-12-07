@@ -330,7 +330,8 @@ class WorldChronicle:
                 self.set_goal(bot, ms["id"], target=ms["title"], status="open")
         return camp, ms
 
-    def prompt_block(self, bot: str, other: str, triggered: dict | None = None, info: dict | None = None) -> str:
+    def prompt_block(self, bot: str, other: str, triggered: dict | None = None,
+                     info: dict | None = None, question_text: str = "") -> str:
         """Build a concise chronicle block for the bot's LLM system prompt."""
         hist = self.history_for(bot, other, limit=4)
         parts = []
@@ -344,6 +345,10 @@ class WorldChronicle:
             open_ids = {g["goal"] for g in self.open_goals(bot)}
             if ms["id"] in open_ids:
                 parts.append(f"Current personal milestone goal: {ms['title']} ({ms['quest']}) - {ms['summary']}")
+        if kb is not None and question_text:
+            qa = kb.lookup_question(question_text, nation=str((info or {}).get("nation") or ""))
+            if qa:
+                parts.append(f"FFXI 75-era quest/camp facts you know for {other}'s question (answer naturally in your own voice): {qa}")
         rel = hist["relationship"]
         if rel:
             parts.append(f"Your history with {other}: {rel['role']} (affinity {rel['affinity']}, {rel['interactions']} exchanges).")
@@ -394,4 +399,4 @@ def process_player_message(bot: str, other: str, text: str, info: dict | None = 
         emit_lua_action(server_dir, bot, triggered["lua_action"], triggered["arg"], by_player=other)
     else:
         ch.update_relationship(bot, other, delta=1)
-    return ch.prompt_block(bot, other, triggered=triggered, info=info), triggered
+    return ch.prompt_block(bot, other, triggered=triggered, info=info, question_text=text), triggered

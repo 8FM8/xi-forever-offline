@@ -225,3 +225,84 @@ def active_milestone(level: int) -> dict | None:
         if ms["min_lvl"] <= lvl <= ms["max_lvl"]:
             return dict(ms)
     return None
+
+
+QUEST_QA = [
+    (
+        ("signet", "gate guard", "conquest point"),
+        "Signet: Talk to your home nation's Gate Guard right by any town exit (San d'Oria, Bastok, or Windurst) or in Jeuno. "
+        "It is free, lets monsters drop elemental crystals, gives a defense/evasion bonus vs. lower-level mobs, and earns Conquest Points.",
+    ),
+    (
+        ("subjob", "sub job", "support job", "elder memories", "old monument", "magicked skull", "damselfly worm", "crab apron"),
+        "Subjob Quest (Lv. 18+): Talk to Isacio in Selbina (Elder Memories) or Vera in Mhaura (The Old Monument). "
+        "Farm 3 drops in Valkurm Dunes: Damselfly Worm (Damselflies), Crab Apron (Snippers), and Magicked Skull (Ghouls/Bogys at night). "
+        "Turn them in one by one to unlock your Support Job (half your main job's level).",
+    ),
+    (
+        ("chocobo", "gysahl", "brutus", "chocobo's wounds", "chocobos wounds"),
+        "Chocobo License (Lv. 20+): Start 'Chocobo's Wounds' from Brutus in Upper Jeuno stables. "
+        "Bring Gysahl Greens (sold in Jeuno/nation shops) and feed the wounded chocobo once per Vana'diel day (about 4 feeds; shorter wait if Short Quest Waits is on) to earn your license.",
+    ),
+    (
+        ("kazham", "airship pass", "kazham key", "giddeus", "palborough", "ghelsba"),
+        "Kazham Airship Pass (Lv. 25+): Talk to Guddal at Port Jeuno airship docks. "
+        "Either pay 148,000 gil or collect 3 keys from beastmen chests: Giddeus Chest Key, Palborough Chest Key, and Ghelsba Chest Key.",
+    ),
+    (
+        ("jeuno airship", "rank 5", "airship"),
+        "Nation Airship Pass: Reach Nation Rank 5 through your home nation's missions (or buy one at Port Jeuno for 500,000 gil) to ride airships between San d'Oria, Bastok, Windurst, and Jeuno.",
+    ),
+    (
+        ("artifact", "af1", "af2", "af3", "af quest", "coffer key"),
+        "Artifact Armor (Lv. 40-60): AF1 (weapon) starts at Lv. 40 from your job's quest giver; AF2 and AF3 unlock at Lv. 50+, plus two pieces from Treasure Coffers in dungeons like Eldieme, Garlaige, Crawlers' Nest, Beadeaux, Oztroja, or Davoi.",
+    ),
+    (
+        ("genkai 1", "lb1", "limit break 1", "in defiant challenge", "exoray mold", "ancient papyrus", "bomb coal"),
+        "Limit Break 1 / Genkai 1 (Lv. 50 -> 55, 'In Defiant Challenge'): Talk to Maat in Ru'Lude Gardens. "
+        "Gather 3 rare drops: Exoray Mold (Crawlers' Nest), Ancient Papyrus (Eldieme Necropolis), and Bomb Coal (Garlaige Citadel).",
+    ),
+    (
+        ("genkai 2", "lb2", "limit break 2", "atop the highest mountains", "boreal"),
+        "Limit Break 2 / Genkai 2 (Lv. 55 -> 60, 'Atop the Highest Mountains'): Talk to Maat in Ru'Lude Gardens, then head to Xarcabard to defeat or sneak past the 3 Boreal NMs (Tiger, Coeurl, Hound) for their ??? key items.",
+    ),
+    (
+        ("genkai 3", "lb3", "limit break 3", "whence blows the wind", "crest"),
+        "Limit Break 3 / Genkai 3 (Lv. 60 -> 65, 'Whence Blows the Wind'): Talk to Maat, then retrieve the 3 beastmen crests from Castle Oztroja, Beadeaux, and Davoi.",
+    ),
+    (
+        ("genkai 4", "lb4", "limit break 4", "riding on the clouds"),
+        "Limit Break 4 / Genkai 4 (Lv. 65 -> 70, 'Riding on the Clouds'): Talk to Maat, then gather 4 Kindred Crests/items from the beastmen strongholds or trade Kindred's Seals as directed.",
+    ),
+    (
+        ("maat", "genkai 5", "lb5", "limit break 5", "shattering stars", "testimony"),
+        "Limit Break 5 / Maat (Lv. 66-70 -> 75, 'Shattering Stars'): Farm your job's Testimony drop from high-level beastmen of the same job, trade it to Maat in Ru'Lude Gardens, and beat Maat 1-on-1 in a solo fight (bring Hi-Potions, food, Blink/Stoneskin or Sleep potions depending on job).",
+    ),
+]
+
+
+def lookup_question(text: str, nation: str = "") -> str:
+    """Return concise, authentic 75-era FFXI quest or leveling facts if `text` asks about one, else ''."""
+    import re
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    low = raw.lower()
+    hits = []
+    for keywords, answer in QUEST_QA:
+        if any(k in low for k in keywords):
+            hits.append(answer)
+            if len(hits) >= 2:
+                break
+    # Also answer "where to level / camp at <level>" questions directly from LEVELING_CAMPS.
+    lvl_match = re.search(r"\b(?:level|lvl|lv\.?|camp|exp|grind)\D{0,18}(\d{1,2})\b", low)
+    if not lvl_match:
+        lvl_match = re.search(r"\b(\d{1,2})\b.{0,18}\b(?:camp|level|lvl|exp|hunt|grind)\b", low)
+    if lvl_match:
+        lvl = int(lvl_match.group(1))
+        if 1 <= lvl <= 75:
+            camp = recommended_camp(lvl, nation)
+            hits.append(
+                f"Level {lvl} camp: {camp['zone']} (Lv. {camp['min_lvl']}-{camp['max_lvl']}, mobs: {camp['mobs']}). {camp['tips']}"
+            )
+    return " ".join(hits)
