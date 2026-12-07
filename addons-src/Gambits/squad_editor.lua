@@ -8021,8 +8021,11 @@ function M.footer_height(d)
     row = type(row) == 'number' and row or s(24)
     local line = g.GetTextLineHeightWithSpacing and g.GetTextLineHeightWithSpacing() or s(18)
     line = type(line) == 'number' and line or s(18)
-    -- (0.3.5) the two status lines, then the buttons' row when there are buttons, and one more line for a note
-    return math.floor(2 * line + (#st.actions > 0 and row or 0) + (st.note and line or 0) + s(14))
+    -- (0.3.5) the status lines (two; three on your own row: unified gambits), then the buttons' row when there are buttons,
+    -- and one more line for a note
+    local m = M.mate()
+    local lines = (m and m.slot == 99) and 3 or 2
+    return math.floor(lines * line + (#st.actions > 0 and row or 0) + (st.note and line or 0) + s(14))
 end
 
 function M.ws_stored_text(d)
