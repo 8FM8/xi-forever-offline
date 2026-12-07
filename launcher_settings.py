@@ -312,6 +312,13 @@ S("map.FULL_MERITS", "rules", "Comforts", FLAG, "Full merits",
   tip="Every merit starts at its own maximum, with nothing to spend (switch it off again and you have the merits "
       "you bought). Off = you earn and raise them yourself, within the era's group limits (for example only one "
       "attribute to 5/5, and only a few combat skills to 8/8).")
+S("map.MERIT_CAPS_EXPANDED", "rules", "Comforts", FLAG, "Expanded merit caps",
+  tip="You still earn every merit point and buy every upgrade, but the limits are the later game's: HP and MP to 15, "
+      "every attribute to 15/15, every combat skill to 8/8, and each job's group 2 merits to 5/5 (ten a job). What "
+      "an upgrade does stays the era's, merits the era doesn't have stay off, and at level 75 only the first 10 "
+      "upgrades of HP and MP count. Iron, Steel and Silver characters always keep the era's limits. Off = the era's "
+      "limits. Upgrades you buy above the era's limits are kept if you switch it off again, and come back when you "
+      "switch it on. 'Full merits' on overrides this. Needs a server restart. (Penta, JDHenry86, krazy)")
 S("map.AH_ANYWHERE", "rules", "Comforts", FLAG, "Auction house from anywhere",
   tip="For the ahgo add-on (OPTIONS > Addons): its /ah command opens the auction house wherever you stand, and with "
       "this on you can bid and sell there from any area. Off = the era: the auction house only answers in areas "

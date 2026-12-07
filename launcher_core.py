@@ -877,6 +877,8 @@ RATE_FIELDS = [
     ("main.TRADEABLE_DROPS",            "main.lua", "TRADEABLE_DROPS",             "Drops made Rare/Ex later come tradeable (1 = on)", 0, 0, 1, "int"),
     ("main.GUILD_SHOPS_ALWAYS_STOCKED", "main.lua", "GUILD_SHOPS_ALWAYS_STOCKED",  "Guild shops never run out (1 = on)",  1,   0,   1,     "int"),
     ("map.FULL_MERITS",                 "map.lua",  "FULL_MERITS",                 "Every merit starts at its maximum (1 = on)", 0,   0,   1,     "int"),
+    # (2026-12-06, Penta / JDHenry86 / krazy; the user: expanded caps, earned, world-wide, hardcore always era) server: merit.cpp
+    ("map.MERIT_CAPS_EXPANDED",         "map.lua",  "MERIT_CAPS_EXPANDED",         "Later merit caps, still earned (1 = on)", 0, 0, 1,  "int"),
     ("map.MAX_MERIT_POINTS",            "map.lua",  "MAX_MERIT_POINTS",            "Merit points you can hold",          30,  10,  99,    "int"),
     # (2026-11-22, Velderen; the user: yes, off by default) the auction house answers in every area, for the ahgo add-on
     ("map.AH_ANYWHERE",                 "map.lua",  "AH_ANYWHERE",                 "Auction house from anywhere (1 = on)", 1,  0,   1,     "int"),
