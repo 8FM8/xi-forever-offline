@@ -19,6 +19,11 @@ import re
 import sqlite3
 import time
 
+try:
+    import ffxi_knowledge as kb
+except Exception:
+    kb = None
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DB = os.path.join(HERE, "chat_memory", "world_history.db")
 
@@ -70,6 +75,46 @@ INTERACTIONS = [
         "role": "friend",
         "memory": "{other} pointed me to the Auction House",
         "prompt_hint": "You are heading to the Auction House based on {other}'s tip.",
+    },
+    {
+        "id": "subjob_help",
+        "goal": "subjob_quest",
+        "pattern": re.compile(r"\b(subjob|sub\s*job|selbina|mhaura|magicked\s+skull|damselfly\s+worm|crab\s+apron|elder\s+memories)\b", re.I),
+        "lua_action": "go_quest",
+        "affinity": 25,
+        "role": "mentor",
+        "memory": "{other} helped me with my subjob quest ({arg})",
+        "prompt_hint": "{other} just gave you advice on unlocking your subjob; you are stoked to farm the items in Valkurm.",
+    },
+    {
+        "id": "chocobo_help",
+        "goal": "chocobo_license",
+        "pattern": re.compile(r"\b(chocobo|gysahl\s+greens?|upper\s+jeuno|brutus)\b", re.I),
+        "lua_action": "go_quest",
+        "affinity": 20,
+        "role": "mentor",
+        "memory": "{other} helped me with the Chocobo License ({arg})",
+        "prompt_hint": "You are excited to finish Chocobo's Wounds in Upper Jeuno thanks to {other}.",
+    },
+    {
+        "id": "genkai_help",
+        "goal": "genkai_1",
+        "pattern": re.compile(r"\b(maat|genkai|limit\s+break|lb\s*[1-5]|testimony|exoray\s+mold|ancient\s+papyrus|bomb\s+coal|boreal)\b", re.I),
+        "lua_action": "go_quest",
+        "affinity": 30,
+        "role": "mentor",
+        "memory": "{other} advised me on Limit Break / Maat ({arg})",
+        "prompt_hint": "{other} just shared Limit Break / Maat advice; you are hyped to break your level cap.",
+    },
+    {
+        "id": "af_help",
+        "goal": "af_quests",
+        "pattern": re.compile(r"\b(artifact\s+armor|\baf[1-3]?\b|coffer\s+key|eldieme|oztroja|beadeaux|davoi)\b", re.I),
+        "lua_action": "go_quest",
+        "affinity": 20,
+        "role": "friend",
+        "memory": "{other} talked Artifact Armor quests with me ({arg})",
+        "prompt_hint": "You are planning your next Artifact Armor piece after talking with {other}.",
     },
 ]
 
@@ -127,6 +172,12 @@ class WorldChronicle:
                     opened_ts INTEGER NOT NULL,
                     updated_ts INTEGER NOT NULL,
                     PRIMARY KEY (bot, goal)
+                );
+
+                CREATE TABLE IF NOT EXISTS bot_profiles (
+                    bot TEXT PRIMARY KEY,
+                    archetype_id TEXT NOT NULL,
+                    created_ts INTEGER NOT NULL
                 );
                 """
             )
@@ -241,10 +292,58 @@ class WorldChronicle:
             }
         return None
 
-    def prompt_block(self, bot: str, other: str, triggered: dict | None = None) -> str:
+    def get_or_create_archetype(self, bot: str) -> dict | None:
+        if kb is None:
+            return None
+        with self._connect() as conn:
+            row = conn.execute("SELECT archetype_id FROM bot_profiles WHERE bot = ?", (bot,)).fetchone()
+            if row is not None:
+                aid = row["archetype_id"]
+                for a in kb.PLAYER_ARCHETYPES:
+                    if a["id"] == aid:
+                        return a
+            chosen = kb.archetype_for_bot(bot)
+            conn.execute(
+                "INSERT OR REPLACE INTO bot_profiles (bot, archetype_id, created_ts) VALUES (?, ?, ?)",
+                (bot, chosen["id"], int(time.time())),
+            )
+            return chosen
+
+    def sync_progression_goals(self, bot: str, info: dict | None = None) -> tuple[dict | None, dict | None]:
+        """Ensure the bot has its authentic 75-era milestone goal and camp for its current level."""
+        if kb is None or not info:
+            return None, None
+        try:
+            level = int(info.get("lvl") or info.get("level") or 1)
+        except (TypeError, ValueError):
+            level = 1
+        nation = str(info.get("nation") or "")
+        camp = kb.recommended_camp(level, nation)
+        ms = kb.active_milestone(level)
+        if ms is not None:
+            with self._connect() as conn:
+                existing = conn.execute(
+                    "SELECT status FROM goals WHERE bot = ? AND goal = ?",
+                    (bot, ms["id"]),
+                ).fetchone()
+            if existing is None:
+                self.set_goal(bot, ms["id"], target=ms["title"], status="open")
+        return camp, ms
+
+    def prompt_block(self, bot: str, other: str, triggered: dict | None = None, info: dict | None = None) -> str:
         """Build a concise chronicle block for the bot's LLM system prompt."""
         hist = self.history_for(bot, other, limit=4)
         parts = []
+        arch = self.get_or_create_archetype(bot)
+        if arch:
+            parts.append(f"Your persistent player archetype: {arch['label']} ({arch['voice']}; {arch['habits']}).")
+        camp, ms = self.sync_progression_goals(bot, info)
+        if camp:
+            parts.append(f"Level-appropriate 75-era camp for you: {camp['zone']} ({camp['mobs']}). {camp['tips']}")
+        if ms:
+            open_ids = {g["goal"] for g in self.open_goals(bot)}
+            if ms["id"] in open_ids:
+                parts.append(f"Current personal milestone goal: {ms['title']} ({ms['quest']}) - {ms['summary']}")
         rel = hist["relationship"]
         if rel:
             parts.append(f"Your history with {other}: {rel['role']} (affinity {rel['affinity']}, {rel['interactions']} exchanges).")
@@ -295,4 +394,4 @@ def process_player_message(bot: str, other: str, text: str, info: dict | None = 
         emit_lua_action(server_dir, bot, triggered["lua_action"], triggered["arg"], by_player=other)
     else:
         ch.update_relationship(bot, other, delta=1)
-    return ch.prompt_block(bot, other, triggered=triggered), triggered
+    return ch.prompt_block(bot, other, triggered=triggered, info=info), triggered

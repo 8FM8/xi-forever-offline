@@ -101,6 +101,33 @@ class TestTrack3WorldChronicle(unittest.TestCase):
             self.assertEqual(len(hist["shared"]), 2)
             self.assertGreaterEqual(hist["relationship"]["affinity"], 40)
 
+    def test_ffxi_progression_archetype_and_milestones(self):
+        import ffxi_knowledge as kb
+        with tempfile.TemporaryDirectory() as tmp:
+            ch = wc.WorldChronicle(os.path.join(tmp, "world_history.db"))
+            a1 = ch.get_or_create_archetype("Aldric")
+            a2 = ch.get_or_create_archetype("Aldric")
+            self.assertEqual(a1["id"], a2["id"])
+
+            # Lv 18 bot gets Valkurm Dunes + Subjob Quest milestone
+            prompt18, _ = wc.process_player_message(
+                "Aldric", "Hero", "hey how's leveling going?",
+                info={"lvl": 18, "nation": "Bastok", "zone": "Valkurm Dunes"}, chronicle=ch,
+            )
+            self.assertIn("Valkurm Dunes", prompt18)
+            self.assertIn("Unlock Support Job", prompt18)
+            self.assertIn(a1["label"], prompt18)
+
+            # Lv 70 bot gets Bhaflau Thickets + Maat (Genkai 5) milestone & reacts to Maat advice
+            prompt70, trig = wc.process_player_message(
+                "Aldric", "Hero", "bring hi-potions and sleep potions for Maat!",
+                info={"lvl": 70, "nation": "Bastok", "zone": "Ru'Lude Gardens"}, chronicle=ch,
+            )
+            self.assertEqual(trig["id"], "genkai_help")
+            self.assertEqual(kb.active_milestone(70)["id"], "genkai_5")
+            self.assertIn("Bhaflau Thickets", prompt70)
+            self.assertIn("Maat", prompt70)
+
 
 if __name__ == "__main__":
     unittest.main()
