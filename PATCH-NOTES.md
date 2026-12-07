@@ -2,6 +2,36 @@
 
 Newest first. The launcher shows this file on SYSTEM > Patch notes; the same notes go to #patch-notes on Discord.
 
+## v0.4.16 · 6 December 2026
+
+### New
+• Smarter bot parties by DelicateCode: bots group up by level and role, choose safe camps, pull with links in mind, use party tactics and travel safely; a full band goes to its least crowded area. The Hub has been upgraded with the better AI too.
+• Squad and Gambits update by wildcabbagepatch (Gambits 0.4.18, Squads menu 1.61): starter rules for every job, the Healer role in role filters, "Enemy ecosystem is not", a Summoner preset, Best Enspell between fights, Others MP in the Camp row, gear that follows a Level Sync, Dual Wield under a sync, /NIN defaults, mages keep their distance in a fight, ranged weapon skills when out of melee reach, and Third Eye's recast no longer shrinks for everyone. Thanks Art-Machine, Syfin, blitz, tealeah_, Fishsticks and everyone in #suggestions.
+• Gambits engine groundwork by SprinklesAK (squad mates play the same).
+• Expanded merit caps (RULES > Comforts): earn merits up to the later limits (HP and MP 15, attributes 15/15, group 2 at 5/5, ten a job). What an upgrade does stays the era's, and Iron, Steel and Silver keep the era caps. Thanks Penta, krazy and JDHenry86.
+• Elemental crystal drop rate (RULES > Loot and gil), for crafting without the auction house. Thanks Mike and Syfin.
+• Regular monster respawn wait (RULES > Notorious monsters): ordinary monsters come back faster, in dungeons and outside, never under 30 seconds. Thanks P, Syfin and Jaymz.
+• VanaSync 0.10.0 by JØ: Resonance of Vana'diel tracks 07 and 08, a Battle Themes (Alt) choice and a tidier player.
+• XIFO app 1.8.3, Craftzilla: "Stop at skill cap" ends auto-craft once a recipe gives no more skill-ups, and "Sell results" sells what you make to an NPC or on the auction house (also from the shelf). Thanks Quaiton and notsensible.
+• Iron characters also get a second copy of quest spell scrolls.
+• The conquest simulator tallies on the game's own Monday (Japan time) week.
+
+### Fixes
+• No more death sound on Home Points, warps and zone lines: your own party row keeps your HP while you change areas. Thanks Scraggs, Syfin and krazy.
+• Full bags open every bag again (Mog Safe, Satchel, Sack, Case, Wardrobes), and Steel and Silver bag sizes grow again. Thanks Minx.
+• Conquest: your nation is the one your own characters belong to (it was Windurst for everyone). Thanks Mechachu and Hasuko.
+• Enveloped in Darkness (RDM AF2): with Short quest waits the buried boots are ready in 30 seconds, not at Japanese midnight. Thanks Josh.
+• Jeuno's Starlight music follows the Starlight switch. Thanks Torvo.
+• Start Over sets Crystal Boy's old rewards aside, so a new character with the same name gets its own. Thanks datadecay.
+• Recall Rings and other later-era items are out of caskets. Thanks krazy.
+• The app sees the Forever fishing gear. Thanks VirtualReality, silenthill27, tealeah_, Syfin and Hexblood.
+• Setup refuses game passwords with # ; spaces or quotes (the game's boot file cut them off). Thanks A Cat.
+• A reinstall on the same PC keeps its character names on the armory.
+• The launcher log says why the era files were not put in. Thanks Velderen.
+• Squad chat lines that get cut off end on a full sentence.
+
+Huge thanks to DelicateCode, wildcabbagepatch, SprinklesAK and JØ for this one, and to everyone who reported a bug or sent a suggestion!
+
 ## v0.4.15 · 5 December 2026
 
 ### New
