@@ -99,6 +99,7 @@ class CatalogTest(unittest.TestCase):
         # (2026-11-29) the alternative mount theme is an extra without a slot too
         # (0.6.0) and the VSR album's first track, read from the launcher's own file (seeded when the kit has it)
         # (0.9.0) Battle Themes 2 (Alternative 01 per mode) and Resonance of Vana'diel 01-06 + bonus: extras, no slot
+        # (0.10.0) Resonance 07 and 08 too
         self.assertEqual([e for e in extra if not e.lower().startswith("vsr")],
                          ["Alliance - Alternative 01 - All Banners Rise.mp3",
                           "Choose to Fight (Special Battle Theme XIFO Exclusive).mp3",
@@ -106,7 +107,8 @@ class CatalogTest(unittest.TestCase):
                           "Plume de Chocobo.mp3", "Resonance 01 - A World Unwritten.mp3",
                           "Resonance 02 - The Weight of a Crown.mp3", "Resonance 03 - Roots.mp3",
                           "Resonance 04 - Built, Not Born.mp3", "Resonance 05 - Against the Grain.mp3",
-                          "Resonance 06 - Wonder.mp3", "Resonance Bonus - XP FARMING (Limit Break).mp3",
+                          "Resonance 06 - Wonder.mp3", "Resonance 07 - No Wrong Notes.mp3",
+                          "Resonance 08 - Somewhere to Belong.mp3", "Resonance Bonus - XP FARMING (Limit Break).mp3",
                           "Solo - Alternative 01 - One Blade Drawn.mp3"])
         # (2026-11-27) J's activity and Mog House tunes have slots of their own
         self.assertEqual(listed[defaults["fishing"]], "Just One More Cast.mp3")

@@ -357,7 +357,11 @@ do
     local list = M.templates_for('COR')
     check(#list == 1 and list[1].name == 'Basic Corsair' and list[1].rules[1].name == 'DOUBLE_UP', 'cap cor1: one Basic Corsair, Double-Up first')
     S.draft = nil
+    -- (r65) the Starter menu offers Stock Corsair now (test_gambits_jobexp.lua); this checks the Basic Corsair template
+    local realStartersFor = M.starters_for
+    M.starters_for = M.templates_for
     local d, why = M.new_from_template('COR', 1, cat)
+    M.starters_for = realStartersFor
     check(d and #d.rules == #list[1].rules, 'it fills a draft with every rule: ' .. tostring(why))
     check(d and M.check_draft(d, cat) == nil, 'the editor accepts it: ' .. tostring(d and M.check_draft(d, cat)))
     for i, rule in ipairs(list[1].rules) do

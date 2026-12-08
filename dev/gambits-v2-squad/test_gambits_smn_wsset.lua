@@ -1218,5 +1218,45 @@ local draftWhy = Ed.check_draft({ name = 'X', job = 'SMN', rules = copied }, nil
 ES.server.version, ES.server.caps.subj = oldVersion, oldSubj
 check(draftWhy == nil, 'the copied rules pass the editor\'s own check (a server with subjects): ' .. tostring(draftWhy))
 
+-- ================================================================= (r65) the Stock Summoner's settings: "Apply to <mate>"
+section('r65: Stock Summoner settings preset (Apply to <mate>): read first, only its values changed, through the real server')
+do
+    local function pump(limit)
+        for _ = 1, limit or 60 do
+            clock = clock + 1.1
+            Ed.tick()
+            local line = table.remove(sent, 1)
+            if line then
+                local body = line:match('^/say !gsq (.+)$')
+                if body then
+                    for _, reply in ipairs(run(body)) do Ed.on_reply(fields(string.sub(reply, 1, 150))) end
+                end
+            end
+            if not Ed.busy() and #sent == 0 then return true end
+        end
+        return false
+    end
+    local stock = Ed.STOCK_TEMPLATES and Ed.STOCK_TEMPLATES.SMN
+    local p = stock and stock.smnSettings
+    check(p and p.avatar == 10 and p.engage == true and p.between == 1 and p.rage == nil and p.ward == nil,
+        'Stock Summoner brings avatar None, normal attacks on, between pulls Release it (nothing else)')
+    local txt = Ed.smn_preset_text({ name = 'Stock Summoner', preset = p })
+    check(txt:find('Stock Summoner', 1, true) and txt:find('None', 1, true) and txt:find('On', 1, true), 'the line says what it sets: ' .. txt)
+    -- the mate's own settings first: Ifrit, attacks off, Rage 1, Ward 1, keep out, idle support, rules switch buffs
+    check(fields(run('sms 70 1 2 0 1 1 0 1 1')[1])[3] == 'smn', 'the mate has its own settings')
+    ES.server.caps.smn4 = true
+    sent = {}
+    check(Ed.smn_apply_preset(1, p) == true and pump(), 'apply: the requests run to the end (smg, then sms)')
+    local d = Ed.parse_smn((items(run('smg 71 1'))))
+    check(d and d.avatar == 10 and d.engage and d.between == 1, 'applied: avatar None, attacks on, Release it between pulls')
+    check(d and d.rage == 1 and d.ward == 1 and d.idle and d.ruleSwitch, 'kept: the mate\'s own Rage, Ward, idle support and rule switch')
+    check(ES.message and ES.message:find('applied', 1, true), 'the player is told: ' .. tostring(ES.message))
+    -- a server without the avatar choice None: refused before anything is sent
+    ES.server.caps.smn4 = nil
+    sent = {}
+    check(Ed.smn_apply_preset(1, p) == false and #sent == 0, 'without smn4: nothing sent, the player is told why')
+    ES.server.caps.smn4 = true
+end
+
 io.write(string.format('\npassed %d, failed %d\n', passed, failed))
 os.exit(failed == 0 and 0 or 1)

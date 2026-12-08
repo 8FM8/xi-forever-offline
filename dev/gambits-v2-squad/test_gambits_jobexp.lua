@@ -887,12 +887,32 @@ do
     }
     local familyList = {}
     for _, f in ipairs(catEntries(run('catm 40 1 jm'), 'f')) do familyList[f] = true end
+    STOCK_ENGINES = { 'SquadCondSubjectEngine', 'SquadEcosystemEngine', 'SquadNotEcoEngine', 'SquadHealerEngine', 'SquadRoleCondEngine',
+                      'SquadRoleNotEngine', 'SquadLogicEngine', 'SquadRoleFilterEngine', 'SquadCorEngine', 'SquadPactEngine',
+                      'SquadItemEngine', 'SquadAlsoOocEngine', 'SquadStatusTierEngine', 'SquadJobExpansionEngine',
+                      'SquadDmgTakeEngine', 'SquadFeedbackEngine' }
     for slot, job in ipairs(JOB_ORDER) do
         local jobId = JOB_IDS[job]
-        local list = M.templates_for(job)
+        local list = M.starters_for(job)
         check(#list >= 1, job .. ': has a starter template (' .. tostring(list[1] and list[1].name) .. ')')
         local cat = catalogFor(slot, 'jm')
         for ti, t in ipairs(list) do
+            -- (DEV preview) the stock sets are made for today's server: subjects, Erasable, ecosystem, version 12 (subj)
+            local savedEnv
+            if t.stock then
+                -- (r65) the Stock sets are made for today's map server: every engine marker, and the caps words the
+                -- server would then send (hello + caps lines)
+                savedEnv = { S.server.version, S.server.caps, xi.ecosystem, {} }
+                for _, e in ipairs(STOCK_ENGINES) do savedEnv[4][e] = rawget(_G, e); _G[e] = function() return 1 end end
+                S.server.version = 12
+                local words = { subj = true }
+                for _, line in ipairs({ G.caps(), G.capsMore() }) do
+                    for w in tostring(line):gmatch('[^%s,%.]+') do words[w] = true end
+                end
+                S.server.caps = setmetatable(words, { __index = savedEnv[2] or {} })
+                xi.ecosystem = xi.ecosystem or { DRAGON = 9, UNDEAD = 18, ARCANA = 3 }
+            end
+            local cat = t.stock and catalogFor(slot, 'jmfsoh') or cat
             check(#t.name <= M.NAME_MAX and t.name:match('^[%w %-]+$') and type(t.about) == 'string' and #t.about > 40,
                   job .. ': "' .. t.name .. '" has a valid name and an explanation')
             sent = {}
@@ -910,8 +930,17 @@ do
                         check(xi.effect[pair[2]] ~= nil, string.format('%s rule %d: the effect %s exists', t.name, i, tostring(pair[2])))
                     end
                 end
-                local want = EXPECT[job][r.name or '']
-                if r.kind == 'ja' then
+                local want = EXPECT[job] and EXPECT[job][r.name or '']
+                if t.stock then
+                    -- (DEV preview) the built-in job rules: every name must exist on the server (levels are the built-in ones)
+                    if r.kind == 'ja' then
+                        check(R.jaInfo(r.name) ~= nil, string.format('%s: the ability %s exists', t.name, r.name))
+                    elseif r.kind == 'family' then
+                        check(familyList[r.name] and xi.magic.spellFamily[r.name] ~= nil, string.format('%s: the family %s is offered', t.name, r.name))
+                    elseif r.kind == 'spell' then
+                        check(xi.magic.spell[r.name] ~= nil, string.format('%s: the spell %s exists', t.name, r.name))
+                    end
+                elseif r.kind == 'ja' then
                     local info = R.jaInfo(r.name)
                     if want == 'sub' then
                         check(info and info.job ~= jobId, string.format('%s: %s comes from a sub job (said so in the text)', t.name, r.name))
@@ -937,7 +966,11 @@ do
             check(#usable >= 1, string.format('%s 75 with no sub job: %d of %d rules usable', t.name, #usable, #set.rules))
             local mob = ent({ id = 800 + slot * 10 + ti, job = jobId })
             J.analyse(mob, set.rules)
-            if job == 'THF' then
+            if t.stock then
+                check(mob:getLocalVar('SQUAD_SATA_MANAGED') == 0, t.name .. ': no SA/TA handling')
+                S.server.version, S.server.caps, xi.ecosystem = savedEnv[1], savedEnv[2], savedEnv[3]
+                for _, e in ipairs(STOCK_ENGINES) do _G[e] = savedEnv[4][e] end
+            elseif job == 'THF' then
                 check(mob:getLocalVar('SQUAD_SATA_MANAGED') == 1 and mob:getLocalVar('SQUAD_SATA_WSHOLD') == (ti == 2 and 1 or 0),
                       t.name .. ': SA/TA managed; the weapon skill hold ' .. (ti == 2 and 'on (TP rules)' or 'off'))
             elseif job == 'BRD' then
@@ -961,12 +994,140 @@ do
     -- an older server (no TRIGGER_SELF_ACTION_TARGET, no MOD_LT): the rules it cannot hold are left out, never changed
     local oldCat = catalogFor(9, 'j')
     oldCat.targets = { 'SELF', 'PARTY', 'TANK', 'CASTER', 'MELEE', 'RANGED', 'TOP_ENMITY', 'TARGET', 'MASTER' }
+    -- (r65) the starter is now Stock Ninja / Stock Dragoon (the Basic starters are gone)
+    local ninStock = M.starters_for('NIN')[1]
     local dn = M.new_from_template('NIN', 1, oldCat)
-    check(dn and #dn.rules == 3 and dn.rules[1].name == 'PROVOKE' and S.message:find('2 rule', 1, true) and S.messageWarn,
-          'NIN on an older server: the two Utsusemi rules are left out, and the player is told: ' .. tostring(S.message))
+    check(ninStock.stock and dn and #dn.rules >= 1 and #dn.rules < #ninStock.rules and S.message:find('left out', 1, true) and S.messageWarn,
+          'Stock Ninja on an older server: the rules it cannot hold are left out, and the player is told: ' .. tostring(S.message))
+    for _, r in ipairs(dn and dn.rules or {}) do
+        check(r.cond ~= 'MOD_LT' and r.target ~= 'TRIGGER_SELF_ACTION_TARGET', 'Stock Ninja on an older server: no rule the server lacks (' .. tostring(r.name) .. ')')
+    end
+    local drgStock = M.starters_for('DRG')[1]
     local dd = M.new_from_template('DRG', 1, oldCat)
-    check(dd == nil, 'DRG on an older server: every rule needs the new target - no draft, an explanation instead')
+    check(drgStock.stock and (dd == nil or #dd.rules < #drgStock.rules), 'Stock Dragoon on an older server: rules needing the new targets/conditions are left out')
     check(M.TEMPLATES.NIN[1].rules[1].cond == 'MOD_LT', 'the template itself is never changed')
+end
+
+-- ================================================================= 8b. (r65) Stock only; NOT_ENEMY_ECOSYSTEM; sub job rows
+section('r65: only Stock starters (Basic for THF/BST); "Enemy is not" an ecosystem; rows for a sub job')
+do
+    local saved = { S.server.version, S.server.caps, xi.ecosystem, {} }
+    for _, e in ipairs(STOCK_ENGINES) do saved[4][e] = rawget(_G, e); _G[e] = function() return 1 end end
+    S.server.version = 12
+    local words = { subj = true }
+    for _, line in ipairs({ G.caps(), G.capsMore() }) do
+        for w in tostring(line):gmatch('[^%s,%.]+') do words[w] = true end
+    end
+    words.pact2 = words.pact1 -- (this stand-in cannot require squad_summoner; the server sends pact2 with pact1, test_gambits_smn_wsset.lua)
+    S.server.caps = words
+    xi.ecosystem = xi.ecosystem or { DRAGON = 9, UNDEAD = 18, ARCANA = 3 }
+    check(words.noteco1 == true, 'the caps line carries noteco1 with the r65 map server')
+
+    for _, job in ipairs({ 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'PLD', 'DRK', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'BLU', 'COR', 'SMN' }) do
+        local list = M.starters_for(job)
+        check(#list == 1 and list[1].stock and list[1] == M.STOCK_TEMPLATES[job], job .. ': exactly one starter, Stock (' .. tostring(list[1] and list[1].name) .. ')')
+    end
+    for _, job in ipairs({ 'THF', 'BST' }) do
+        local list = M.starters_for(job)
+        check(#list >= 1 and not list[1].stock, job .. ': no Stock set yet, its Basic starter stays (' .. tostring(list[1] and list[1].name) .. ')')
+    end
+    check(#M.starters_for('PUP') == 0, 'PUP: no starter')
+    for _, rule in ipairs(M.STOCK_TEMPLATES.NIN.rules) do
+        check(rule.name ~= 'YONIN' and rule.name ~= 'INNIN', 'Stock Ninja: no Yonin / Innin (Wings of the Goddess, off on DEV): ' .. tostring(rule.name))
+    end
+
+    -- DRK: Drain on an enemy that is NOT undead
+    local drain
+    for _, r in ipairs(M.STOCK_TEMPLATES.DRK.rules) do if r.name == 'DRAIN' then drain = r end end
+    check(drain and M.cond_pairs(drain)[1] and (drain.cond == 'NOT_ENEMY_ECOSYSTEM' or drain.cond2 == 'NOT_ENEMY_ECOSYSTEM'),
+          'Stock Dark Knight: Drain when the enemy is not undead')
+    local back = drain and G.decodeRule(M.encode_rule(drain), 1)
+    check(back and problems(back) == '', 'the server accepts it with the r65 map server: ' .. (back and problems(back) or 'not decoded'))
+    local wire = drain and M.encode_rule(drain) or ''
+    check(wire:find('NOT_ENEMY_ECOSYSTEM', 1, true) and wire:find('UNDEAD', 1, true), 'on the wire: NOT_ENEMY_ECOSYSTEM with UNDEAD: ' .. wire)
+    check(M.cond_text('NOT_ENEMY_ECOSYSTEM', 'UNDEAD', nil):find('not', 1, true) ~= nil, 'readable: ' .. tostring(M.cond_text('NOT_ENEMY_ECOSYSTEM', 'UNDEAD', nil)))
+    _G.SquadNotEcoEngine = nil
+    check(back and problems(back):find('updated map server', 1, true), 'an older map server: refused with the reason (' .. (back and problems(back) or '') .. ')')
+    local catOld = catalogFor(7, 'jmfsoh')
+    check(catOld and catOld.conds.NOT_ENEMY_ECOSYSTEM == nil and catOld.conds.ENEMY_ECOSYSTEM ~= nil, '... and its catalog offers only "is" (not "is not")')
+    _G.SquadNotEcoEngine = function() return 1 end
+    local catNew = catalogFor(7, 'jmfsoh')
+    check(catNew and catNew.conds.NOT_ENEMY_ECOSYSTEM ~= nil, 'the r65 map server: the catalog offers "is not" too')
+
+    -- (r67, the owner) RDM Refresh: the mages, the tank AND the healers (a member set only as Healer, e.g. a /WHM RDM)
+    local refresh
+    for _, r in ipairs(M.STOCK_TEMPLATES.RDM.rules) do if r.name == 'REFRESH' then refresh = r end end
+    check(refresh and refresh.target == 'CASTER' and refresh.rolesIn == 'TANK.HEALER', 'Stock Red Mage: Refresh for Mage, Tank and Healer')
+    local rb = refresh and G.decodeRule(M.encode_rule(refresh), 1)
+    check(rb and problems(rb) == '' and R.roleMasks(rb, ai.t.CASTER) == ai.t.CASTER + 1 * 256 + 64,
+          'the server accepts it and packs Tank (bit 8) + Healer (bit 6): ' .. tostring(rb and R.roleMasks(rb, ai.t.CASTER)))
+    local function draftRefresh()
+        local d = M.new_from_template('RDM', 1, nil)
+        for _, r in ipairs(d and d.rules or {}) do if r.name == 'REFRESH' then return r end end
+    end
+    check((draftRefresh() or {}).rolesIn == 'TANK.HEALER', 'a new Stock Red Mage keeps Tank + Healer with noteco1')
+    words.noteco1 = nil
+    check((draftRefresh() or {}).rolesIn == 'TANK' and refresh.rolesIn == 'TANK.HEALER',
+          'without noteco1 the Healer part is left out of the draft (Tank stays); the template is unchanged')
+    words.noteco1 = true
+    -- (r67, the owner) BRD Mage's Ballad: the mages and the healers, never a melee member
+    local ballad
+    for _, r in ipairs(M.STOCK_TEMPLATES.BRD.rules) do if r.name == 'MAGES_BALLAD' then ballad = r end end
+    check(ballad and ballad.target == 'CASTER' and ballad.rolesIn == 'HEALER' and ballad.rolesOut == 'MELEE', 'Stock Bard: Ballad for Mage and Healer, not Melee')
+    local bb = ballad and G.decodeRule(M.encode_rule(ballad), 1)
+    check(bb and problems(bb) == '' and R.roleMasks(bb, ai.t.CASTER) == ai.t.CASTER + 2 * 4096 + 64,
+          'the server accepts it: Healer included (bit 6), Melee excluded (bit 13): ' .. tostring(bb and R.roleMasks(bb, ai.t.CASTER)))
+    -- who gets it, through the real song recipients (squad_jobs.lua): a member set only as Healer now does; a Healer who is also Melee does not
+    local Jb = dofile(LUA_DIR .. '/squad_jobs.lua')
+    local bard = { vars = {}, getID = function() return 991 end }
+    function bard:getLocalVar(k) return self.vars[k] or 0 end
+    function bard:setLocalVar(k, v) self.vars[k] = v end
+    Jb.analyse(bard, { bb })
+    local function member(job, stored)
+        local m = { vars = { SQUAD_ROLE = stored or 0 } }
+        function m:getLocalVar(k) return self.vars[k] or 0 end
+        function m:getMainJob() return job end
+        return m
+    end
+    local HEAL = Jb.roleValue and Jb.roleValue(16) or 5
+    local MELHEAL = Jb.roleValue and Jb.roleValue(2 + 16) or 18
+    check(Jb.songRecipient(bard, member(3), xi.magic.spell.MAGES_BALLAD) and Jb.songRecipient(bard, member(4), xi.magic.spell.MAGES_BALLAD),
+          'Ballad: a WHM and a BLM (by job) get it, as before')
+    check(Jb.songRecipient(bard, member(5, HEAL), xi.magic.spell.MAGES_BALLAD), 'Ballad: an RDM set only as Healer now gets it')
+    check(not Jb.songRecipient(bard, member(1), xi.magic.spell.MAGES_BALLAD) and not Jb.songRecipient(bard, member(5, MELHEAL), xi.magic.spell.MAGES_BALLAD),
+          'Ballad: a WAR, and a member set as Melee + Healer, do not')
+
+    -- rows for a sub job (SJ-A): an ability of the sub job is left out without it (the server's own check); a spell family
+    -- of the sub job (Cure, Utsusemi) has no tier the mate can cast without it, so the rule never fires
+    local IDS = { WAR = 1, WHM = 3, PLD = 7, NIN = 13, SMN = 15 }
+    local function usableWith(job, sub, subLevel)
+        local t = M.STOCK_TEMPLATES[job]
+        local set = { format = 'xifo-ruleset', version = 1, num = 1, id = 'stock.' .. job, name = t.name, job = job, rules = {} }
+        for i, r in ipairs(t.rules) do set.rules[i] = G.decodeRule(M.encode_rule(r), i) end
+        local names = {}
+        for _, u in ipairs(R.usableRules(set, { job = IDS[job], level = 75, subJob = sub, subLevel = subLevel, owner = srv })) do
+            names[(u.action and u.action[2]) or '?'] = true
+        end
+        return names
+    end
+    local pldAlone, pldWar = usableWith('PLD', 0, 0), usableWith('PLD', IDS.WAR, 37)
+    check(not pldAlone.PROVOKE and pldWar.PROVOKE and pldAlone.SENTINEL, 'Stock Paladin: Provoke only with /WAR; its own rules alone')
+    local spells = dofile(LUA_DIR .. '/squad_spell_jobs_data.lua')
+    local function spellJobs(name) for _, row in pairs(spells.spells) do if row[1] == name then return row[2] end end return {} end
+    local smnCure
+    for _, r in ipairs(M.STOCK_TEMPLATES.SMN.rules) do if r.name == 'CURE' then smnCure = r end end
+    check(smnCure and smnCure.kind == 'family' and spellJobs('CURE')[IDS.SMN] == nil and spellJobs('CURE')[IDS.WHM] ~= nil,
+          'Stock Summoner: Cure (SJ-A) is a WHM spell only, so it works with /WHM and never fires without it')
+    local last = M.STOCK_TEMPLATES.SMN.rules[#M.STOCK_TEMPLATES.SMN.rules]
+    check(last == smnCure and last.target == 'PARTY' and last.cond == 'HPP_LT' and last.arg == '50', 'Stock Summoner: the /WHM Cure row comes last (party below 50 %)')
+    local function lastIsNin(job)
+        local rules = M.STOCK_TEMPLATES[job].rules
+        for i, r in ipairs(rules) do if r.name and r.name:find('^UTSUSEMI') then return spellJobs(r.name)[IDS[job] or 0] == nil and i > 1 end end
+        return false
+    end
+    check(lastIsNin('WAR') and lastIsNin('PLD'), 'Stock Warrior / Paladin: Utsusemi rows come after their own rules and are /NIN spells')
+    S.server.version, S.server.caps, xi.ecosystem = saved[1], saved[2], saved[3]
+    for _, e in ipairs(STOCK_ENGINES) do _G[e] = saved[4][e] end
 end
 
 -- ================================================================= 9. the C++: specifications and source shapes

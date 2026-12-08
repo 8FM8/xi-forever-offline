@@ -27,6 +27,10 @@ OWNERS = ("Fisherman", "Angler", "Chef", "Carpenter", "Blacksmith", "Goldsmith",
           "Alchemist", "Culinarian", "Smithy", "Smith", "Tailor", "Bonecrafter")
 
 
+# (2026-12-06) XI: Forever Offline's own items whose database name is not their in-game name
+CUSTOM_NAMES = {23033: "Forever Pole", 23868: "Forever Track Pants"}
+
+
 def pretty(name):
     small = {"of", "the", "a", "an", "and", "in", "on", "to"}
     words = str(name or "").replace("_", " ").split()
@@ -54,6 +58,7 @@ def build(server):
     # (2026-12-04, Hurami: "the shirt has a plus one fishing") XI: Forever Offline's own items live in
     # modules/custom/sql (the Forever Beta Shirt: Fishing +1): they count whatever their id
     custom, mod_lines = set(), [line for line in open(os.path.join(server, "sql", "item_mods.sql"), encoding="utf-8", errors="replace")]
+    cleared, custom_mods = set(), []
     folder = os.path.join(server, "modules", "custom", "sql")
     for fn in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
         if not fn.endswith(".sql"):
@@ -66,18 +71,27 @@ def build(server):
             m = re.match(r"REPLACE INTO `item_equipment` \([^)]*\) VALUES \((\d+),'(?:[^'\\]|\\.)*',(\d+),(\d+),(\d+),\d+,\d+,\d+,(\d+)", line)
             if m:
                 equip[int(m.group(1))] = {"level": int(m.group(2)), "ilevel": int(m.group(3)), "jobs": int(m.group(4)), "slot": int(m.group(5))}
-            if line.startswith("REPLACE INTO `item_mods`"):
-                mod_lines.append(line.split("VALUES", 1)[1])
+            # (2026-12-06, silenthill27 / VirtualReality / tealeah_) the Pole, Patch, Track Pants and Gloves clear their mods
+            # (DELETE ... WHERE itemId = n) and add them back with INSERT INTO: both forms count, and a cleared id keeps
+            # only what its own file adds
+            m = re.match(r"DELETE FROM `item_mods` WHERE `itemId` = (\d+)", line)
+            if m:
+                cleared.add(int(m.group(1)))
+            if line.startswith(("REPLACE INTO `item_mods`", "INSERT INTO `item_mods`")):
+                custom_mods.append(line.split("VALUES", 1)[1])
     gear = {}
-    for line in mod_lines:
+    rows = [(line, False) for line in mod_lines] + [(line, True) for line in custom_mods]
+    for line, own in rows:
         for item, mod, value in re.findall(r"\((\d+),(\d+),(-?\d+)\)", line):
             item, mod, value = int(item), int(mod), int(value)
+            if item in cleared and not own:
+                continue
             if mod != FISH and mod not in CRAFT_MODS and mod not in RING_MODS:
                 continue
             e = equip.get(item)
             if not e or not (item in custom or in_era(item, e["level"], e["ilevel"])) or item not in names:
                 continue
-            g = gear.setdefault(item, {"name": pretty(names[item]), "slot": e["slot"], "level": e["level"], "jobs": e["jobs"],
+            g = gear.setdefault(item, {"name": CUSTOM_NAMES.get(item) or pretty(names[item]), "slot": e["slot"], "level": e["level"], "jobs": e["jobs"],
                                        "fish": 0, "craft": [0] * 8, "ring": -1})
             if mod == FISH:
                 g["fish"] += value

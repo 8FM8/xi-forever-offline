@@ -397,8 +397,28 @@ def _erase_world(cfg, kit, server_dir, log, run, backup, setup):
                             "(SYSTEM > the world's copies), or run the first-time setup's database step again.")
     finally:
         _remove(accounts)
+    _set_aside_crystalboy_claims(cfg, folder, log)
     log(f"The world was started over. Your logins are kept; the old world is saved as {os.path.basename(copy)}.")
     return copy
+
+
+def _set_aside_crystalboy_claims(cfg, folder, log):
+    """(2026-12-06, datadecay: after Start Over "any non delivery box gifted item (anniversary ring for example) is no
+    longer given out") Crystal Boy keeps what each character already claimed in a folder named after the character
+    (config/addons/crystalboy/claims/<Name>), outside the database. A new character with an old name read the old
+    world's claims, so its Recollection rewards never came. Started over, the claims go to the world copies folder
+    (never deleted); the Crystal Boy saves themselves stay."""
+    claims = os.path.join(cfg.get("ashita_dir") or r"C:\Ashita-v4beta-main", "config", "addons", "crystalboy", "claims")
+    if not os.path.isdir(claims):
+        return None
+    target = os.path.join(folder, f"crystalboy-claims-before-erase-{time.strftime('%Y%m%d-%H%M%S')}")
+    try:
+        shutil.move(claims, target)
+    except OSError as e:
+        log(f"Crystal Boy's claims could not be set aside ({e}); new characters with old names may not get its rewards.")
+        return None
+    log("Crystal Boy's claims of the old world were set aside, so new characters can earn its rewards again.")
+    return target
 
 
 # ----- the files of an update: copied aside before, put back when it has to be taken back -----

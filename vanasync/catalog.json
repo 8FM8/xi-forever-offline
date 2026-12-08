@@ -240,6 +240,18 @@
      "artist": "J-NULL × NOX"
     },
     {
+     "no": 7,
+     "id": "896acc942bdd10bcc1691a20fa00be33",
+     "title": "No Wrong Notes",
+     "artist": "J-NULL × NOX"
+    },
+    {
+     "no": 8,
+     "id": "e0d96a3544715624f957c245a4affa47",
+     "title": "Somewhere to Belong",
+     "artist": "J-NULL × NOX"
+    },
+    {
      "no": 12,
      "id": "95633ad87e248fb2128eb0aea21cd6bb",
      "title": "XP FARMING (Limit Break)",
@@ -249,14 +261,6 @@
    ],
    "size": 11,
    "planned": [
-    {
-     "no": 7,
-     "title": "No Wrong Notes"
-    },
-    {
-     "no": 8,
-     "title": "Somewhere to Belong"
-    },
     {
      "no": 9,
      "title": "The Space Between"
@@ -270,7 +274,7 @@
      "title": "Resonance"
     }
    ],
-   "about": "(0.9.0, J's Resonance Album Release handoff) Resonance of Vana'diel: 11 main tracks (size) plus one bonus track, 12 · Bonus · XP FARMING (Limit Break), sorted after 11. 01-06 and the bonus are released; 07-11 stay Upcoming (planned) until their audio arrives. The handoff's proposed ids (resonance-of-vanadiel-NN) are kept as aliases below; the stable id is the audio's sha256 like every bundled track.",
+   "about": "(0.9.0, J's Resonance Album Release handoff) Resonance of Vana'diel: 11 main tracks (size) plus one bonus track, 12 · Bonus · XP FARMING (Limit Break), sorted after 11. 01-06 and the bonus are released; 07-11 stay Upcoming (planned) until their audio arrives. The handoff's proposed ids (resonance-of-vanadiel-NN) are kept as aliases below; the stable id is the audio's sha256 like every bundled track. (0.10.0, J's Songs 7 and 8 handoff) 07 No Wrong Notes and 08 Somewhere to Belong released; 08 is the Track 08 Quality Update recording. 01-06 and the bonus in the update zip are byte-identical to the shipped ones and were kept.",
    "bonus": 1,
    "aliases": {
     "resonance-of-vanadiel-01": "08956e3bb33d4af5fd4d0236f78c1e17",
@@ -279,7 +283,9 @@
     "resonance-of-vanadiel-04": "2b269486c1328a47e83306854a7ff6b8",
     "resonance-of-vanadiel-05": "d6f1012736fa06a0bb8f204895cb08c5",
     "resonance-of-vanadiel-06": "0b39106d316bd6123a50c7a1ab24f145",
-    "resonance-of-vanadiel-12": "95633ad87e248fb2128eb0aea21cd6bb"
+    "resonance-of-vanadiel-12": "95633ad87e248fb2128eb0aea21cd6bb",
+    "resonance-of-vanadiel-07": "896acc942bdd10bcc1691a20fa00be33",
+    "resonance-of-vanadiel-08": "e0d96a3544715624f957c245a4affa47"
    }
   },
   {

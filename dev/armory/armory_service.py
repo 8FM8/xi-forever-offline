@@ -167,7 +167,11 @@ def clean_craft_report(raw):
             skills[k] = num(v, -1100, 1100)
     part = {"n": num(raw.get("n"), 0, 100000), "gil": num(raw.get("gil"), 0, 10 ** 9), "made": items("made"), "used": items("used"),
             "skills": skills}
-    return part if (part["n"] or part["gil"] or part["made"] or part["used"] or part["skills"]) else None
+    # (2026-12-06, notsensible) results sold in the app: the gil they brought, and what they were (for the log)
+    earned, sold = num(raw.get("earned"), 0, 10 ** 9), items("sold")
+    if earned or sold:
+        part["earned"], part["sold"] = earned, sold
+    return part if (part["n"] or part["gil"] or part["made"] or part["used"] or part["skills"] or part.get("earned")) else None
 
 
 def clean_card(raw):

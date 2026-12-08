@@ -6945,8 +6945,8 @@ class SetupWizard(tk.Tk):
             return None
         if self.page == 2 and not self.setup.valid_login(self.login.get()):
             return "The login must be 3-16 letters and numbers."
-        if self.page == 2 and len(self.password.get()) < 6:
-            return "Use a password of at least 6 characters."
+        if self.page == 2 and self.setup.password_problem(self.password.get()):
+            return self.setup.password_problem(self.password.get())
         return None
 
     # ----- the install -----

@@ -132,6 +132,10 @@ S("main.NM_LOTTERY_CHANCE", "rules", "Notorious monsters", RATE, "Lottery spawn 
       "as likely (a 15% chance becomes 30%). One step below 0 is 'always': the NM always comes next.")
 S("main.NM_LOTTERY_COOLDOWN", "rules", "Notorious monsters", RATE, "Wait after a kill",
   tip="The time after a kill before the NM can be rolled again. 1 = retail, 2x = twice as long, 0 = none.")
+S("main.MOB_RESPAWN_RATE", "rules", "Notorious monsters", RATE, "Regular monster respawn wait",
+  tip="How long ordinary monsters take to come back, outside and in dungeons. 1x = the era (about 5 minutes outside "
+      "and often 15 to 20 in dungeons), 0.5x = half, never under 30 seconds. The number of monsters in an area stays "
+      "the same, and notorious monsters use the setting below. Needs a server restart. (P, Syfin)")
 S("main.NM_TIMED_RESPAWN", "rules", "Notorious monsters", RATE, "Timed NM wait",
   tip="How long a notorious monster with its own timer takes to come back (the Orcish Barricader and Wallbreacher, "
       "and the big ones like Fafnir and King Behemoth). 1x = retail, 0.1x = a tenth (70 minutes becomes about 7), "
@@ -181,6 +185,10 @@ S("main.BLUE_POWER", "rules", "Damage", RATE, "You deal: blue magic",
 S("main.ENABLE_COP", "rules", "Expansions", FLAG, "Chains of Promathia")
 S("main.ENABLE_TOAU", "rules", "Expansions", FLAG, "Treasures of Aht Urhgan")
 S("map.DROP_RATE_MULTIPLIER", "rules", "Loot and gil", RATE, "Monster item drops")
+S("map.CRYSTAL_DROP_RATE", "rules", "Loot and gil", RATE, "Elemental crystals",
+  tip="How often monsters drop elemental crystals (you still need Signet, or Sanction and Sigil where those apply). "
+      "1x = the era (about half the time solo under Signet). Above 2x a kill can give two crystals. Handy for "
+      "crafting without the auction house, such as on a hardcore character. (Mike, Syfin)")
 S("map.MOB_GIL_MULTIPLIER", "rules", "Loot and gil", RATE, "Gil from monsters")
 S("main.GIL_RATE", "rules", "Loot and gil", RATE, "Gil from quests")
 S("map.ALL_MOBS_GIL_BONUS", "rules", "Loot and gil", NUMBER, "Gil from every monster", step=1,
@@ -312,6 +320,13 @@ S("map.FULL_MERITS", "rules", "Comforts", FLAG, "Full merits",
   tip="Every merit starts at its own maximum, with nothing to spend (switch it off again and you have the merits "
       "you bought). Off = you earn and raise them yourself, within the era's group limits (for example only one "
       "attribute to 5/5, and only a few combat skills to 8/8).")
+S("map.MERIT_CAPS_EXPANDED", "rules", "Comforts", FLAG, "Expanded merit caps",
+  tip="You still earn every merit point and buy every upgrade, but the limits are the later game's: HP and MP to 15, "
+      "every attribute to 15/15, every combat skill to 8/8, and each job's group 2 merits to 5/5 (ten a job). What "
+      "an upgrade does stays the era's, merits the era doesn't have stay off, and at level 75 only the first 10 "
+      "upgrades of HP and MP count. Iron, Steel and Silver characters always keep the era's limits. Off = the era's "
+      "limits. Upgrades you buy above the era's limits are kept if you switch it off again, and come back when you "
+      "switch it on. 'Full merits' on overrides this. Needs a server restart. (Penta, JDHenry86, krazy)")
 S("map.AH_ANYWHERE", "rules", "Comforts", FLAG, "Auction house from anywhere",
   tip="For the ahgo add-on (OPTIONS > Addons): its /ah command opens the auction house wherever you stand, and with "
       "this on you can bid and sell there from any area. Off = the era: the auction house only answers in areas "

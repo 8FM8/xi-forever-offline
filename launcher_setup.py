@@ -93,6 +93,23 @@ def valid_login(name):
     return bool(re.fullmatch(r"[A-Za-z0-9]{3,16}", name or ""))
 
 
+# (2026-12-06, A Cat: Linux Mint, xiloader "Too few arguments") the password goes into Ashita's boot file as
+# "--pass <password>", and Ashita reads # and ; as the start of a comment, so everything after them (the rest of the
+# password and any later arguments) was cut off. Spaces and quotes split or end the argument the same way.
+PASSWORD_BAD_CHARS = "#;\"' \t"
+
+
+def password_problem(password):
+    """Why this password can't be used for the game login, or None."""
+    if len(password or "") < 6:
+        return "Use a password of at least 6 characters."
+    bad = sorted({c for c in password if c in PASSWORD_BAD_CHARS or not c.isprintable()})
+    if bad:
+        shown = " ".join("space" if c == " " else repr(c) if not c.isprintable() else c for c in bad)
+        return f"The password can't contain {shown} (the game's start-up file would cut it off there). Pick another."
+    return None
+
+
 # ----- portable MariaDB -----
 def mariadb_package_wanted(name, linux=None):
     """Windows: the -winx64.zip. Linux: the x86_64 binary tarball (MariaDB's own build for any distro)."""
@@ -685,6 +702,8 @@ def write_network_settings(server_dir, port, db_password):
 
 def write_boot(ashita_dir, login, password):
     """config/boot/xiforever.ini from Ashita's private-server example: xiloader, this PC, the new account."""
+    if any(c in PASSWORD_BAD_CHARS or not c.isprintable() for c in password or ""):
+        raise ValueError(password_problem(password))
     boot_dir = os.path.join(ashita_dir, "config", "boot")
     target = os.path.join(boot_dir, BOOT_NAME)
     if os.path.exists(target):
@@ -1466,8 +1485,16 @@ def check_era_dats(kit, ffxi_dir, log=print):
         # (2026-12-01, Velderen: modern monster names in Crawlers' Nest) the era files were never put into the game
         # (setup could not, or an older setup let them be skipped): put them in now. Not when they were taken out on
         # purpose: restore-original-dats.ps1 leaves a dat-backup-restored-<time> folder.
-        restored = any(name.startswith("dat-backup-restored-") for name in os.listdir(kit))
-        if restored or not _era_files(era_dir):
+        restored = sorted(name for name in os.listdir(kit) if name.startswith("dat-backup-restored-"))
+        # (2026-12-06, Velderen: every PLAY said only "the era game files are not installed", nothing about why) both
+        # ways of leaving the game on its own files are said once per PLAY, so a launcher.log shows which it is
+        if restored:
+            log(f"Era-DATs: not in the game: they were taken out on purpose ({restored[-1]}). Delete that folder to have "
+                "them put back at the next PLAY.")
+            return []
+        if not _era_files(era_dir):
+            log("Era-DATs: not in the game, and the kit's Era-DATs folder has none to put in (Downloads: Era-DATs > "
+                "Reinstall / update). Monster and place names stay the modern ones until then.")
             return []
         log("Era-DATs: not in the game yet (monster and place names would be the modern ones) - putting them in.")
         messages = list(install_era_dats(kit, ffxi_dir, era_dir=era_dir, log=log))

@@ -1,6 +1,6 @@
 -- Stand-in checks for the market errand of a full bag in the middle of a hunt (bots_hunt.lua through bots.lua, 2026-12-03):
--- alone it comes back to its camp with the time it had left; a party member leaves, comes back and is invited again
--- (the party's own timer); a leader hands the lead first; once per hunt; never with nothing to sell or in a fight.
+-- alone it comes back to its camp with the time it had left; once per hunt; never with nothing to sell or in a fight.
+-- (2026-12-05) never from a party: members and leader stay with a full bag.
 -- The bag is looked at every 5 minutes (a look that falls in a fight waits for the fight's end), so waits are 8 minutes.
 -- The world and the fake C++ API are test_hunt.lua's; the market is a stand-in for bots_craft.lua.
 -- Run: luajit test_errand.lua <folder with bots.lua, bots_life.lua, bots_hunt.lua> [seed]
@@ -45,7 +45,8 @@ local market = { visits = {} }
 package.preload['modules/custom/lua/bots_craft'] = function()
     local C = setmetatable({}, { __index = function() return function() return nil end end })
     function C.ready() return true end
-    function C.choose() return 'town' end
+    -- (the party bots of check 3 set out to hunt, and look for a party then; everyone else stays in town)
+    function C.choose(b) return (b and type(b.name) == 'string' and b.name:find('^Party')) and 'hunt' or 'town' end
     function C.hasSellables(b) return (b.junk or 0) > 0 end
     function C.start(b, st, kind)
         if kind ~= 'market' then return false end
@@ -269,8 +270,17 @@ advance(8 * 60 * 1000)
 check('a full bag with nothing to sell: it keeps hunting', visitsOf(stay.id) == 0 and (stay.zone == 100 or stay.zone == 101), stay.zone)
 
 -- 3. a party of level 12 bots
+-- (2026-12-05) as in test_hunt.lua: monsters of their level where Lv12 parties camp (a party forms only once it has
+-- a camp), and these four always look for a party (at 12 a bot does only now and then: bots_hunt.lua PARTY_WANT)
+for _, zid in ipairs({ 102, 103, 104, 118 }) do for i = 1, 10 do mob(zid, i * 6, 10, 12 + (i % 4)) end end
 local p = {}
-for i, job in ipairs({ 1, 3, 6, 2 }) do p[i] = newBot('Party' .. string.char(96 + i), job, 12, 230, 0, i * 2, 0) end
+for i, job in ipairs({ 1, 3, 6, 2 }) do p[i] = newBot('Party' .. string.char(96 + i), job, 12, 230, 0, i * 2, 0); p[i].weapon = 16535 end -- (a weapon: no party without one)
+local HP = require('modules/custom/lua/bots_hunt')
+local lookForParty = HP.lookForParty
+HP.lookForParty = function(b, st)
+    if b:getName():find('^Party') then st.seek = st.seek or { since = os.time() }; return true end
+    return lookForParty(b, st)
+end
 for _ = 1, 40 do
     advance(20 * 1000)
     if count('BotInvite') >= 2 then break end
@@ -280,55 +290,21 @@ for _, c in ipairs(calls) do if c[1] == 'BotInvite' then leaderE = ents[c[3]] en
 advance(90 * 1000)
 check('(a bot party hunts together)', leaderE and leaderE.party and #leaderE.party.members >= 3, leaderE and leaderE.party and #leaderE.party.members)
 if leaderE and leaderE.party and #leaderE.party.members >= 3 then
+    -- (2026-12-05) the lead may have passed on meanwhile (the pull goes to whoever pulls best): the leader of now
+    leaderE = leaderE.party.leader or leaderE
     local partyZone = leaderE.zone
     local member
     for _, m in ipairs(leaderE.party.members) do if m ~= leaderE then member = m break end end
     for _, m in ipairs(leaderE.party.members) do m.engagedWith = nil end
     for _, m in ipairs(zone(partyZone).mobs) do m.hp = 0; m.diedAt = NOW + 10 * 60 * 1000 end -- (a quiet moment: no fights)
+    -- (2026-12-05) a bot in a party never leaves it for the market: the others would wait for it
     member.free, member.junk = 0, 5
-    waitFor(function() return visitsOf(member.id) >= 1 end, 8 * 60 * 1000)
-    check('a party member with a full bag leaves the party and goes to the auction house', visitsOf(member.id) == 1 and member.party == nil, visitsOf(member.id))
-    check('... the party keeps hunting without it (same leader, same area)', leaderE.party and leaderE.zone == partyZone and #leaderE.party.members >= 2)
-    waitFor(function() return member.party ~= nil end, 8 * 60 * 1000)
-    left = said('%[bots%] ' .. member.name .. ' goes back to its party %((%d+) min left')
-    check('after the market it goes back to its party\'s area', #left == 1 and member.zone == partyZone, member.zone)
-    check('... and its leader invites it again: it is back in the party', member.party == leaderE.party and count('BotInvite', function(c) return c[3] == leaderE.id and c[4] == member.id end) >= 1)
-    member.free, member.junk = 0, 5
-    advance(8 * 60 * 1000)
-    check('... once per hunt for it too', visitsOf(member.id) == 1, visitsOf(member.id))
-
-    -- 4. the leader's bag is full: it hands the lead to a member (camp and timer stay with the party) and comes back as a member
-    local oldLeader = leaderE
-    oldLeader.free, oldLeader.junk = 0, 5
-    waitFor(function() return visitsOf(oldLeader.id) >= 1 end, 8 * 60 * 1000)
-    local heir = oldLeader.party == nil and member.party and member.party.leader or nil
-    check('the party leader with a full bag hands the lead to a member first', count('BotMakeLeader', function(c) return c[3] == oldLeader.id end) == 1 and heir and heir ~= oldLeader,
-        count('BotMakeLeader', function(c) return c[3] == oldLeader.id end))
-    check('... then goes to the auction house', visitsOf(oldLeader.id) == 1)
-    check('... the party hunts on under the new leader, in the same area', heir and heir.zone == partyZone and heir.party and #heir.party.members >= 2)
-    waitFor(function() return oldLeader.party ~= nil end, 8 * 60 * 1000)
-    check('after the market the old leader comes back and is invited by the new one', oldLeader.party ~= nil and heir and oldLeader.party.leader == heir
-        and count('BotInvite', function(c) return c[3] == heir.id and c[4] == oldLeader.id end) >= 1)
-
-    -- 5. you join the bot party as a guest: nobody leaves you, full bag or not
-    local lead = heir
-    if lead and lead.party then
-        local other
-        for _, m in ipairs(lead.party.members) do if m ~= lead and m ~= oldLeader and m ~= member then other = m end end
-        table.insert(lead.party.members, me); me.party = lead.party; me.zone, me.x, me.z = lead.zone, lead.x + 3, lead.z
-        for _, m in ipairs(lead.party.members) do m.engagedWith = nil end
-        local before = #market.visits
-        lead.free, lead.junk = 0, 5
-        if other then other.free, other.junk = 0, 5 end
-        advance(8 * 60 * 1000)
-        check('you are in the bot party: its leader and members stay with a full bag', #market.visits == before and lead.party ~= nil and lead.party.leader == lead,
-            #market.visits - before)
-        check('... and nobody handed the lead away', count('BotMakeLeader', function(c) return c[3] == lead.id end) == 0)
-        for i, m in ipairs(lead.party.members) do if m == me then table.remove(lead.party.members, i) break end end
-        me.party = nil; me.zone = 230
-        waitFor(function() return visitsOf(lead.id) >= 1 end, 8 * 60 * 1000)
-        check('... you leave: then the full bag sends it (the guard was your being there)', visitsOf(lead.id) == 1, visitsOf(lead.id))
-    end
+    leaderE.free, leaderE.junk = 0, 5
+    local leads0 = count('BotMakeLeader')
+    advance(12 * 60 * 1000)
+    check('a party member with a full bag stays with its party (no market trip)', visitsOf(member.id) == 0 and member.party == leaderE.party, visitsOf(member.id))
+    check('... the party leader with a full bag too, and keeps the lead', visitsOf(leaderE.id) == 0 and leaderE.party ~= nil and leaderE.party.leader == leaderE
+        and count('BotMakeLeader') == leads0, visitsOf(leaderE.id))
 end
 
 -- 6. no Lua errors from any of it

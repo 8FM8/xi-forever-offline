@@ -202,6 +202,19 @@ class Launcher(unittest.TestCase):
         # a character that is not here: nothing happens, the report waits
         self.assertEqual(L.apply_reports(conn, [dict(rep, id="x", char="Nobody")], lines.append), [])
 
+    def test_4_sold_in_the_app(self):
+        """(2026-12-06, notsensible) results sold in the app: the gil comes first, so a gil spend made with it never clips"""
+        conn = world()
+        rep = {"id": "sell-1", "char": "Hurami", "craft": {"n": 2, "gil": 6000, "earned": 2500, "sold": [{"item": 649, "count": 2}]}}
+        lines = []
+        self.assertEqual(L.apply_reports(conn, [rep], lines.append), ["sell-1"])
+        self.assertEqual(conn.execute("SELECT quantity FROM char_inventory WHERE itemId = 65535").fetchall(), [(1500,)])   # 5000 + 2500 - 6000
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM delivery_box").fetchall(), [(0,)])                         # sold: nothing comes home
+        self.assertIn("sold for 2500 gil", lines[0])
+        rich = {"id": "sell-2", "char": "Hurami", "craft": {"n": 1, "earned": 10 ** 9}}
+        L.apply_reports(conn, [rich], lines.append)
+        self.assertEqual(conn.execute("SELECT quantity FROM char_inventory WHERE itemId = 65535").fetchall(), [(999999999,)])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.10.0 · Resonance 07-08, Alternate battle set, layout pass (2026-12-06)
+
+J's three handoffs: Resonance of Vana'diel (Updated Songs 7 and 8), Add Alternate Battle Theme Selection, Player Layout
+& Usability Review.
+
+- **Resonance of Vana'diel 07 and 08:** 07 No Wrong Notes and 08 Somewhere to Belong are released (08 is the Track 08
+  Quality Update recording). 01-06 and the bonus in J's zip are byte-identical to the shipped files and were kept, so
+  no duplicates. The album shows "8 of 11 main tracks available + 1 bonus track"; 09-11 stay Upcoming. On an existing
+  install the two songs get NEW badges, join Radio (unless the album is unticked) and one notice says "2 new songs
+  available — Resonance of Vana'diel".
+- **Battle music menu: VanaSync Battle Themes or VanaSync Battle Themes (Alt).** Alt plays One Blade Drawn (Solo),
+  Crossing Blades (Party) and All Banners Rise (Alliance) in Battle Sync. Saved across restarts; everyone keeps what
+  they had (the main set). Same triggers, slot keys, grace timer and crossfade as before; the game's own music stays
+  the fallback. Should an install lack an Alt theme for a size, a line under the menu says which, and that size plays
+  its own theme. Track assignments still decide the main set's themes.
+- **Layout:** in a narrow window the six Listen-to choices sit in two rows of three (no lone "Mount"); tick boxes no
+  longer take a button's height, so option lists are tighter; Mog House menus and buttons stay inside the panel (the
+  page no longer scrolls sideways with sections open); each album's progress line sits above its Play and Shuffle
+  buttons; "Another VanaSync window is playing" is said once; the footer shows the real version (it said 0.6.0).
+
 ## 0.9.0 · Battle Themes 2 and Resonance of Vana'diel (2026-12-05)
 
 J's Battle Theme Organization and Resonance Album Release handoffs (on top of the 0.8.1 recovery).

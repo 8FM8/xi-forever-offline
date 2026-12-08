@@ -543,8 +543,20 @@ do
     check(problems(r({ target = 'SELF', exclude = { 'TANK' } })):find('only work with the targets', 1, true), 'a filter on Self: refused')
     check(problems(r({ exclude = { 'MELEE' } })):find('named twice', 1, true), 'excluding the target\'s own role: refused (contradictory)')
     check(problems(r({ include = { 'TANK' }, exclude = { 'TANK' } })):find('named twice', 1, true), 'the same role included and excluded: refused')
-    check(problems(r({ include = { 'HEALER' } })):find('unknown role', 1, true), 'an unknown role: refused')
-    check(problems(r({ include = {} })):find('list of 1-3', 1, true) and problems(r({ include = 'TANK' })):find('list of 1-3', 1, true),
+    check(problems(r({ include = { 'MEDIC' } })):find('unknown role', 1, true), 'an unknown role: refused')
+    -- (r65) Healer is a role filter too, with the map server that reads its bits (SquadNotEcoEngine)
+    local savedNotEco = rawget(_G, 'SquadNotEcoEngine')
+    SquadNotEcoEngine = nil
+    check(problems(r({ exclude = { 'HEALER' } })):find('2026-12-06', 1, true), 'Healer without the r65 map server: refused with the reason')
+    SquadNotEcoEngine = function() return 1 end
+    check(problems(r({ exclude = { 'HEALER' } })) == '' and problems(r({ include = { 'TANK', 'CASTER', 'RANGED', 'HEALER' } })) == '',
+          'Healer with the r65 map server: accepted (up to 4 roles)')
+    local hx = assert(G.decodeRule('1,MELEE-HEALER,NOT_STATUS,HASTE,,,s,HASTE,', 1))
+    local hi = assert(G.decodeRule('1,TANK.HEALER,NOT_STATUS,HASTE,,,s,HASTE,', 1))
+    check(R.roleMasks(hx, ai.t.MELEE) == ai.t.MELEE + 128 and R.roleMasks(hi, ai.t.TANK) == ai.t.TANK + 64,
+          'Healer packs into bit 7 (exclude) / bit 6 (include) of the target argument: ' .. tostring(R.roleMasks(hx, ai.t.MELEE)) .. ', ' .. tostring(R.roleMasks(hi, ai.t.TANK)))
+    SquadNotEcoEngine = savedNotEco
+    check(problems(r({ include = {} })):find('list of 1-4', 1, true) and problems(r({ include = 'TANK' })):find('list of 1-4', 1, true),
           'an empty list or a plain text: refused')
     check(problems(r({ include = { 'TANK', x = 'CASTER' } })) ~= '', 'a list with other keys: refused')
     roleOff()
@@ -859,6 +871,9 @@ do
     -- a new starter: with server 9 the filters are in the draft; nothing is saved, assigned or sent
     sent = {}
     S.server.version = 9
+    -- (r65) the Starter menu offers Stock Bard now (test_gambits_jobexp.lua); this checks the Basic Bard template, still in the editor
+    local realStartersFor = M.starters_for
+    M.starters_for = M.templates_for
     local d = assert(M.new_from_template('BRD', 1, CAT))
     check(d.num == 0 and d.dirty and d.rules[1].rolesOut == 'TANK' and d.rules[3].rolesOut == 'MELEE' and #sent == 0,
           'a new Basic Bard (server 9): the filters are in the new unsaved draft; nothing sent')
@@ -870,6 +885,7 @@ do
     check(d8.rules[1].rolesOut == nil and d8.rules[3].rolesOut == nil and M.check_draft(d8, CAT) == nil,
           'with a version 8 server the starter comes without filters (as before) and still passes')
     S.server.version = 9
+    M.starters_for = realStartersFor
     check(tpl.rules[1].rolesOut == 'TANK', 'making a starter never changes the template itself')
     -- saved sets are not touched: the template only fills NEW drafts
     local src = assert(readAll(ADDON_DIR .. '/squad_editor.lua'))
@@ -893,7 +909,7 @@ do
           'Self, Enemy (TARGET) and Party with roles: refused (the engine refuses them too)')
     -- the editor: the checkboxes depend on the target only, never on the mate's job
     local src = assert(readAll(ADDON_DIR .. '/squad_editor.lua'))
-    check(src:find("if M.ROLE_TARGET[r.target or ''] and S.server and (S.server.version or 0) >= M.ROLE_SERVER then", 1, true) ~= nil,
+    check(src:find("if M.ROLE_TARGET[r.target or ''] and M.role_ready(r.target) and S.server and (S.server.version or 0) >= M.ROLE_SERVER then", 1, true) ~= nil,
           'the editor shows Include / Exclude for Tank / Melee / Mage / Ranged targets, whatever the job')
     for _, t in ipairs({ 'SELF', 'TARGET', 'PARTY', 'MASTER', 'PARTY_LOWEST_HPP' }) do
         local r = row({ target = t, rolesOut = 'TANK', cond = 'ALWAYS', kind = 'spell', name = 'HASTE' })

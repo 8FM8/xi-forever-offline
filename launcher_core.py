@@ -812,6 +812,8 @@ RATE_FIELDS = [
     ("map.CAPACITY_RATE",               "map.lua",  "CAPACITY_RATE",               "Capacity points",                       1.0, 0.0, 100.0, "float"),
     ("map.EXP_LOSS_RATE",               "map.lua",  "EXP_LOSS_RATE",               "Experience lost on death (0 = none)",   1.0, 0.0, 10.0,  "float"),
     ("map.DROP_RATE_MULTIPLIER",        "map.lua",  "DROP_RATE_MULTIPLIER",        "Monster item drop rate",                1.0, 0.0, 100.0, "float"),
+    # (2026-12-06, Mike, Syfin) server: mob_entity.cpp, the Signet crystal roll
+    ("map.CRYSTAL_DROP_RATE",           "map.lua",  "CRYSTAL_DROP_RATE",           "Elemental crystal drop rate",           1.0, 0.0, 10.0,  "float"),
     ("map.MOB_GIL_MULTIPLIER",          "map.lua",  "MOB_GIL_MULTIPLIER",          "Gil dropped by monsters",               1.0, 0.0, 100.0, "float"),
     ("main.GIL_RATE",                   "main.lua", "GIL_RATE",                    "Gil from quests",                       1.0, 0.0, 100.0, "float"),
     ("main.AH_PRICE_RATE",              "main.lua", "AH_PRICE_RATE",               "Auction house prices (1 = as they are)", 1.0, 0.1, 10.0, "float"),
@@ -831,6 +833,8 @@ RATE_FIELDS = [
     ("main.NM_LOTTERY_CHANCE",          "main.lua", "NM_LOTTERY_CHANCE",           "Lottery NM spawn chance (1 = retail, -1 = always)", 1.0, -1.0, 100.0, "float"),
     ("main.NM_LOTTERY_COOLDOWN",        "main.lua", "NM_LOTTERY_COOLDOWN",         "Lottery NM wait after a kill (1 = retail, 0 = none)", 1.0, 0.0, 10.0, "float"),
     ("main.NM_TIMED_RESPAWN",           "main.lua", "NM_TIMED_RESPAWN",            "Timed NM respawn wait (1 = retail)", 1.0, 0.05, 10.0, "float"),
+    # (2026-12-06, P, Syfin, Jaymz) server: spawn_handler.cpp registerForRespawn
+    ("main.MOB_RESPAWN_RATE",           "main.lua", "MOB_RESPAWN_RATE",            "Monster respawn wait (1 = the era)", 1.0, 0.1, 3.0,  "float"),
     ("main.TABS_RATE",                  "main.lua", "TABS_RATE",                   "Tabs from Fields of Valor",             1.0, 0.0, 100.0, "float"),
     ("main.SPARKS_RATE",                "main.lua", "SPARKS_RATE",                 "Sparks from Records of Eminence",       1.0, 0.0, 100.0, "float"),
     ("main.CASKET_DROP_RATE",           "main.lua", "CASKET_DROP_RATE",            "Treasure casket chance (0.1 = 10%)",    0.15, 0.0, 1.0,   "float"),
@@ -877,6 +881,8 @@ RATE_FIELDS = [
     ("main.TRADEABLE_DROPS",            "main.lua", "TRADEABLE_DROPS",             "Drops made Rare/Ex later come tradeable (1 = on)", 0, 0, 1, "int"),
     ("main.GUILD_SHOPS_ALWAYS_STOCKED", "main.lua", "GUILD_SHOPS_ALWAYS_STOCKED",  "Guild shops never run out (1 = on)",  1,   0,   1,     "int"),
     ("map.FULL_MERITS",                 "map.lua",  "FULL_MERITS",                 "Every merit starts at its maximum (1 = on)", 0,   0,   1,     "int"),
+    # (2026-12-06, Penta / JDHenry86 / krazy; the user: expanded caps, earned, world-wide, hardcore always era) server: merit.cpp
+    ("map.MERIT_CAPS_EXPANDED",         "map.lua",  "MERIT_CAPS_EXPANDED",         "Later merit caps, still earned (1 = on)", 0, 0, 1,  "int"),
     ("map.MAX_MERIT_POINTS",            "map.lua",  "MAX_MERIT_POINTS",            "Merit points you can hold",          30,  10,  99,    "int"),
     # (2026-11-22, Velderen; the user: yes, off by default) the auction house answers in every area, for the ahgo add-on
     ("map.AH_ANYWHERE",                 "map.lua",  "AH_ANYWHERE",                 "Auction house from anywhere (1 = on)", 1,  0,   1,     "int"),

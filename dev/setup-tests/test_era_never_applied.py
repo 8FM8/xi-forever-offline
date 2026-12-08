@@ -44,13 +44,17 @@ class EraNeverApplied(unittest.TestCase):
 
     def test_taken_out_on_purpose_stays_out(self):
         os.makedirs(os.path.join(self.kit, "dat-backup-restored-20261201-120000"))
-        self.assertEqual(setup.check_era_dats(self.kit, self.game, log=lambda *_: None), [])
+        said = []
+        self.assertEqual(setup.check_era_dats(self.kit, self.game, log=said.append), [])
         self.assertEqual(self.read(), b"retail")
+        self.assertTrue(any("taken out on purpose" in line for line in said), said)   # (2026-12-06) says why
 
     def test_not_downloaded_does_nothing(self):
         shutil.rmtree(os.path.join(self.kit, "Era-DATs"))
-        self.assertEqual(setup.check_era_dats(self.kit, self.game, log=lambda *_: None), [])
+        said = []
+        self.assertEqual(setup.check_era_dats(self.kit, self.game, log=said.append), [])
         self.assertEqual(self.read(), b"retail")
+        self.assertTrue(any("has none to put in" in line for line in said), said)   # (2026-12-06) says why
 
 
 if __name__ == "__main__":
