@@ -666,13 +666,13 @@
       "source": {
         "type": "github_release",
         "repo": "GloriousEggroll/proton-ge-custom",
-        "tag": "GE-Proton11-11",
-        "asset": "^GE-Proton11-11-x86_64\\.tar\\.gz$",
-        "sha512sums": "^GE-Proton11-11-x86_64\\.sha512sum$"
+        "tag": "GE-Proton11-15",
+        "asset": "^GE-Proton11-15-x86_64\\.tar\\.gz$",
+        "sha512sums": "^GE-Proton11-15-x86_64\\.sha512sum$"
       },
       "unpack": "tree",
       "unpack_to": "proton",
-      "check": "proton/GE-Proton11-11-x86_64/proton"
+      "check": "proton/GE-Proton11-15-x86_64/proton"
     },
     {
       "id": "eradats",

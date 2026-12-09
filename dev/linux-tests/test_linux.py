@@ -490,17 +490,17 @@ class Downloads(unittest.TestCase):
 
     def test_tree_install(self):
         # (the real GE-Proton11-11 tarball's top folder is GE-Proton11-11-x86_64: Sunie's log, 2026-11-18)
-        data = tar_bytes([("GE-Proton11-11-x86_64/proton", b"#!/usr/bin/env python3\n", 0o755, None),
-                          ("GE-Proton11-11-x86_64/files/lib/libx.so.1", b"x", 0o644, None),
-                          ("GE-Proton11-11-x86_64/files/lib/libx.so", None, 0, "libx.so.1")])
+        data = tar_bytes([("GE-Proton11-15-x86_64/proton", b"#!/usr/bin/env python3\n", 0o755, None),
+                          ("GE-Proton11-15-x86_64/files/lib/libx.so.1", b"x", 0o644, None),
+                          ("GE-Proton11-15-x86_64/files/lib/libx.so", None, 0, "libx.so.1")])
         digest = hashlib.sha512(data).hexdigest()
-        release = {"tag_name": "GE-Proton11-11", "assets": [
-            {"name": "GE-Proton11-11-x86_64.tar.gz", "browser_download_url": "https://d/p.tar.gz"},
-            {"name": "GE-Proton11-11-x86_64.sha512sum", "browser_download_url": "https://d/p.sha512sum"}]}
+        release = {"tag_name": "GE-Proton11-15", "assets": [
+            {"name": "GE-Proton11-15-x86_64.tar.gz", "browser_download_url": "https://d/p.tar.gz"},
+            {"name": "GE-Proton11-15-x86_64.sha512sum", "browser_download_url": "https://d/p.sha512sum"}]}
 
         def fetch(url, timeout=60):
             if url.endswith(".sha512sum"):
-                return f"{digest}  GE-Proton11-11-x86_64.tar.gz\n".encode()
+                return f"{digest}  GE-Proton11-15-x86_64.tar.gz\n".encode()
             if url.endswith(".tar.gz"):
                 return data
             return json.dumps(release).encode()
@@ -508,12 +508,12 @@ class Downloads(unittest.TestCase):
         item = [i for i in tp.load_manifest(KIT, "linux") if i["id"] == "proton"][0]
         with tempfile.TemporaryDirectory() as kit:
             tp.install(item, kit, os.path.join(kit, "Ashita"), fetch=fetch, log=lambda m: None)
-            proton = os.path.join(kit, "proton", "GE-Proton11-11-x86_64")
+            proton = os.path.join(kit, "proton", "GE-Proton11-15-x86_64")
             self.assertTrue(os.access(os.path.join(proton, "proton"), os.X_OK))
             self.assertEqual(os.readlink(os.path.join(proton, "files", "lib", "libx.so")), "libx.so.1")
             self.assertTrue(tp.status(item, kit, os.path.join(kit, "Ashita"))[0])
             self.assertEqual(ll.installed_proton(kit), proton)
-            bad = lambda url, timeout=60: b"0" * 128 + b"  GE-Proton11-11-x86_64.tar.gz" if url.endswith("sum") else fetch(url)
+            bad = lambda url, timeout=60: b"0" * 128 + b"  GE-Proton11-15-x86_64.tar.gz" if url.endswith("sum") else fetch(url)
             shutil.rmtree(os.path.join(kit, "downloads"))
             with self.assertRaises(RuntimeError):
                 tp.install(item, kit, os.path.join(kit, "Ashita"), fetch=bad, log=lambda m: None)
