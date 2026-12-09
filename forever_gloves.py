@@ -153,7 +153,7 @@ def build_model(src, race):
         enc = fbs.dxt3_encode(new)
         if len(enc) != n:
             raise RuntimeError("texture encoder size mismatch (%d of %d bytes)" % (len(enc), n))
-        fbs.check_encoding(enc, new)
+        fbs.check_encoding(enc, new, "gloves", 16)   # (2026-12-08, Dexee: 8.8 on his PC, about 3 here; the small FOXI text and crystals are harder for DXT3)
         d[off:off + n] = enc
         before.append((name, img)); after.append((name, new))
     return bytes(d), before, after

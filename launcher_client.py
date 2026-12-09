@@ -325,6 +325,19 @@ def item_stacks(kit, game, server, log=print):
         (" (%d left alone)" % skipped) if skipped else "")
 
 
+# ----- 4b. Dynamis currency on the auction house (2026-12-08, Torvo) -----
+def dyna_currency(kit, game, log=print):
+    """The game's item file marks the nine ancient currencies "no auction"; the server takes them. The switch is
+    "dyna_currency_ah" in the launcher's rates (off = the era, the default). See dyna_ah.py."""
+    da = _kit_module(kit, "dyna_ah")
+    core = _kit_module(kit, "launcher_core")
+    on = bool(core.load_rates(kit).get("dyna_currency_ah", False))
+    changed, _right, _skipped = da.apply_dat(game, on, os.path.join(kit, "backups", "dyna-ah-dat"))
+    if not changed:
+        return None
+    return "Dynamis currency: %s the auction house in the game file." % ("can go on" if on else "kept off")
+
+
 # ----- 5. Forever Beta Shirt -----
 def forever_beta_shirt(kit, game, log=print):
     """Its own look and item entry. Checks first; rebuilds only what an update or the era pack replaced."""
@@ -852,6 +865,7 @@ def apply_all(kit, game, server, log=print, ashita=None):
              ("Tutorial", lambda: tutorial_text(kit, game, log)),
              ("Forever weapons", lambda: forever_weapons(kit, game, log)),
              ("Item stacks", lambda: item_stacks(kit, game, server, log)),
+             ("Dynamis currency", lambda: dyna_currency(kit, game, log)),
              *beta_gear_steps(kit, game, log),
              ("Spells on squad mates", lambda: spell_targets(kit, game, log)),
              ("Mode titles", lambda: mode_titles(kit, game, log)),

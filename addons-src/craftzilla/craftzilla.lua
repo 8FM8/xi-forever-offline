@@ -72,7 +72,7 @@ end
 -- the recipes, by craft
 -----------------------------------------------------------------------
 local SECONDS = R.CRAFT_SECONDS;
-local CARRIED = { 0, 5, 6, 7 };        -- inventory, Mog Satchel, Mog Sack, Mog Case
+local CARRIED = { 0, 5, 6, 7, 1, 2, 4, 9 };        -- inventory, Mog Satchel, Mog Sack, Mog Case; then (2026-12-08, FalconX51) Mog Safe, Storage, Mog Locker, Mog Safe 2
 local RANKS = { [0] = 'Amateur', 'Recruit', 'Initiate', 'Novice', 'Apprentice', 'Journeyman', 'Craftsman', 'Artisan', 'Adept', 'Veteran', 'Expert' };
 local ELEMENT_COLORS = { [0] = '#FF5A3C', '#8FE3FF', '#6FE06A', '#E0B050', '#C77DFF', '#4C8DFF', '#FFF6C8', '#7A5CC8' };
 

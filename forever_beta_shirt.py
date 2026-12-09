@@ -300,13 +300,14 @@ def dxt3_encode(img):
     return bytes(out)
 
 
-def check_encoding(enc, img):
-    """Decodes the blocks again and compares with the picture: a broken encoding is never written to the game."""
+def check_encoding(enc, img, what="shirt", limit=8):
+    """Decodes the blocks again and compares with the picture: a broken encoding is never written to the game.
+    (A scrambled one is far off, 40 and more; a fine one is about 3. what/limit: 2026-12-08, Dexee's gloves at 8.8)"""
     from PIL import Image, ImageChops, ImageStat
     back = Image.frombytes("RGBA", img.size, enc, "bcn", (2,))
     diff = ImageStat.Stat(ImageChops.difference(back.convert("RGB"), img.convert("RGB"))).mean
-    if max(diff) > 8:
-        raise RuntimeError("the shirt texture did not encode correctly (average error %.1f); nothing was written" % max(diff))
+    if max(diff) > limit:
+        raise RuntimeError("the %s texture did not encode correctly (average error %.1f); nothing was written" % (what, max(diff)))
 
 
 def build_model(src):

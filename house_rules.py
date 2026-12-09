@@ -50,6 +50,16 @@ def apply(cfg, conn=None):
                 changed.append(what)
         conn.commit()
         cur.close()
+        try:                # (2026-12-08, Torvo) RULES > Comforts "Dynamis currency on the auction house" (dyna_ah.py)
+            import dyna_ah
+            import launcher_core
+            on = bool(launcher_core.load_rates(HERE).get("dyna_currency_ah", False))
+            if dyna_ah.apply_db(conn, on):
+                changed.append("Dynamis currency: " + ("can go on" if on else "kept off") + " the auction house")
+        except ImportError:
+            pass
+        cur = conn.cursor()
+        cur.close()
     finally:
         if own:
             conn.close()

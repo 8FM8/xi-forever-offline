@@ -2219,6 +2219,7 @@ class RatesTab(tk.Frame):
                        variable=self.training_dummies, bg=BG, fg=FG, selectcolor=PANEL, activebackground=BG, activeforeground=FG,
                        wraplength=520, justify="left").grid(row=R[27], column=0, columnspan=2, sticky="w", padx=6, pady=2)
         self.short_quest_waits = tk.BooleanVar(value=rates.get("short_quest_waits", True))
+        self.dyna_currency_ah = tk.BooleanVar(value=rates.get("dyna_currency_ah", False))   # (2026-12-08, Torvo) RULES > Comforts (launcher_pages shows it)
         self.gear_scaling_sync = tk.BooleanVar(value=rates.get("gear_scaling_sync", False))   # (2026-12-07, UnNamedKiller) RULES > Comforts (launcher_pages shows it)
         tk.Checkbutton(inner, text="Short quest waits: Chocobo's Wounds 1 minute between feedings (era: a game day each), "
                        "Forge Your Destiny 1 hour at the forge (era: three game days), Aht Urhgan missions about 1 minute "
@@ -2341,7 +2342,7 @@ class RatesTab(tk.Frame):
         return next((k for k, v in self.EVENTS_LABELS.items() if v == label), "date")
 
     BOOL_KEYS = ("all_crafts", "ah_sim", "era_exp", "conquest_sim", "crowds", "crowds_chat", "crowds_chat_ai", "crowds_field",
-                 "bots", "squad_chat", "full_bags", "modern_stacks", "spell_scrolls", "squad_keep_gear", "training_dummies", "bots_pass_loot", "squad_all_gear", "short_quest_waits", "gear_scaling_sync", "weddings",
+                 "bots", "squad_chat", "full_bags", "modern_stacks", "spell_scrolls", "squad_keep_gear", "training_dummies", "bots_pass_loot", "squad_all_gear", "short_quest_waits", "gear_scaling_sync", "dyna_currency_ah", "weddings",
                  "event_harvest", "event_starlight", "event_egg_hunt", "event_horro", "event_doll") + tuple(core.EXTRAS_KEYS)
     TEXT_KEYS = (("crowds_per_zone", "crowds_size"), ("crowds_chat_amount", "crowds_chat_amount"),
                  ("crowds_field_parties", "crowds_field_parties"), ("bots_roster", "bots_roster"), ("bots_online", "bots_online"),
@@ -2468,6 +2469,7 @@ class RatesTab(tk.Frame):
         rates["squad_all_gear"] = bool(self.squad_all_gear.get())
         rates["short_quest_waits"] = bool(self.short_quest_waits.get())
         rates["gear_scaling_sync"] = bool(self.gear_scaling_sync.get())
+        rates["dyna_currency_ah"] = bool(self.dyna_currency_ah.get())
         rates["weddings"] = bool(self.weddings.get())
         rates["events"] = self.events_value()
         for k in ("event_harvest", "event_starlight", "event_egg_hunt", "event_horro", "event_doll"):
@@ -6164,6 +6166,13 @@ class App(tk.Tk):
                     self.say("Item stacks were not set in the game files: " + (errors[-1] if errors else "unknown") + " - continuing.")
                 elif lines and not lines[-1].startswith("item stacks: 0 changed"):
                     self.say(lines[-1][:1].upper() + lines[-1][1:])
+                try:                                            # (2026-12-08, Torvo) RULES > Comforts "Dynamis currency on the auction house"
+                    import dyna_ah
+                    if dyna_ah.apply_dat(core.load_config(os.path.join(HERE, "config.json")).get("ffxi_client_dir", ""),
+                                         bool(self.rates.get("dyna_currency_ah", False)), os.path.join(HERE, "backups", "dyna-ah-dat"))[0]:
+                        self.say("Dynamis currency: " + ("can go on" if self.rates.get("dyna_currency_ah") else "kept off") + " the auction house in the game file.")
+                except Exception as e:
+                    self.say(f"Dynamis currency was not set in the game file: {e}")
         except Exception as e:
             self.say(f"Item stacks were not set on the server: {e}")
 

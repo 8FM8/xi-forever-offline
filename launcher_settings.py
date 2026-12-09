@@ -334,6 +334,10 @@ S("map.MERIT_CAPS_EXPANDED", "rules", "Comforts", FLAG, "Expanded merit caps",
 S("gear_scaling_sync", "rules", "Comforts", SWITCH, "Gear scaling under level sync",
   tip="Gear above your synced or capped level stays on, with its stats scaled down to that level (the later game's "
       "way). Off = the era, as Phoenix: that gear comes off when you sync or enter a capped area. (UnNamedKiller)")
+S("dyna_currency_ah", "rules", "Comforts", SWITCH, "Dynamis currency on the auction house",
+  tip="Bronzepieces, Whiteshells, Byne Bills and the 100 and 10,000 pieces can be put up on the auction house, "
+      "and bought there, as on HorizonXI. The launcher changes one mark in the game's item file when you press PLAY "
+      "(switching it off puts the mark back). Off = the era: the game will not let you sell them there. (Torvo)")
 S("map.AH_ANYWHERE", "rules", "Comforts", FLAG, "Auction house from anywhere",
   tip="For the ahgo add-on (OPTIONS > Addons): its /ah command opens the auction house wherever you stand, and with "
       "this on you can bid and sell there from any area. Off = the era: the auction house only answers in areas "

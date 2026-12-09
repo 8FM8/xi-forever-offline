@@ -43,6 +43,9 @@ SENDER = "Phone Fishing"
 # with it everywhere (inventory, Mog Satchel, Mog Sack, Mog Case), the ones the app may take materials from
 CRAFT_SENDER = "Craftzilla"
 CARRIED = (0, 5, 6, 7)
+# (2026-12-08, FalconX51) the bags Craftzilla takes materials from: the carried ones first, then the Mog House's (Mog Safe,
+# Storage, Mog Locker, Mog Safe 2); never the wardrobes (gear)
+MATERIAL_BAGS = CARRIED + (1, 2, 4, 9)
 CRAFT_IDS = {name: skill for skill, name in CRAFTS.items() if name != "Fishing"}
 FAME_LEVELS = (0, 50, 125, 225, 325, 425, 488, 550, 613)       # fame points at which fame level 1..9 starts
 QUEST_AREAS = 11
@@ -475,9 +478,9 @@ def build_card(conn, charid, world="", rates=None, tm_rates=None, craft=None):
                 gear = _all(cur, "SELECT slot, itemid FROM squad_equip WHERE squad_id = ? AND job = ?", (mid, mjob)) \
                     if _has(cur, "squad_equip") else []
                 mates.append({"name": str(mname), "race": int(mrace or 1), "face": int(mface or 0), "mjob": int(mjob or 1),
-                              "sjob": int(msjob or 0), "level": int((lvl or [1])[0] or 1), "gear": [(int(s), int(i)) for s, i in gear if i]})
+                              "sjob": int(msjob or 0), "level": int((lvl or [1])[0] or 1), "gear": [(int(s), int(i)) for s, i in gear if i and 0 <= int(s) <= 15]})   # (2026-12-08, shandi235) slot 255 is squad.lua's "starter gear given" mark (item 1, Chocobo Bedding on the website)
         tetra = tetra_cards(cur, charid)
-        bag_rows = _all(cur, "SELECT itemId, location, slot, quantity FROM char_inventory WHERE charid = ? AND location IN (0, 5, 6, 7)",
+        bag_rows = _all(cur, "SELECT itemId, location, slot, quantity FROM char_inventory WHERE charid = ? AND location IN (%s)" % ", ".join(map(str, MATERIAL_BAGS)),
                         (charid,)) if craft else []
         worn = {(int(c), int(s)) for c, s in _all(cur, "SELECT containerid, slotid FROM char_equip WHERE charid = ?", (charid,))} if craft else set()
         names = item_names(cur, [i for _, i in equip_rows] + [i for m in mates for _, i in m["gear"]]
@@ -518,7 +521,7 @@ def build_card(conn, charid, world="", rates=None, tm_rates=None, craft=None):
     tetra["gilRate"] = round(max(0.0, min(10.0, float(tm_rates.get(mode, tm_rates.get(0, 1.0))))), 2)
     card["tetra"] = tetra
     if craft:
-        # (2026-12-03) Craftzilla: the materials in the carried bags (never gil, never what is worn), the crafting key
+        # (2026-12-03) Craftzilla: the materials in the carried and Mog House bags (never gil, never what is worn), the crafting key
         # items, and this character's own crafting rules (a hardcore character has no auction house)
         bags = {}
         for item, loc, slot, qty in bag_rows:

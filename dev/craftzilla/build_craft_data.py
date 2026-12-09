@@ -102,6 +102,14 @@ def load_items(server):
     for f in rows:
         items[int(f[0])] = {"name": text(f[2]), "short": text(f[3]), "stack": max(1, number(f[6], variables)), "flags": number(f[7], variables),
                             "ah": number(f[8], variables), "sell": number(f[9], variables)}
+    # (2026-12-08, Zerikferil: Eye Drops 129 in the app, 519 in the game) Phoenix puts 213 vendor prices back to the
+    # era's, in the live database; the app and the add-on have to pay the same (make_craft_prices.py item_rows does too)
+    revert = os.path.join(server, "modules", "phoenix", "sql", "pre_rmt_basesell_vendor_revert.sql")
+    if os.path.exists(revert):
+        with open(revert, "r", encoding="utf-8", errors="replace") as handle:
+            for price, itemid in re.findall(r"UPDATE item_basic SET baseSell = (\d+) WHERE itemid = (\d+)", handle.read()):
+                if int(itemid) in items:
+                    items[int(itemid)]["sell"] = int(price)
     _v, rows = rows_of(os.path.join(server, "sql", "item_equipment.sql"))
     for f in rows:
         item = items.get(int(f[0]))
