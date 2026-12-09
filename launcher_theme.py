@@ -116,9 +116,13 @@ def dated(endings):
     """The files in assets\\press with one of these endings that are in date today (not over, and started if their name says when
     they start), as full paths: the one that started last comes first, so a newer one takes over; otherwise by name."""
     try:
-        names = sorted((n for n in os.listdir(PRESS) if n.lower().endswith(endings) and until(n) >= today() and since(n) <= today()), key=str.lower)
+        listed = os.listdir(PRESS)
+        names = sorted((n for n in listed if n.lower().endswith(endings) and until(n) >= today() and since(n) <= today()), key=str.lower)
     except OSError:
         return []
+    # (2026-12-08) a song's .wav twin (what Windows plays, see Player.play) is not a song of its own
+    lower = {n.lower() for n in listed}
+    names = [n for n in names if not (n.lower().endswith(".wav") and n.lower()[:-4] + ".mp3" in lower)]
     names.sort(key=since, reverse=True)
     return [os.path.join(PRESS, n) for n in names]
 
@@ -563,6 +567,12 @@ class Player:
             return False
         try:
             if os.name == "nt":
+                # (2026-12-08, the user: "ship the theme songs as wav files"; Vinci's antivirus) every song has a .wav twin
+                # (IMA ADPCM, made by make_wav_songs.py): Windows' own player plays it with no MP3 decoder, so the hidden
+                # PowerShell player (which antivirus programs flag as malicious) is never needed
+                twin = os.path.splitext(path)[0] + ".wav"
+                if path.lower().endswith(".mp3") and os.path.isfile(twin) and os.path.getsize(twin) >= 1024:
+                    path = twin
                 short = ctypes.create_unicode_buffer(600)          # the short 8.3 path: the old player trips over long or unusual ones
                 if ctypes.windll.kernel32.GetShortPathNameW(path, short, 600):
                     path = short.value
@@ -571,11 +581,10 @@ class Player:
                 if code:
                     first = self._mci_error(code)
                     # (2026-11-24, lilibun, Hexblood, Sterling: "MCI error 277" on Windows 10 Pro / 11) the old MCI player
-                    # needs Windows' DirectShow MP3 decoder, which codec packs or a broken registry entry can knock out
-                    # while every music app still plays the file. Then Windows Media Foundation plays it instead.
-                    if self._play_mf(path, volume):
-                        return True
-                    self.why = "Windows could not open the song (" + first + "; " + (self.why or "the other player failed too") + ")"
+                    # needs Windows' DirectShow MP3 decoder, which codec packs or a broken registry entry can knock out.
+                    # (2026-12-08) The .wav twin above avoids it; the PowerShell / Media Foundation fallback is no longer
+                    # used (antivirus programs flagged it and quarantined files). Without a twin there is no music.
+                    self.why = "Windows could not open the song (" + first + ")"
                     return False
                 self.open = True
                 self._mci(f"setaudio {self.ALIAS} volume to {int(max(0.0, min(1.0, volume)) * 1000)}")

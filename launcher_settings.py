@@ -219,6 +219,10 @@ S("fast_travel", "rules", "Travel", SWITCH, "Fast travel", keys=("main.HOMEPOINT
   command="set_fast_travel",
   tip="Home Point and Survival Guide teleports (touch one once, then teleport to it for a fee). "
       "Off = classic travel: walk, chocobos, airships and Teleport spells.")
+S("main.JEUNO_OP_WARP", "rules", "Travel", FLAG, "Outpost warp NPC in Jeuno",
+  tip="An Outpost Warper stands by Home Point #1 in Lower Jeuno and sends you to any outpost whose supplies you "
+      "delivered for your nation, for the same fee as your nation's own outpost teleporters (gil only). Off = the era "
+      "(the default): no such NPC. (Akiraheaven, as on HorizonXI)")
 S("map.BASE_SPEED", "rules", "Travel", NUMBER, "Run speed", step=5, tip="40 = the era (Aht Urhgan), as on Phoenix. 50 = today's retail.")
 S("map.MOUNT_SPEED", "rules", "Travel", NUMBER, "Mount speed", step=5, tip="Chocobos and other mounts. 80 = retail.")
 S("main.MOUNTS", "rules", "Travel", FLAG, "Mounts",
