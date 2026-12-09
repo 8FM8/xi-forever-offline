@@ -233,6 +233,8 @@
 !/dialogue/
 
 # ---- squad chat (AI) ----
+!/ai_backend.py
+!/tailcat_tunnel.py
 !/squad-chat/
 /squad-chat/*
 !/squad-chat/squad_chat.py

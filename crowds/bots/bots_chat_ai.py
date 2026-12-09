@@ -22,6 +22,12 @@ try:  # a world on a server with no AI of its own (the hub): Google's Gemma (cro
 except Exception:
     ai_cloud = None
 KIT = os.path.dirname(os.path.dirname(HERE))
+try:
+    if KIT not in sys.path:
+        sys.path.insert(0, KIT)
+    import ai_backend
+except Exception:
+    ai_backend = None
 MEMORY = os.path.join(HERE, "chat_memory")
 MAX_AGE = 60          # seconds: older requests (the server waited already, or a new run) are skipped
 MAX_CHARS = 115       # one chat line (the game shows about this much)
@@ -364,6 +370,22 @@ def ollama_chat(cfg, messages, options, timeout=40, fmt=None, kind="reply"):
     if cfg.get("provider") == "google" and ai_cloud is not None:
         started = time.time()
         content = ai_cloud.chat(messages, model_options("gemma", options), kind=kind, fmt=fmt, kit=KIT)
+        hood("bot players", cfg["model"], messages, content, time.time() - started)
+        return content
+    if cfg.get("provider") == "openai" and ai_backend is not None:
+        started = time.time()
+        content, _ = ai_backend.chat_completion(
+            cfg["ollama_url"],
+            cfg["model"],
+            messages,
+            options=model_options(cfg["model"], options),
+            json_mode=(fmt == "json"),
+            timeout=timeout,
+            api_key=cfg.get("api_key", ""),
+            backend="openai",
+            disable_thinking=cfg.get("disable_thinking", True) is not False,
+        )
+        content = content or ""
         hood("bot players", cfg["model"], messages, content, time.time() - started)
         return content
     payload = {"model": cfg["model"], "stream": False, "keep_alive": "30m", "messages": messages,

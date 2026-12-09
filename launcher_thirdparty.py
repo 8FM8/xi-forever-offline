@@ -700,11 +700,11 @@ def set_chat_model(model, kit=None):
     at the next PLAY (until it is pulled they keep using the fallback model)."""
     model = (model or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._\-/]*(:[A-Za-z0-9._\-]+)?", model):
-        raise ValueError(f"'{model}' is not a model name Ollama understands (like gemma4:12b).")
+        raise ValueError(f"'{model}' is not a valid model name (like gemma4:12b or qwen4-35b:nothink).")
     path = chat_config_path(kit)
     data = {}
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig") as f:
             data = json.load(f)
     except (OSError, ValueError):
         pass
@@ -715,6 +715,59 @@ def set_chat_model(model, kit=None):
         json.dump(data, f, indent=2)
     os.replace(tmp, path)
     return model
+
+
+def chat_backend_info(kit=None):
+    """Returns (backend, url) from squad-chat/config.json: backend is 'openai' or 'ollama'."""
+    kit_dir = kit or _kit_dir()
+    try:
+        import ai_backend
+        cfg = ai_backend.load_config(kit_dir)
+        return cfg["backend"], cfg["url"]
+    except Exception:
+        return "ollama", "http://127.0.0.1:11434"
+
+
+def set_chat_backend(backend, url="", kit=None):
+    """Saves backend ('ollama' or 'openai') and URL in squad-chat/config.json."""
+    backend = (backend or "ollama").strip().lower()
+    url = (url or "").strip()
+    path = chat_config_path(kit)
+    data = {}
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        pass
+    if backend in ("openai", "llama.cpp", "llama-swap", "llamacpp", "llamaswap"):
+        data["backend"] = "openai"
+        if url:
+            data["api_url"] = url
+        elif not data.get("api_url"):
+            data["api_url"] = "http://127.0.0.1:8080"
+    else:
+        data["backend"] = "ollama"
+        if url:
+            data["ollama_url"] = url
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+    os.replace(tmp, path)
+    return data["backend"], (data.get("api_url") if data["backend"] == "openai" else data.get("ollama_url", "http://127.0.0.1:11434"))
+
+
+def available_chat_models(kit=None):
+    """Lists models from llama.cpp/llama-swap (/v1/models) when configured, else Ollama."""
+    kit_dir = kit or _kit_dir()
+    try:
+        import ai_backend
+        cfg = ai_backend.load_config(kit_dir)
+        if cfg["backend"] == "openai":
+            return ai_backend.list_models(cfg["url"], api_key=cfg["api_key"], backend="openai", timeout=2) or []
+    except Exception:
+        pass
+    return ollama_models()
 
 
 def import_gguf(gguf_path, name=None, log=print, run=None):

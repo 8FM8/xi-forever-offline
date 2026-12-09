@@ -2245,21 +2245,52 @@ class RatesTab(tk.Frame):
         self.show_world(rates)
 
     def ai_model_row(self, inner, row):
-        """(Meli, 2026-11-18) which local AI model squad chat and the town/bot chat use: a suggested one, any Ollama
-        model name, or your own .gguf file. Saved in squad-chat/config.json right away; used from the next PLAY."""
-        tk.Label(inner, text="AI chat model (Ollama)", bg=BG, fg=FG, anchor="w", width=38).grid(row=row, column=0, sticky="w", padx=6, pady=2)
+        """(Meli, 2026-11-18) which local AI backend and model squad chat and town/bot chat use: Ollama or an
+        OpenAI-compatible server (llama.cpp / llama-swap). Saved in squad-chat/config.json right away."""
+        tk.Label(inner, text="AI chat server & model", bg=BG, fg=FG, anchor="w", width=38).grid(row=row, column=0, sticky="nw", padx=6, pady=2)
         box = tk.Frame(inner, bg=BG)
         box.grid(row=row, column=1, sticky="w", padx=6, pady=2)
+        backend, url = tp.chat_backend_info(HERE) if hasattr(tp, "chat_backend_info") else ("ollama", "http://127.0.0.1:11434")
+        top = tk.Frame(box, bg=BG)
+        top.pack(anchor="w", pady=(0, 3))
+        self.ai_backend = tk.StringVar(value="llama.cpp / llama-swap" if backend == "openai" else "Ollama")
+        self.ai_url = tk.StringVar(value=url)
+        b_combo = ttk.Combobox(top, values=["Ollama", "llama.cpp / llama-swap"], state="readonly",
+                               textvariable=self.ai_backend, width=20)
+        b_combo.pack(side="left")
+        tk.Entry(top, textvariable=self.ai_url, width=24, bg=PANEL, fg=FG, insertbackground=FG, relief="flat").pack(side="left", padx=4)
+        b_combo.bind("<<ComboboxSelected>>", lambda _e: self._on_ai_backend_change())
+
+        bottom = tk.Frame(box, bg=BG)
+        bottom.pack(anchor="w")
         self.ai_model = tk.StringVar(value=tp.chat_model(HERE))
-        names = [m for m, _ in tp.SUGGESTED_MODELS]
-        ttk.Combobox(box, values=names, textvariable=self.ai_model, width=22).pack(side="left")
-        tk.Button(box, text="Use and download", command=self.use_ai_model, bg=PANEL, fg=FG, relief="flat", padx=6).pack(side="left", padx=4)
-        tk.Button(box, text="Use a .gguf file...", command=self.use_gguf, bg=PANEL, fg=FG, relief="flat", padx=6).pack(side="left")
+        names = (tp.available_chat_models(HERE) if backend == "openai" and hasattr(tp, "available_chat_models") else []) or [m for m, _ in tp.SUGGESTED_MODELS]
+        self.ai_model_combo = ttk.Combobox(bottom, values=names, textvariable=self.ai_model, width=22)
+        self.ai_model_combo.pack(side="left")
+        self.ai_use_btn = tk.Button(bottom, text="Save" if backend == "openai" else "Use and download",
+                                    command=self.use_ai_model, bg=PANEL, fg=FG, relief="flat", padx=6)
+        self.ai_use_btn.pack(side="left", padx=4)
+        self.ai_gguf_btn = tk.Button(bottom, text="Refresh models" if backend == "openai" else "Use a .gguf file...",
+                                     command=self.use_gguf, bg=PANEL, fg=FG, relief="flat", padx=6)
+        self.ai_gguf_btn.pack(side="left")
         hints = "; ".join(f"{m} ({t})" for m, t in tp.SUGGESTED_MODELS)
-        self.ai_model_note = tk.Label(inner, text="Bigger models chat better but need more video memory and can lower your "
-                                      "frame rate. Any model from ollama.com/library works. " + hints,
-                                      bg=BG, fg=FG, wraplength=520, justify="left", anchor="w")
+        note_text = (
+            "OpenAI-compatible mode (llama.cpp / llama-swap): uses /v1/chat/completions and reads LLAMA_API_KEY / XIFO_AI_API_KEY if auth is enabled."
+            if backend == "openai"
+            else "Bigger models chat better but need more video memory and can lower your frame rate. Any model from ollama.com/library works. " + hints
+        )
+        self.ai_model_note = tk.Label(inner, text=note_text, bg=BG, fg=FG, wraplength=520, justify="left", anchor="w")
         self.ai_model_note.grid(row=row + 1, column=0, columnspan=2, sticky="w", padx=6, pady=(0, 4))
+
+    def _on_ai_backend_change(self):
+        is_openai = self.ai_backend.get() != "Ollama"
+        cur_url = self.ai_url.get().strip()
+        if is_openai and (not cur_url or cur_url.rstrip("/") == "http://127.0.0.1:11434"):
+            self.ai_url.set("http://127.0.0.1:8080")
+        elif not is_openai and (not cur_url or cur_url.rstrip("/") == "http://127.0.0.1:8080"):
+            self.ai_url.set("http://127.0.0.1:11434")
+        self.ai_use_btn.configure(text="Save" if is_openai else "Use and download")
+        self.ai_gguf_btn.configure(text="Refresh models" if is_openai else "Use a .gguf file...")
 
     def _ai_work(self, job, done_text):
         def work():
@@ -2273,10 +2304,25 @@ class RatesTab(tk.Frame):
 
     def use_ai_model(self):
         model = self.ai_model.get().strip()
+        is_openai = hasattr(self, "ai_backend") and self.ai_backend.get() != "Ollama"
+        url = self.ai_url.get().strip() if hasattr(self, "ai_url") else ""
         try:
+            if hasattr(tp, "set_chat_backend"):
+                tp.set_chat_backend("openai" if is_openai else "ollama", url, HERE)
             tp.set_chat_model(model, HERE)
         except ValueError as e:
             messagebox.showerror("AI model", str(e))
+            return
+        if is_openai:
+            models = tp.available_chat_models(HERE) if hasattr(tp, "available_chat_models") else []
+            if models and hasattr(self, "ai_model_combo"):
+                self.ai_model_combo.configure(values=models)
+            msg = f"Saved {model} on {url or 'http://127.0.0.1:8080'} (llama.cpp / llama-swap)."
+            if models:
+                msg += f"\nServer reachable ({len(models)} models listed)."
+            else:
+                msg += "\nStart your llama.cpp / llama-swap server before clicking PLAY."
+            messagebox.showinfo("AI model", msg)
             return
         if model in tp.ollama_models():
             messagebox.showinfo("AI model", f"Squad and town chat will use {model} from your next PLAY.")
@@ -2288,6 +2334,17 @@ class RatesTab(tk.Frame):
         self._ai_work(job, "{name} is downloaded. Squad and town chat use it from your next PLAY.")
 
     def use_gguf(self):
+        if hasattr(self, "ai_backend") and self.ai_backend.get() != "Ollama":
+            url = self.ai_url.get().strip() if hasattr(self, "ai_url") else "http://127.0.0.1:8080"
+            if hasattr(tp, "set_chat_backend"):
+                tp.set_chat_backend("openai", url, HERE)
+            models = tp.available_chat_models(HERE) if hasattr(tp, "available_chat_models") else []
+            if models:
+                self.ai_model_combo.configure(values=models)
+                self.ai_model_note.configure(text=f"Found {len(models)} models at {url}.")
+            else:
+                self.ai_model_note.configure(text=f"Could not list models from {url}. Check that llama.cpp / llama-swap is running.")
+            return
         from tkinter import filedialog
         path = filedialog.askopenfilename(title="Pick a .gguf model file", filetypes=[("GGUF model", "*.gguf")])
         if not path:
@@ -6254,8 +6311,16 @@ class App(tk.Tk):
             return False
 
     def unload_ollama(self, why="AI chat is off"):
-        # AI chat is off for this world: an Ollama left running (by us or by an earlier session) keeps its model in
-        # memory for half an hour. Ask it to unload every loaded model now. Nothing happens if Ollama isn't running.
+        # AI chat is off for this world: unload loaded models from Ollama or llama-swap so VRAM is freed.
+        try:
+            import ai_backend
+            cfg = ai_backend.load_config(HERE)
+            if cfg["backend"] == "openai":
+                for name in ai_backend.unload_models(cfg["url"], api_key=cfg["api_key"], backend="openai"):
+                    self.say("%s: unloaded %s from memory." % (why, name))
+                return
+        except Exception:
+            pass
         import json, urllib.request
         url = "http://127.0.0.1:11434"
         try:
@@ -6279,7 +6344,18 @@ class App(tk.Tk):
                 pass
 
     def start_ollama(self):
-        # Ollama (the local AI model squad chat, crowd chatter and the bots' tells use): start it if it is not running yet.
+        # Local AI backend (Ollama, or external llama.cpp / llama-swap): check reachability; only auto-start Ollama.
+        try:
+            import ai_backend
+            cfg = ai_backend.load_config(HERE)
+            if cfg["backend"] == "openai":
+                if ai_backend.server_reachable(cfg["url"], api_key=cfg["api_key"], backend="openai", timeout=2):
+                    self.say(f"Local AI server (llama.cpp / llama-swap) is reachable at {cfg['url']}.")
+                else:
+                    self.say(f"Local AI server at {cfg['url']} is not reachable: start llama-swap / llama-server for AI chat.")
+                return
+        except Exception:
+            pass
         import json
         url = "http://127.0.0.1:11434"
         try:

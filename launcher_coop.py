@@ -31,6 +31,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import launcher_passport as pp
+import tailcat_tunnel as tc
 
 
 def _own_rates(kit):
@@ -66,12 +67,13 @@ FIREWALL_RULE = "XI Forever Offline co-op"
 SERVER_PROGRAMS = ("xi_connect", "xi_map", "xi_search", "xi_profile")
 VISIT_BOOT = "xiforever-coop.ini"
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
-MODES = {"lan": "Same network (LAN / Wi-Fi)", "tailscale": "Over the internet with Tailscale", "direct": "Over the internet, direct (advanced)"}
-TAILSCALE_PAGE = "https://tailscale.com/download"
-# Tailscale's own Windows installer: the address behind the download button on tailscale.com/download/windows
+MODES = {"lan": "Same network (LAN / Wi-Fi)", "tailcat": "Over the internet with Tailcat", "direct": "Over the internet, direct (advanced)"}
+TAILCAT_PAGE = tc.TAILCAT_RELEASES
+TAILSCALE_PAGE = TAILCAT_PAGE
+# Tailscale's own Windows installer: kept only as a legacy constant
 TAILSCALE_INSTALLER = "https://pkgs.tailscale.com/stable/tailscale-setup-latest.exe"
 TAILSCALE_MAX_BYTES = 400 * 1024 * 1024
-SCOPES = {"lan": "LocalSubnet", "tailscale": "100.64.0.0/10", "direct": "Any"}
+SCOPES = {"lan": "LocalSubnet", "tailcat": "LocalSubnet", "tailscale": "100.64.0.0/10", "direct": "Any"}
 
 
 class CoopError(Exception):
@@ -107,6 +109,8 @@ def load_settings(kit):
            "about": "", "listed": True, "short": "", "short_for": "", "short_drop": "", "short_at": 0}
     if isinstance(data, dict):
         out.update({k: v for k, v in data.items() if k in out})
+    if out["mode"] == "tailscale":
+        out["mode"] = "tailcat"
     if out["mode"] not in MODES:
         out["mode"] = "lan"
     out["open"] = out["open"] is True
@@ -244,6 +248,8 @@ def unseal(key, data):
 
 # ----- invite codes and what is worked out from them -----
 def valid_address(address):
+    if tc.is_tailcat_address(address):
+        return True
     return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.\-]{0,252}", str(address or "")))
 
 
@@ -415,6 +421,7 @@ class Host:
         self.registrations, self.addresses, self.swept = {}, {}, 0
         self.out = {}                        # banned visitors still in the game: {guest id: (first asked out, last asked out)}
         self.announcer, self.announced, self.announce_note = None, 0, ""
+        self.tailcat = tc.TailcatHost()
 
     def announce_loop(self):
         """(2026-11-23) An open world with "list my world" on tells the worlds list (hub.xiforever.com/worlds) its link
@@ -488,7 +495,8 @@ class Host:
         if self.settings.get("open") and self.tls is None:
             self.log("Co-op: this world cannot be open to everyone yet: its game server has no certificate (press PLAY once).")
         self.sweep()
-        bind = self.settings.get("address") if self.settings.get("mode") != "direct" else ""
+        is_tailcat = self.settings.get("mode") == "tailcat"
+        bind = "127.0.0.1" if is_tailcat else (self.settings.get("address") if self.settings.get("mode") != "direct" else "")
         try:
             self.server = ThreadingHTTPServer((bind or "0.0.0.0", int(self.settings["port"])), Handler)
         except OSError:
@@ -497,11 +505,21 @@ class Host:
         self.server.handle_error = lambda *_args: None        # (a visitor that hangs up mid-request is nothing to print)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
+        if is_tailcat:
+            try:
+                addr = self.tailcat.start(self.kit, int(self.settings["port"]), log=self.log)
+                if addr and self.settings.get("address") != addr:
+                    self.settings["address"] = addr
+                    save_settings(self.kit, self.settings)
+            except Exception as e:
+                self.stop()
+                raise CoopError(f"Could not start Tailcat tunnel: {e}")
         if self.announcer is None:
             self.announcer = threading.Thread(target=self.announce_loop, daemon=True)
             self.announcer.start()
 
     def stop(self):
+        self.tailcat.stop()
         if self.server is not None:
             try:
                 self.server.shutdown()
@@ -1048,10 +1066,16 @@ def _post_pinned(address, port, key_header, body, timeout, pin):
 
 def call(where, key_header, key, obj, blob=b"", timeout=25, post=None):
     """One request to a host. Returns (reply dict, file bytes). Unreachable when nothing answers, Refused when it says no."""
+    target_addr, target_port = where["address"], where["port"]
     if post is None:                          # an open world: TLS, checked against the fingerprint in its link
+        if tc.is_tailcat_address(target_addr):
+            try:
+                target_addr, target_port = tc.ensure_visitor_tunnel(target_addr, target_port)
+            except Exception as e:
+                raise Unreachable(f"Could not open Tailcat tunnel to your friend's world: {e}")
         post = (lambda a, p, k, b, t: _post_pinned(a, p, k, b, t, where["pin"])) if where.get("pin") else _post
     try:
-        raw = post(where["address"], where["port"], key_header, seal(key, obj, blob), timeout)
+        raw = post(target_addr, target_port, key_header, seal(key, obj, blob), timeout)
     except CoopError:
         raise
     except Exception as e:
@@ -1086,11 +1110,12 @@ def test_connection(invite, post=None, connect=socket.create_connection):
         return results
     except CoopError as e:
         results.append(("Your friend's launcher", False, str(e) + " Is hosting switched on there, and are you on the same "
-                        "network (or both in Tailscale)?"))
+                        "network (or connected with Tailcat)?"))
         return results
+    probe_host = "127.0.0.1" if tc.is_tailcat_address(invite["address"]) else invite["address"]
     for what, port in GAME_PORTS:
         try:
-            connect((invite["address"], port), timeout=4).close()
+            connect((probe_host, port), timeout=4).close()
             results.append((f"Game server ({what}, port {port})", True, "open"))
         except OSError:
             results.append((f"Game server ({what}, port {port})", False, "no answer: your friend has to press PLAY first, "
@@ -1857,8 +1882,13 @@ def visit_command(command, address, login, password, fingerprint=None):
 
 def write_visit_boot(ashita_dir, base_boot, host):
     """config/boot/xiforever-coop.ini: the player's own boot file with the server and login changed. Returns its name."""
-    if not valid_address(host.get("game_address") or host.get("address")):
+    raw_addr = host.get("game_address") or host.get("address")
+    if not valid_address(raw_addr):
         raise CoopError("The host's address is not usable.")
+    connect_addr = raw_addr
+    if tc.is_tailcat_address(raw_addr):
+        tc.ensure_visitor_tunnel(raw_addr, int(host.get("port") or PORT))
+        connect_addr = "127.0.0.1"
     boot_dir = os.path.join(ashita_dir, "config", "boot")
     with open(os.path.join(boot_dir, base_boot), encoding="utf-8-sig", errors="replace") as handle:
         text = handle.read()
@@ -1867,7 +1897,7 @@ def write_visit_boot(ashita_dir, base_boot, host):
 
     def swap(match):
         nonlocal command
-        command = visit_command(match.group(2), host.get("game_address") or host["address"], host["login"], password, host.get("fingerprint"))
+        command = visit_command(match.group(2), connect_addr, host["login"], password, host.get("fingerprint"))
         return match.group(1) + command
 
     text, count = re.subn(r"(?m)^(command\s*=\s*)(.*)$", swap, text, count=1)
@@ -1900,6 +1930,8 @@ def copy_user_folder(ffxi_dir, from_id, to_id):
 
 # ----- the host's PC: addresses, the zone address, the firewall, the server's key -----
 def address_kind(address):
+    if tc.is_tailcat_address(address):
+        return "tailcat"
     try:
         a, b = [int(x) for x in address.split(".")[:2]]
     except ValueError:
@@ -1955,6 +1987,12 @@ def why_unreachable(address, error, tailscale=None, mine=None):
     code = getattr(reason, "winerror", None) or getattr(reason, "errno", None)
     text = str(reason).lower()
     kind = address_kind(address)
+    if kind == "tailcat":
+        if tailcat_program() is None:
+            return ("Your friend's world is reached through Tailcat, and tailcat is not installed on this PC yet. "
+                    "Place tailcat.exe (or UDP-capable tailcat-sunshine.exe) in coop/ or on PATH, then try again.")
+        return (f"Could not reach your friend's world over Tailcat ({type(reason).__name__}: {str(reason)[:120]}). "
+                "Check that your friend's launcher is open with hosting on and you have their latest invite code.")
     if kind == "tailscale":
         here = tailscale if tailscale is not None else (tailscale_address() or "")
         if not here:
@@ -1975,7 +2013,7 @@ def why_unreachable(address, error, tailscale=None, mine=None):
                     "Tailscale is switched on on both PCs; their PC is shared with you in Tailscale and you accepted it (How? has "
                     "the steps); and their launcher ran as administrator so Windows' firewall let you in.")
         return (f"No answer from your friend's PC ({address}). Check: their launcher is open with hosting on; you are both on "
-                "the same network (or both in Tailscale); and their launcher ran as administrator so Windows' firewall let you in.")
+                "the same network (or connected with Tailcat); and their launcher ran as administrator so Windows' firewall let you in.")
     if code in (10051, 10065, 101, 113) or "unreachable" in text:
         return (f"This PC has no way to reach {address}. "
                 + ("Is Tailscale switched on here, and is your friend's PC shared with you?" if kind == "tailscale"
@@ -2049,6 +2087,12 @@ def host_selfcheck(port, mode, address, connect=socket.create_connection, tailsc
     except OSError:
         warnings.append(f"This launcher is not answering on port {int(port)}: friends cannot reach it. Close any other launcher "
                         "and press START HOSTING again.")
+    if mode == "tailcat":
+        exe = tailcat_program()
+        if not exe:
+            warnings.append("Tailcat was not found on this PC: place tailcat.exe (or tailcat-sunshine.exe) in coop/ or on PATH.")
+        elif not tc.supports_udp(exe):
+            warnings.append("This tailcat binary does not support --udp-ports (UDP 54230 for xi_map); use a UDP-capable tailcat build (e.g. tailcat-sunshine.exe).")
     if mode == "tailscale":
         here = tailscale if tailscale is not None else (tailscale_address() or "")
         if not here:
@@ -2058,6 +2102,33 @@ def host_selfcheck(port, mode, address, connect=socket.create_connection, tailsc
             warnings.append(f"This PC's Tailscale address is {here}, not {address}: press START HOSTING again so the invite "
                             "has the right one.")
     return warnings
+
+
+def tailcat_program(kit=None):
+    """Where tailcat.exe (or UDP-capable tailcat-sunshine.exe) is on this PC, else None."""
+    return tc.find_tailcat(kit)
+
+
+def tailcat_state(kit=None):
+    """"missing": no tailcat binary found. "no_udp": found without --udp-ports. "ready": UDP-capable tailcat found."""
+    exe = tailcat_program(kit)
+    if exe is None:
+        return "missing"
+    return "ready" if tc.supports_udp(exe) else "no_udp"
+
+
+def tailcat_reach(address, kit=None):
+    """For a visitor: None when this PC can open a Tailcat tunnel to `address`, else what is missing."""
+    if address_kind(address) != "tailcat":
+        return None
+    if tailcat_program(kit) is None:
+        return ("Your friend's world is reached through Tailcat, and tailcat is not installed on this PC yet. "
+                "Put tailcat.exe (or UDP-capable tailcat-sunshine.exe) in coop/ or on PATH, or set XIFO_TAILCAT_EXE.")
+    return None
+
+
+def stop_tailcat_visitor():
+    tc.stop_visitor_tunnel()
 
 
 def tailscale_program():
@@ -2182,7 +2253,9 @@ def install_tailscale(kit, log=print, run=subprocess.run, opener=None, start=Non
 
 
 def is_local_address(address):
-    """True when this PC has that address right now (a network it has left, or Tailscale switched off, gives False)."""
+    """True when this PC has that address right now (a Tailcat tunnel address is managed by TailcatHost)."""
+    if tc.is_tailcat_address(address):
+        return True
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
             probe.bind((address, 0))
@@ -2232,7 +2305,20 @@ def prepare_world(cfg, kit, settings, log=print, connect=None, is_local=None):
     (friends then need the new invite code); if it is on no such network now, the world stays private this time,
     because the game cannot even be reached by its owner on an address the PC does not have."""
     is_local = is_local or is_local_address
-    hosting = bool(settings.get("enabled") and settings.get("hosting") and settings.get("address"))
+    is_tailcat = settings.get("mode") == "tailcat"
+    hosting = bool(settings.get("enabled") and settings.get("hosting") and (settings.get("address") or is_tailcat))
+    if hosting and is_tailcat:
+        # Tailcat tunnels all TCP ports + UDP 54230 to 127.0.0.1 on both host and visitor,
+        # so zone_settings.zoneip stays 127.0.0.1 and no firewall or IPv4 NIC binding is needed.
+        current = zone_address(cfg, connect)
+        if current != "127.0.0.1":
+            set_zone_address(cfg, "127.0.0.1", connect)
+        if settings.get("zoneip_set"):
+            settings["zoneip_set"] = ""
+            save_settings(kit, settings)
+        log("Co-op: hosting over Tailcat (zoneip stays 127.0.0.1; Tailcat tunnels game ports).")
+        write_host_config(cfg.get("server_dir"), True, connect or (lambda: pp.connect(cfg)), bool(settings.get("open")))
+        return True
     if hosting and not is_local(settings["address"]):
         other = suggest_address(settings.get("mode", "lan"))
         if other and is_local(other):
@@ -2333,6 +2419,8 @@ def firewall_script(server_dir, port, mode):
 
 def firewall_open(server_dir, port, mode, run=subprocess.run):
     """Adds the rules (the launcher already runs as administrator). Returns (ok, text)."""
+    if mode == "tailcat":
+        return True, "Tailcat uses outbound peer-to-peer WireGuard tunnels; no firewall ports need to be opened."
     if os.name != "nt":                          # Linux: most desktops (and SteamOS) have no firewall switched on
         ports = ", ".join(str(p) for _name, p in GAME_PORTS)
         return True, f"Linux: if this PC has a firewall switched on, let in TCP ports {ports} and {int(port)}, and UDP 54230."

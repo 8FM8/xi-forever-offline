@@ -42,23 +42,23 @@ HUB_BANNER = (560, 140)
 HOME_TRIES = 8                       # closing the game in another world: the character is asked home this many times...
 HOME_WAIT = 8                        # ...this many seconds apart (the world may still see it logged in for a moment)
 CLOSE_GRACE_SECONDS = 60             # Stop hosting: visitors get this long to log out before they are packed for home
-TAILSCALE_URL = "https://tailscale.com/download"
+TAILCAT_URL = co.TAILCAT_PAGE
+TAILSCALE_URL = TAILCAT_URL
 INTRO = ("Co-op lets a friend bring their own character into your world, or you into theirs. Whatever is earned on a "
          "visit goes home with the visitor. It works on the same network (LAN or Wi-Fi, no internet needed) and over "
-         "the internet with Tailscale. You can also open your world to anyone who has its link, and visit worlds "
-         "that are open.\n\n"
+         "the internet with Tailcat (peer-to-peer WireGuard tunnels with no account or firewall changes). You can also "
+         "open your world to anyone who has its link, and visit worlds that are open.\n\n"
          "This is an early test version: both of you need the same version of XI: Forever Offline. A character's "
          "squad mates travel with it, and a copy of each travelling character is saved before every trip.")
-TAILSCALE_STEPS = ("Tailscale is a free program that puts your PC and your friend's on one private network, so nothing "
-                   "on your PC is opened to the rest of the internet.\n\n"
-                   "1. Both of you get Tailscale: GET TAILSCALE below downloads its installer from Tailscale's own site "
-                   "and starts it. Then log in from the Tailscale icon near the clock (the account is free).\n"
-                   "2. The host presses SHARE MY PC below: Tailscale's page opens, the launcher says which PC to "
-                   "share, and the host sends the share link to the friend, who opens it and accepts it (once per friend).\n"
-                   "3. Back here, the host picks 'Over the internet with Tailscale': the address that starts with 100. "
-                   "appears by itself. Start hosting and send the invite code.\n\n"
-                   "The visitor keeps Tailscale switched on too. "
-                   "The free plan is enough (up to 6 people in one network, and sharing with others).")
+TAILCAT_STEPS = ("Tailcat connects your PC and your friend's with an end-to-end encrypted WireGuard tunnel — no account, "
+                 "no admin rights, and no firewall rules needed.\n\n"
+                 "1. Both of you need a UDP-capable tailcat binary (such as tailcat-sunshine.exe, or tailcat.exe for TCP) "
+                 "in coop/, on PATH, or pointed to by XIFO_TAILCAT_EXE.\n"
+                 "2. The host picks 'Over the internet with Tailcat' and presses START HOSTING. A tc... tunnel address is "
+                 "created automatically and embedded in the invite code (COPY INVITE).\n"
+                 "3. The visitor pastes the invite code and presses TEST or PLAY: their launcher automatically opens a "
+                 "local Tailcat forwarder for all game ports (including UDP 54230 for xi_map).")
+TAILSCALE_STEPS = TAILCAT_STEPS
 
 
 def when(stamp):
@@ -315,17 +315,17 @@ class CoopTab(tk.Frame):
                                     highlightthickness=0, bd=0)
             choice.pack(side="left", padx=(0, 10))
             self.who_buttons.append(choice)
-        self.mode = tk.StringVar(value=self.settings["mode"] if self.settings["mode"] in ("lan", "tailscale") else "lan")
+        self.mode = tk.StringVar(value=self.settings["mode"] if self.settings["mode"] in ("lan", "tailcat") else "lan")
         row = self.field(parent, "Friends reach me")
         self.reach_label = row.winfo_children()[0]      # ("Visitors reach me" for an open world: show_host)
         modes = tk.Frame(row, bg=BG)
         modes.pack(side="left")
-        for value in ("lan", "tailscale"):
+        for value in ("lan", "tailcat"):
             line = tk.Frame(modes, bg=BG)
             line.pack(anchor="w")
             tk.Radiobutton(line, text=co.MODES[value], value=value, variable=self.mode, command=self.mode_changed, bg=BG, fg=FG,
                            selectcolor=PANEL, activebackground=BG, activeforeground=FG, font=FONT, highlightthickness=0, bd=0).pack(side="left")
-            if value == "tailscale":
+            if value == "tailcat":
                 how = tk.Label(line, text="How?", bg=BG, fg=ACCENT, cursor="hand2", font=(_UI_FONT, 9, "underline"))
                 how.pack(side="left", padx=6)
                 how.bind("<Button-1>", lambda e: self.tailscale_help())
@@ -652,12 +652,18 @@ class CoopTab(tk.Frame):
     # ----- hosting -----
     def mode_changed(self, keep=False):
         mode = self.mode.get()
+        if mode == "tailcat":
+            saved = co.tc.saved_host_address(self.kit) if hasattr(co, "tc") else ""
+            cur = self.address.get().strip()
+            choices = [c for c in (cur if co.address_kind(cur) == "tailcat" else "", saved) if c]
+            self.address_box.configure(values=list(dict.fromkeys(choices)))
+            if not (keep and co.address_kind(cur) == "tailcat"):
+                self.address.set(saved or "(auto on START HOSTING)")
+            return
         choices = [a["address"] for a in getattr(self, "addresses", []) if a["kind"] == mode]
         self.address_box.configure(values=choices)
         if not (keep and self.address.get() and co.address_kind(self.address.get()) == mode):
             self.address.set(choices[0] if choices else "")
-        if mode == "tailscale" and not choices and not keep:      # just installed, or just logged in? look again
-            self.refresh_addresses()
 
     def refresh_addresses(self):
         """Looks at this PC's addresses again and refills the list (Tailscale's appears once it is installed and logged in)."""
@@ -715,33 +721,37 @@ class CoopTab(tk.Frame):
         self.job(work, done, "Downloading Tailscale's installer...")
 
     def needs_tailscale(self, invite):
-        """An invite that goes through Tailscale, on a PC that has no Tailscale: offers to get it. True = stop here."""
-        if co.address_kind(invite["address"]) != "tailscale" or co.tailscale_program() is not None:
+        """An invite that goes through Tailcat, on a PC that has no tailcat binary: warns and stops."""
+        kind = co.address_kind(invite["address"])
+        if kind == "tailcat":
+            if co.tailcat_program(self.kit) is None:
+                messagebox.showwarning(
+                    "Tailcat",
+                    "Your friend's world is reached through Tailcat, and tailcat was not found on this PC.\n\n"
+                    "Place tailcat.exe (or UDP-capable tailcat-sunshine.exe) in coop/, add it to PATH, or set XIFO_TAILCAT_EXE.",
+                    parent=self,
+                )
+                return True
             return False
-        self.get_tailscale(why="Your friend's world is reached through Tailscale, and Tailscale is not installed on this PC yet.\n\n")
-        return True
+        return False
 
     def tailscale_help(self):
         win = tk.Toplevel(self)
-        win.title("Playing over the internet with Tailscale")
+        win.title("Playing over the internet with Tailcat")
         win.configure(bg=BG)
         win.transient(self.winfo_toplevel())
-        tk.Label(win, text=TAILSCALE_STEPS, bg=BG, fg=FG, font=FONT, wraplength=520, justify="left").pack(padx=18, pady=(16, 8))
-
-        def close():
-            win.destroy()
-            self.refresh_addresses()                 # (Tailscale may have been installed and logged in meanwhile)
-
-        win.protocol("WM_DELETE_WINDOW", close)
-        bar = tk.Frame(win, bg=BG)
-        bar.pack(pady=(2, 4))
-        self.button(bar, "coop_tailscale", lambda: self.get_tailscale(win), "GET TAILSCALE").pack(side="left", padx=4)
-        self.button(bar, "coop_share", lambda: self.share_my_pc(win), "SHARE MY PC").pack(side="left", padx=4)
-        link = tk.Label(win, text="or get it yourself at tailscale.com/download", bg=BG, fg=ACCENT, cursor="hand2",
+        tk.Label(win, text=TAILCAT_STEPS, bg=BG, fg=FG, font=FONT, wraplength=520, justify="left").pack(padx=18, pady=(16, 8))
+        exe = co.tailcat_program(self.kit)
+        state = co.tailcat_state(self.kit)
+        status_text = (f"Detected: {exe} (UDP 54230 ready)" if state == "ready"
+                       else (f"Detected: {exe} (TCP only — UDP 54230 needs tailcat-sunshine)" if state == "no_udp"
+                             else "Not found yet (put tailcat.exe or tailcat-sunshine.exe in coop/ or on PATH)."))
+        tk.Label(win, text=status_text, bg=BG, fg=ACCENT if state == "ready" else FG, font=SMALL, wraplength=520, justify="left").pack(padx=18, pady=(0, 8))
+        link = tk.Label(win, text="Tailcat releases: github.com/tailscale/tailcat/releases", bg=BG, fg=ACCENT, cursor="hand2",
                         font=(_UI_FONT, 9, "underline"))
         link.pack()
-        link.bind("<Button-1>", lambda e: self.app.open_url(TAILSCALE_URL))
-        tk.Button(win, text="Close", command=close, bg=PANEL, fg=FG, relief="flat", padx=12).pack(pady=(10, 14))
+        link.bind("<Button-1>", lambda e: self.app.open_url(TAILCAT_URL))
+        tk.Button(win, text="Close", command=win.destroy, bg=PANEL, fg=FG, relief="flat", padx=12).pack(pady=(10, 14))
 
     def share_my_pc(self, parent=None):
         """(2026-11-30) The host's step friends get stuck on: share this PC with them in Tailscale. Opens Tailscale's
@@ -763,9 +773,9 @@ class CoopTab(tk.Frame):
                             "PC shows up in their Tailscale and VISIT works. Each friend needs the link once.", parent=parent or self)
 
     def tailscale_check(self, invite):
-        """(2026-11-30) a visitor's quick check before trying a Tailscale invite: what is missing, or None."""
+        """A visitor's quick check before trying a Tailcat invite: what is missing, or None."""
         try:
-            return co.tailscale_reach(invite["address"])
+            return co.tailcat_reach(invite["address"], self.kit)
         except Exception:
             return None
 
@@ -789,20 +799,24 @@ class CoopTab(tk.Frame):
 
     def start_hosting(self):
         mode, address, name = self.mode.get(), self.address.get().strip(), self.world_name.get().strip()
-        if co.address_kind(address) != mode:
-            if mode == "tailscale" and co.tailscale_program() is None:
-                self.get_tailscale(why="Tailscale is not installed on this PC yet. (How? next to the choice has all the steps.)\n\n")
+        if mode == "tailcat":
+            if co.tailcat_program(self.kit) is None:
+                messagebox.showinfo(
+                    "Start hosting",
+                    "Tailcat was not found on this PC. Put tailcat.exe (or UDP-capable tailcat-sunshine.exe) in coop/, "
+                    "on PATH, or set XIFO_TAILCAT_EXE, then press START HOSTING again.",
+                    parent=self,
+                )
                 return
-            hint = ("Tailscale is installed, but it has no address yet (it starts with 100.). Open Tailscale from its icon near "
-                    "the clock and log in, then press START HOSTING again. How? has all the steps."
-                    if mode == "tailscale" else "Pick this PC's address on your home network (it usually starts with 192.168.).")
-            messagebox.showinfo("Start hosting", hint, parent=self)
-            if mode == "tailscale":
-                self.refresh_addresses()
-            return
-        if not co.is_local_address(address):
-            messagebox.showinfo("Start hosting", f"{address} is not an address of this PC right now. Pick one from the list.", parent=self)
-            return
+            if co.address_kind(address) != "tailcat":
+                address = ""
+        else:
+            if co.address_kind(address) != mode:
+                messagebox.showinfo("Start hosting", "Pick this PC's address on your home network (it usually starts with 192.168.).", parent=self)
+                return
+            if not co.is_local_address(address):
+                messagebox.showinfo("Start hosting", f"{address} is not an address of this PC right now. Pick one from the list.", parent=self)
+                return
         is_open = self.who.get() == "open"
         try:
             limit = max(1, min(co.MAX_OPEN_GUESTS if is_open else co.MAX_GUESTS, int(self.max_guests.get())))
@@ -828,6 +842,8 @@ class CoopTab(tk.Frame):
             co.save_settings(self.kit, self.settings)
             self.stop_service()                  # (the service decides at its start whether it also answers open visitors)
             self.start_service()
+            if mode == "tailcat" and self.settings.get("address"):
+                address = self.settings["address"]
             self.host.closing = False
             self.closing_since = None
             ok, text = co.firewall_open(self.cfg["server_dir"], self.settings["port"], mode)
@@ -842,16 +858,18 @@ class CoopTab(tk.Frame):
 
         def done(result):
             ok, text = result
+            if self.settings.get("address"):
+                self.address.set(self.settings["address"])
             self.show_host()
-            extra = "" if ok else ("\n\n" + text + "\nYour friends may not get through until Windows' firewall lets the game "
-                                   "server in (allow it when Windows asks, or run the launcher as administrator).")
+            extra = "" if ok else ("\n\n" + text + ("\nYour friends may not get through until Windows' firewall lets the game "
+                                   "server in (allow it when Windows asks, or run the launcher as administrator)." if mode != "tailcat" else ""))
             running = getattr(self.app, "running", False)
             messagebox.showinfo("Hosting is on", ("Press STOP, then PLAY: the world opens to your friends when it starts again."
                                                    if running else "Now press PLAY. The world opens to your friends when it has loaded.")
                                 + ("\n\nGive out your world's link (COPY LINK)." if self.settings.get("open") else
                                    "\n\nSend them the invite code (COPY INVITE).")
-                                + ("\n\nOver Tailscale, a friend's first visit also needs your PC shared with them: How? > "
-                                   "SHARE MY PC (once per friend)." if mode == "tailscale" and not self.settings.get("open") else "")
+                                + ("\n\nTailcat is tunneling your world over WireGuard — no account or firewall changes needed."
+                                   if mode == "tailcat" else "")
                                 + extra, parent=self)
             self.note(text)
 
@@ -1297,6 +1315,7 @@ class CoopTab(tk.Frame):
 
     def shutdown(self):
         self.stop_service()
+        co.stop_tailcat_visitor()
 
     # ----- the open worlds the project lists (2026-11-23): The Hub first; picking one fills in its link -----
     def show_worlds(self):
@@ -1600,9 +1619,9 @@ class CoopTab(tk.Frame):
             results = co.test_connection(invite)
             if not results[0][1]:
                 text = "No answer.\n" + results[0][2]
-                if co.address_kind(invite["address"]) == "tailscale":
-                    text += ("\n\nThis invite goes through Tailscale. Check that Tailscale is switched on on this PC (its icon "
-                             "near the clock) and that your friend has shared their PC with you: How? on the left has the steps.")
+                if co.address_kind(invite["address"]) == "tailcat":
+                    text += ("\n\nThis invite goes through Tailcat. Check that your friend's launcher is open with hosting on "
+                             "and that you have their latest invite code.")
                 return text
             greeting = co.hello(invite)
             clash = None if invite.get("open") else co.versions_clash(co.versions(self.kit, self.cfg.get("server_dir")), greeting.get("versions"))

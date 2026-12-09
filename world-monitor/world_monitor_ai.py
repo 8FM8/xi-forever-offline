@@ -54,9 +54,9 @@ def server_status(processes):
 
 
 def ollama_pids(processes):
-    """The pids of Ollama's processes: the tray app, the server and its model runners. (2026-12-01) Ollama 0.40 runs a
-    model in llama-server.exe (started by ollama.exe), which holds the model's memory, so that counts too."""
-    return [pid for name, pid in (processes or []) if name.startswith("ollama") or name.startswith("llama-server")]
+    """The pids of local AI server processes: Ollama, llama-swap, and llama-server runners."""
+    return [pid for name, pid in (processes or [])
+            if name.startswith("ollama") or name.startswith("llama-server") or name.startswith("llama-swap")]
 
 
 def parse_ps(data, now=None):
@@ -181,7 +181,26 @@ def parse_nvidia(text):
 
 
 # ---------------------------------------------------------------- reading this PC
+def _load_ai_backend(kit):
+    """Return (ai_backend_module, cfg) if squad-chat/config.json uses OpenAI / llama.cpp / llama-swap, else (None, None)."""
+    if not kit:
+        return None, None
+    try:
+        if kit not in sys.path:
+            sys.path.insert(0, kit)
+        import ai_backend
+        cfg = ai_backend.load_config(kit)
+        if cfg.get("backend") == "openai":
+            return ai_backend, cfg
+    except Exception:
+        pass
+    return None, None
+
+
 def ollama_url(kit):
+    ab, cfg = _load_ai_backend(kit)
+    if ab is not None and cfg is not None:
+        return cfg["url"]
     try:
         with open(os.path.join(kit, "squad-chat", "config.json"), encoding="utf-8-sig") as f:
             return str(json.load(f).get("ollama_url") or DEFAULT_URL).rstrip("/")
@@ -384,8 +403,41 @@ class Status:
 
     def act(self, action, name):
         """Load or unload one model: {"ok": True, "seconds"} or {"ok": False, "error"}. Checked against what Ollama
-        has now, one request per model at a time; the reading is taken again afterwards, so the page shows the change."""
+        or llama-swap has now, one request per model at a time; the reading is taken again afterwards."""
         name = str(name or "").strip()
+        ab, cfg = _load_ai_backend(self.kit)
+        if ab is not None and cfg is not None:
+            url, api_key = cfg["url"], cfg["api_key"]
+            names = ab.list_models(url, api_key=api_key, backend="openai", timeout=2.0)
+            if names is None:
+                return {"ok": False, "error": "llama.cpp / llama-swap is not running (nothing answers at %s)" % url}
+            loaded = [m["name"] for m in ab.running_models(url, api_key=api_key, backend="openai", timeout=2.0)]
+            problem = check_action(action, name, names, loaded)
+            if problem:
+                return {"ok": False, "error": problem}
+            with self.lock:
+                if name in self.busy:
+                    return {"ok": False, "error": "%s is already %s" % (name, "loading" if self.busy[name] == "load" else "unloading")}
+                self.busy[name] = action
+            started = time.time()
+            try:
+                if action == "unload":
+                    ab.unload_models(url, api_key=api_key, backend="openai", names=[name], timeout=UNLOAD_TIMEOUT_S)
+                else:
+                    ab.chat_completion(url, name, [{"role": "user", "content": "hi"}],
+                                       options={"num_predict": 1}, timeout=LOAD_TIMEOUT_S,
+                                       api_key=api_key, backend="openai")
+                result = {"ok": True, "seconds": round(time.time() - started, 1)}
+            except Exception as e:
+                result = {"ok": False, "error": "llama-swap did not %s %s: %s" % (action, name, e)}
+            finally:
+                with self.lock:
+                    self.busy.pop(name, None)
+            try:
+                self.refresh()
+            except Exception:
+                pass
+            return result
         url = ollama_url(self.kit)
         try:
             installed = parse_tags(self.get(url + "/api/tags"))
@@ -524,13 +576,26 @@ class Status:
             times = perf.process_times(pid)
             if times:
                 out["ram_mb"] += int(times[1])
-        try:
-            out["version"] = self.get(url + "/api/version").get("version")
-            out["running"] = True
-            out["models"] = parse_ps(self.get(url + "/api/ps"))
-            out["installed"] = parse_tags(self.get(url + "/api/tags"))
-        except Exception:
-            pass
+        ab, cfg = _load_ai_backend(self.kit)
+        if ab is not None and cfg is not None:
+            url, api_key = cfg["url"], cfg["api_key"]
+            names = ab.list_models(url, api_key=api_key, backend="openai", timeout=1.5)
+            if names is not None:
+                out["running"] = True
+                out["version"] = "llama.cpp / llama-swap"
+                out["installed"] = [{"name": n, "size_mb": 0, "params": "", "quant": "", "embed": False} for n in names]
+                out["models"] = [
+                    {"name": m["name"], "size_mb": 0, "vram_mb": 0, "ram_mb": 0, "gpu_pct": 100, "ctx": 0, "expires_s": None}
+                    for m in ab.running_models(url, api_key=api_key, backend="openai", timeout=1.5)
+                ]
+        else:
+            try:
+                out["version"] = self.get(url + "/api/version").get("version")
+                out["running"] = True
+                out["models"] = parse_ps(self.get(url + "/api/ps"))
+                out["installed"] = parse_tags(self.get(url + "/api/tags"))
+            except Exception:
+                pass
         out["vram_mb"] = sum(m["vram_mb"] for m in out["models"])
         out["model_ram_mb"] = sum(m["ram_mb"] for m in out["models"])
         # what Ollama's processes really hold on the graphics card (None: not measurable here, use Ollama's figure)
